@@ -2,11 +2,12 @@ import AppKit
 import LittyCore
 
 /// Fast, lightweight floating screenshot editor window.
+/// - `V/1` Select & Move (click shape to move, recolor, re-weight, or `Delete`!)
+/// - `L/2` Line · `A/3` Arrow · `R/4` Rectangle · `D/5` Draw · `B/6` Blur
 /// - `Esc`: Flattens at native Retina resolution -> copies crisp PNG to clipboard -> closes & frees memory.
-/// - `Cmd+S`: Saves PNG to disk.
+/// - `Cmd+S` / Save: Saves crisp PNG to disk -> closes immediately WITHOUT touching clipboard.
 /// - `Cmd+C`: Copies crisp PNG without closing.
-/// - `Cmd+Z` / `Cmd+Shift+Z`: Undo / Redo.
-/// - `1` / `2` / `3` / `4`: Line / Arrow / Draw / Blur.
+/// - `Cmd+W`: Closes without saving or copying.
 final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     private let captured: CapturedImage
     private let canvasView: AnnotatorCanvasView
@@ -16,6 +17,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     private let weightControl = NSSegmentedControl()
     private let undoButton = NSButton()
     private let redoButton = NSButton()
+    private let deleteButton = NSButton()
     private let statusBadge = NSTextField(labelWithString: "Esc: Copy & Close")
     private var colorButtons: [ColorSwatchButton] = []
 
@@ -30,8 +32,8 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         let logicalH = CGFloat(captured.cgImage.height) / max(1.0, captured.scaleFactor)
 
         let toolbarHeight: CGFloat = 48
-        let targetW = min(max(logicalW + 32, 620), screenVisible.width * 0.86)
-        let targetH = min(max(logicalH + toolbarHeight + 32, 360), screenVisible.height * 0.86)
+        let targetW = min(max(logicalW + 32, 820), screenVisible.width * 0.88)
+        let targetH = min(max(logicalH + toolbarHeight + 32, 380), screenVisible.height * 0.88)
 
         let window = AnnotatorWindow(
             contentRect: NSRect(x: 0, y: 0, width: targetW, height: targetH),
@@ -41,7 +43,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         )
         window.title = "Litty Screenshot (\(captured.cgImage.width) × \(captured.cgImage.height))"
         window.appearance = NSAppearance(named: .darkAqua)
-        window.minSize = NSSize(width: 580, height: 320)
+        window.minSize = NSSize(width: 780, height: 340)
         window.center()
         window.isReleasedWhenClosed = false
 
@@ -54,9 +56,12 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
 
         buildUI(in: window)
         canvasView.onDocumentChanged = { [weak self] in
-            self?.refreshUndoButtons()
+            self?.refreshToolbarState()
         }
-        refreshUndoButtons()
+        canvasView.onSelectionChanged = { [weak self] selected in
+            self?.syncToolbarToSelection(selected)
+        }
+        refreshToolbarState()
     }
 
     @available(*, unavailable)
@@ -67,7 +72,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     func present() {
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        NSApplication.shared.activate()
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -117,16 +122,16 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         container.blendingMode = .withinWindow
         container.state = .active
 
-        // Tools: Line / Arrow / Draw / Blur
+        // Tools with visible shortcut letters: Select (V), Line (L), Arrow (A), Rect (R), Draw (D), Blur (B)
         let tools = AnnotationTool.allCases
         toolControl.segmentCount = tools.count
         toolControl.trackingMode = .selectOne
         toolControl.controlSize = .small
         for (idx, tool) in tools.enumerated() {
-            toolControl.setLabel("\(tool.label)", forSegment: idx)
-            toolControl.setWidth(52, forSegment: idx)
+            toolControl.setLabel(tool.toolbarTitle, forSegment: idx)
+            toolControl.setToolTip("\(tool.label) (\(tool.shortcutLetter) or \(tool.shortcutDigit))", forSegment: idx)
         }
-        toolControl.selectedSegment = tools.firstIndex(of: canvasView.activeTool) ?? 1
+        toolControl.selectedSegment = tools.firstIndex(of: canvasView.activeTool) ?? 2
         toolControl.target = self
         toolControl.action = #selector(toolChanged)
 
@@ -148,13 +153,13 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         weightControl.controlSize = .small
         for (idx, label) in weightLabels.enumerated() {
             weightControl.setLabel(label, forSegment: idx)
-            weightControl.setWidth(26, forSegment: idx)
+            weightControl.setWidth(24, forSegment: idx)
         }
         weightControl.selectedSegment = 1
         weightControl.target = self
         weightControl.action = #selector(weightChanged)
 
-        // Undo / Redo
+        // Undo / Redo / Delete Selection
         undoButton.image = NSImage(systemSymbolName: "arrow.uturn.backward", accessibilityDescription: "Undo")
         undoButton.bezelStyle = .rounded
         undoButton.controlSize = .small
@@ -169,6 +174,13 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         redoButton.target = self
         redoButton.action = #selector(handleRedo)
 
+        deleteButton.image = NSImage(systemSymbolName: "trash", accessibilityDescription: "Delete Selected")
+        deleteButton.bezelStyle = .rounded
+        deleteButton.controlSize = .small
+        deleteButton.toolTip = "Delete Selected Shape (⌫)"
+        deleteButton.target = self
+        deleteButton.action = #selector(handleDeleteSelected)
+
         // Status / Actions
         statusBadge.font = .systemFont(ofSize: 11, weight: .regular)
         statusBadge.textColor = .secondaryLabelColor
@@ -178,9 +190,10 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         copyBtn.controlSize = .small
         copyBtn.toolTip = "Copy to Clipboard (⌘C)"
 
-        let saveBtn = NSButton(title: "Save", target: self, action: #selector(handleSave))
+        let saveBtn = NSButton(title: "Save", target: self, action: #selector(handleSaveAndClose))
         saveBtn.bezelStyle = .rounded
         saveBtn.controlSize = .small
+        saveBtn.toolTip = "Save PNG & Close without copying (⌘S)"
         saveBtn.keyEquivalent = "s"
         saveBtn.keyEquivalentModifierMask = [.command]
 
@@ -193,6 +206,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             weightControl,
             undoButton,
             redoButton,
+            deleteButton,
             spacer,
             statusBadge,
             copyBtn,
@@ -200,7 +214,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         ])
         row.orientation = .horizontal
         row.alignment = .centerY
-        row.spacing = 8
+        row.spacing = 6
         row.translatesAutoresizingMaskIntoConstraints = false
 
         container.addSubview(row)
@@ -224,6 +238,15 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             return true
         }
 
+        // Backspace (51) or Forward Delete (117) -> Delete selected annotation
+        if (event.keyCode == 51 || event.keyCode == 117) && mods.isEmpty {
+            if canvasView.selectedIndex != nil {
+                canvasView.deleteSelection()
+                return true
+            }
+            return false
+        }
+
         guard let chars = event.charactersIgnoringModifiers?.lowercased() else {
             return false
         }
@@ -234,7 +257,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
                 handleCopyOnly()
                 return true
             case "s":
-                handleSave()
+                handleSaveAndClose()
                 return true
             case "z":
                 handleUndo()
@@ -254,10 +277,12 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
 
         if mods.isEmpty {
             switch chars {
-            case "1": selectTool(.line); return true
-            case "2": selectTool(.arrow); return true
-            case "3": selectTool(.freehand); return true
-            case "4": selectTool(.blur); return true
+            case "v", "1": selectTool(.select); return true
+            case "l", "2": selectTool(.line); return true
+            case "a", "3": selectTool(.arrow); return true
+            case "r", "4": selectTool(.rectangle); return true
+            case "d", "5": selectTool(.freehand); return true
+            case "b", "6": selectTool(.blur); return true
             case "[": stepWeight(-1); return true
             case "]": stepWeight(+1); return true
             default: return false
@@ -274,33 +299,33 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         if let idx = AnnotationTool.allCases.firstIndex(of: tool) {
             toolControl.selectedSegment = idx
         }
+        updateHintForSelection()
     }
 
     private func stepWeight(_ delta: Int) {
         let next = min(max(weightControl.selectedSegment + delta, 0), StrokeStyle.weightPresets.count - 1)
         weightControl.selectedSegment = next
-        canvasView.strokeStyle.lineWidth = StrokeStyle.weightPresets[next]
+        canvasView.applyLineWidth(StrokeStyle.weightPresets[next])
     }
 
     @objc private func toolChanged() {
         let idx = toolControl.selectedSegment
         guard idx >= 0 && idx < AnnotationTool.allCases.count else { return }
         canvasView.activeTool = AnnotationTool.allCases[idx]
+        updateHintForSelection()
     }
 
     @objc private func colorPicked(_ sender: ColorSwatchButton) {
         guard sender.tag >= 0 && sender.tag < AnnotationColor.presets.count else { return }
         let selected = AnnotationColor.presets[sender.tag]
-        canvasView.strokeStyle.color = selected
-        for btn in colorButtons {
-            btn.isSelectedSwatch = (btn.tag == sender.tag)
-        }
+        canvasView.applyColor(selected)
+        highlightColor(selected)
     }
 
     @objc private func weightChanged() {
         let idx = weightControl.selectedSegment
         guard idx >= 0 && idx < StrokeStyle.weightPresets.count else { return }
-        canvasView.strokeStyle.lineWidth = StrokeStyle.weightPresets[idx]
+        canvasView.applyLineWidth(StrokeStyle.weightPresets[idx])
     }
 
     @objc private func handleUndo() {
@@ -311,6 +336,10 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         canvasView.redo()
     }
 
+    @objc private func handleDeleteSelected() {
+        canvasView.deleteSelection()
+    }
+
     @objc private func handleCopyOnly() {
         guard let flattened = canvasView.renderFlattenedImage() else { return }
         if ClipboardExporter.copyPNGToPasteboard(flattened, scaleFactor: captured.scaleFactor) {
@@ -319,7 +348,8 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    @objc private func handleSave() {
+    /// Saves crisp Retina PNG to disk and closes immediately WITHOUT touching the clipboard.
+    @objc private func handleSaveAndClose() {
         guard let flattened = canvasView.renderFlattenedImage() else { return }
         ClipboardExporter.savePNGWithPanel(
             flattened,
@@ -327,8 +357,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             relativeTo: window
         ) { [weak self] url in
             if url != nil {
-                self?.statusBadge.stringValue = "Saved ✓"
-                self?.statusBadge.textColor = .systemGreen
+                self?.window?.close()
             }
         }
     }
@@ -340,9 +369,38 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         window?.close()
     }
 
-    private func refreshUndoButtons() {
+    private func refreshToolbarState() {
         undoButton.isEnabled = canvasView.document.canUndo
         redoButton.isEnabled = canvasView.document.canRedo
+        deleteButton.isEnabled = canvasView.selectedIndex != nil
+        updateHintForSelection()
+    }
+
+    private func syncToolbarToSelection(_ selected: AnnotationItem?) {
+        deleteButton.isEnabled = (selected != nil)
+        if let style = selected?.style {
+            highlightColor(style.color)
+            if let weightIdx = StrokeStyle.weightPresets.firstIndex(where: { abs($0 - style.lineWidth) < 0.25 }) {
+                weightControl.selectedSegment = weightIdx
+            }
+        }
+        updateHintForSelection()
+    }
+
+    private func highlightColor(_ color: AnnotationColor) {
+        for (idx, btn) in colorButtons.enumerated() {
+            btn.isSelectedSwatch = (AnnotationColor.presets[idx] == color)
+        }
+    }
+
+    private func updateHintForSelection() {
+        if canvasView.selectedIndex != nil {
+            statusBadge.stringValue = "Drag to move · Color/Weight · ⌫ Del"
+            statusBadge.textColor = .secondaryLabelColor
+        } else {
+            statusBadge.stringValue = "Esc: Copy & Close · ⌘S: Save & Close"
+            statusBadge.textColor = .secondaryLabelColor
+        }
     }
 }
 

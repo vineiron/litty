@@ -39,6 +39,16 @@ public enum AnnotationRenderer {
             context.addLine(to: end)
             context.strokePath()
 
+        case let .rectangle(rect, style):
+            let std = rect.standardized
+            guard std.width >= 1, std.height >= 1 else { return }
+            context.setStrokeColor(style.color.cgColor)
+            context.setLineWidth(style.lineWidth * scaleMultiplier)
+            let cornerRadius = min(4.0 * scaleMultiplier, min(std.width, std.height) * 0.2)
+            let path = CGPath(roundedRect: std, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
+            context.addPath(path)
+            context.strokePath()
+
         case let .arrow(start, end, style):
             let width = style.lineWidth * scaleMultiplier
             let dx = end.x - start.x

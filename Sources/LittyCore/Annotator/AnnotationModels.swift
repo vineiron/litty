@@ -2,27 +2,48 @@ import CoreGraphics
 import Foundation
 
 public enum AnnotationTool: String, Sendable, Equatable, CaseIterable {
+    case select
     case line
     case arrow
+    case rectangle
     case freehand
     case blur
 
     public var label: String {
         switch self {
+        case .select: "Select"
         case .line: "Line"
         case .arrow: "Arrow"
+        case .rectangle: "Rect"
         case .freehand: "Draw"
         case .blur: "Blur"
         }
     }
 
+    public var shortcutLetter: String {
+        switch self {
+        case .select: "V"
+        case .line: "L"
+        case .arrow: "A"
+        case .rectangle: "R"
+        case .freehand: "D"
+        case .blur: "B"
+        }
+    }
+
     public var shortcutDigit: String {
         switch self {
-        case .line: "1"
-        case .arrow: "2"
-        case .freehand: "3"
-        case .blur: "4"
+        case .select: "1"
+        case .line: "2"
+        case .arrow: "3"
+        case .rectangle: "4"
+        case .freehand: "5"
+        case .blur: "6"
         }
+    }
+
+    public var toolbarTitle: String {
+        "\(label) (\(shortcutLetter))"
     }
 }
 
@@ -74,11 +95,143 @@ public struct StrokeStyle: Sendable, Equatable {
 public enum AnnotationItem: Sendable, Equatable {
     case line(start: CGPoint, end: CGPoint, style: StrokeStyle)
     case arrow(start: CGPoint, end: CGPoint, style: StrokeStyle)
+    case rectangle(rect: CGRect, style: StrokeStyle)
     case freehand(points: [CGPoint], style: StrokeStyle)
     case blur(rect: CGRect, radius: CGFloat)
 
     public var isBlur: Bool {
         if case .blur = self { return true }
         return false
+    }
+
+    public var style: StrokeStyle? {
+        switch self {
+        case let .line(_, _, s), let .arrow(_, _, s), let .rectangle(_, s), let .freehand(_, s):
+            s
+        case .blur:
+            nil
+        }
+    }
+
+    public func withColor(_ color: AnnotationColor) -> AnnotationItem {
+        switch self {
+        case let .line(s, e, st):
+            .line(start: s, end: e, style: StrokeStyle(color: color, lineWidth: st.lineWidth))
+        case let .arrow(s, e, st):
+            .arrow(start: s, end: e, style: StrokeStyle(color: color, lineWidth: st.lineWidth))
+        case let .rectangle(r, st):
+            .rectangle(rect: r, style: StrokeStyle(color: color, lineWidth: st.lineWidth))
+        case let .freehand(pts, st):
+            .freehand(points: pts, style: StrokeStyle(color: color, lineWidth: st.lineWidth))
+        case .blur:
+            self
+        }
+    }
+
+    public func withLineWidth(_ width: CGFloat) -> AnnotationItem {
+        switch self {
+        case let .line(s, e, st):
+            .line(start: s, end: e, style: StrokeStyle(color: st.color, lineWidth: width))
+        case let .arrow(s, e, st):
+            .arrow(start: s, end: e, style: StrokeStyle(color: st.color, lineWidth: width))
+        case let .rectangle(r, st):
+            .rectangle(rect: r, style: StrokeStyle(color: st.color, lineWidth: width))
+        case let .freehand(pts, st):
+            .freehand(points: pts, style: StrokeStyle(color: st.color, lineWidth: width))
+        case .blur:
+            self
+        }
+    }
+
+    public func translated(dx: CGFloat, dy: CGFloat) -> AnnotationItem {
+        let shift: (CGPoint) -> CGPoint = { CGPoint(x: $0.x + dx, y: $0.y + dy) }
+        return switch self {
+        case let .line(s, e, st):
+            .line(start: shift(s), end: shift(e), style: st)
+        case let .arrow(s, e, st):
+            .arrow(start: shift(s), end: shift(e), style: st)
+        case let .rectangle(r, st):
+            .rectangle(rect: r.offsetBy(dx: dx, dy: dy), style: st)
+        case let .freehand(pts, st):
+            .freehand(points: pts.map(shift), style: st)
+        case let .blur(r, radius):
+            .blur(rect: r.offsetBy(dx: dx, dy: dy), radius: radius)
+        }
+    }
+
+    /// Axis-aligned bounding box in image pixel coordinates.
+    public var boundingBox: CGRect {
+        switch self {
+        case let .line(s, e, _), let .arrow(s, e, _):
+            return CGRect(
+                x: min(s.x, e.x),
+                y: min(s.y, e.y),
+                width: abs(e.x - s.x),
+                height: abs(e.y - s.y)
+            )
+        case let .rectangle(r, _), let .blur(r, _):
+            return r.standardized
+        case let .freehand(pts, _):
+            guard let first = pts.first else { return .zero }
+            var minX = first.x, maxX = first.x
+            var minY = first.y, maxY = first.y
+            for p in pts.dropFirst() {
+                minX = min(minX, p.x)
+                maxX = max(maxX, p.x)
+                minY = min(minY, p.y)
+                maxY = max(maxY, p.y)
+            }
+            return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        }
+    }
+
+    /// Returns true if `point` (in image pixel coordinates) hits this annotation within `tolerance`.
+    public func hitTest(_ point: CGPoint, tolerance: CGFloat = 14.0) -> Bool {
+        switch self {
+        case let .line(s, e, st), let .arrow(s, e, st):
+            let hitRadius = max(tolerance, st.lineWidth * 1.5)
+            return Self.distanceFromPoint(point, toSegmentStart: s, end: e) <= hitRadius
+
+        case let .rectangle(r, st):
+            let std = r.standardized
+            let hitRadius = max(tolerance, st.lineWidth * 1.5)
+            // Hit either the stroked perimeter OR slightly inside near edges; also allow clicking interior if small.
+            let outer = std.insetBy(dx: -hitRadius, dy: -hitRadius)
+            guard outer.contains(point) else { return false }
+            let inner = std.insetBy(dx: hitRadius, dy: hitRadius)
+            if inner.width <= 0 || inner.height <= 0 {
+                return true
+            }
+            return !inner.contains(point)
+
+        case let .freehand(pts, st):
+            guard !pts.isEmpty else { return false }
+            let hitRadius = max(tolerance, st.lineWidth * 1.5)
+            if pts.count == 1 {
+                return hypot(point.x - pts[0].x, point.y - pts[0].y) <= hitRadius
+            }
+            for i in 0..<(pts.count - 1) {
+                if Self.distanceFromPoint(point, toSegmentStart: pts[i], end: pts[i + 1]) <= hitRadius {
+                    return true
+                }
+            }
+            return false
+
+        case let .blur(r, _):
+            return r.standardized.insetBy(dx: -4, dy: -4).contains(point)
+        }
+    }
+
+    private static func distanceFromPoint(_ p: CGPoint, toSegmentStart a: CGPoint, end b: CGPoint) -> CGFloat {
+        let abX = b.x - a.x
+        let abY = b.y - a.y
+        let lenSq = abX * abX + abY * abY
+        if lenSq <= 0.0001 {
+            return hypot(p.x - a.x, p.y - a.y)
+        }
+        let t = min(1.0, max(0.0, ((p.x - a.x) * abX + (p.y - a.y) * abY) / lenSq))
+        let projX = a.x + t * abX
+        let projY = a.y + t * abY
+        return hypot(p.x - projX, p.y - projY)
     }
 }

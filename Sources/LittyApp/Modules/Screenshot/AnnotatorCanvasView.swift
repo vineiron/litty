@@ -6,7 +6,7 @@ import Metal
 
 /// Two-layer AppKit + Metal-backed Core Image annotation canvas:
 /// - Layer 1 (cached GPU raster): base screenshot + Gaussian blur regions (recomputed ONLY when blur changes).
-/// - Layer 2 (live CoreGraphics vectors): Line, Arrow, Freehand rendered at native resolution.
+/// - Layer 2 (live CoreGraphics vectors): Line, Arrow, Rectangle, Freehand + selection bounding box.
 final class AnnotatorCanvasView: NSView {
     private let baseImage: CGImage
     private let baseCIImage: CIImage
@@ -17,14 +17,30 @@ final class AnnotatorCanvasView: NSView {
     private var lastBakedBlurs: [(rect: CGRect, radius: CGFloat)] = []
 
     private(set) var document = AnnotationDocument()
-    var activeTool: AnnotationTool = .arrow
+    private(set) var selectedIndex: Int?
+    var activeTool: AnnotationTool = .arrow {
+        didSet {
+            if activeTool != .select && selectedIndex != nil {
+                selectedIndex = nil
+                onSelectionChanged?(nil)
+                needsDisplay = true
+            }
+        }
+    }
     var strokeStyle = StrokeStyle(color: .red, lineWidth: 3.5)
     var onDocumentChanged: (() -> Void)?
+    var onSelectionChanged: ((AnnotationItem?) -> Void)?
 
-    // Live in-progress drag state (stored in image pixel coordinates)
+    // Live in-progress drawing state (image pixel coordinates)
     private var draftStart: CGPoint?
     private var draftCurrent: CGPoint?
     private var draftFreehandPoints: [CGPoint] = []
+
+    // Live in-progress move state for Select tool
+    private var dragBeforeSnapshot: [AnnotationItem]?
+    private var dragOriginalItem: AnnotationItem?
+    private var dragAnchor: CGPoint?
+    private var isDraggingBlur: Bool = false
 
     init(captured: CapturedImage) {
         self.baseImage = captured.cgImage
@@ -50,22 +66,73 @@ final class AnnotatorCanvasView: NSView {
     override var isOpaque: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
-    func undo() {
-        guard document.undo() else { return }
+    // MARK: - Editing Operations
+
+    func applyColor(_ color: AnnotationColor) {
+        strokeStyle.color = color
+        if let idx = selectedIndex, document.items.indices.contains(idx) {
+            let updated = document.items[idx].withColor(color)
+            if updated != document.items[idx] {
+                document.replace(at: idx, with: updated)
+                needsDisplay = true
+                onDocumentChanged?()
+            }
+        }
+    }
+
+    func applyLineWidth(_ width: CGFloat) {
+        strokeStyle.lineWidth = width
+        if let idx = selectedIndex, document.items.indices.contains(idx) {
+            let updated = document.items[idx].withLineWidth(width)
+            if updated != document.items[idx] {
+                document.replace(at: idx, with: updated)
+                needsDisplay = true
+                onDocumentChanged?()
+            }
+        }
+    }
+
+    func deleteSelection() {
+        guard let idx = selectedIndex, document.items.indices.contains(idx) else { return }
+        document.remove(at: idx)
+        selectedIndex = nil
         rebakeBlurCacheIfNeeded()
         needsDisplay = true
+        onSelectionChanged?(nil)
+        onDocumentChanged?()
+    }
+
+    func undo() {
+        guard document.undo() else { return }
+        clampSelection()
+        rebakeBlurCacheIfNeeded()
+        needsDisplay = true
+        onSelectionChanged?(selectedItem)
         onDocumentChanged?()
     }
 
     func redo() {
         guard document.redo() else { return }
+        clampSelection()
         rebakeBlurCacheIfNeeded()
         needsDisplay = true
+        onSelectionChanged?(selectedItem)
         onDocumentChanged?()
     }
 
     func releaseCaches() {
         ciContext.clearCaches()
+    }
+
+    private var selectedItem: AnnotationItem? {
+        guard let idx = selectedIndex, document.items.indices.contains(idx) else { return nil }
+        return document.items[idx]
+    }
+
+    private func clampSelection() {
+        if let idx = selectedIndex, !document.items.indices.contains(idx) {
+            selectedIndex = nil
+        }
     }
 
     /// Flattens base image + GPU blurs + all vector annotations at native Retina pixel resolution.
@@ -127,11 +194,43 @@ final class AnnotatorCanvasView: NSView {
         )
     }
 
-    // MARK: - Mouse Drawing
+    /// Converts ~10pt visual hit radius into image pixel coordinates.
+    private var hitToleranceInImagePixels: CGFloat {
+        let display = imageDisplayRect
+        guard display.width > 0 else { return 14.0 }
+        let pixelsPerPoint = CGFloat(baseImage.width) / display.width
+        return max(12.0, 10.0 * pixelsPerPoint)
+    }
+
+    // MARK: - Mouse Drawing & Selection
 
     override func mouseDown(with event: NSEvent) {
         let viewPt = convert(event.locationInWindow, from: nil)
         let imgPt = viewPointToImagePixel(viewPt)
+
+        if activeTool == .select {
+            if let hit = document.hitTestIndex(at: imgPt, tolerance: hitToleranceInImagePixels) {
+                selectedIndex = hit
+                dragBeforeSnapshot = document.items
+                dragOriginalItem = document.items[hit]
+                dragAnchor = imgPt
+                isDraggingBlur = document.items[hit].isBlur
+                if let style = document.items[hit].style {
+                    strokeStyle = style
+                }
+                onSelectionChanged?(document.items[hit])
+            } else {
+                selectedIndex = nil
+                dragBeforeSnapshot = nil
+                dragOriginalItem = nil
+                dragAnchor = nil
+                isDraggingBlur = false
+                onSelectionChanged?(nil)
+            }
+            needsDisplay = true
+            return
+        }
+
         draftStart = imgPt
         draftCurrent = imgPt
         if activeTool == .freehand {
@@ -141,14 +240,28 @@ final class AnnotatorCanvasView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard draftStart != nil else { return }
         let viewPt = convert(event.locationInWindow, from: nil)
         let imgPt = viewPointToImagePixel(viewPt)
+
+        if activeTool == .select {
+            guard let idx = selectedIndex,
+                  let orig = dragOriginalItem,
+                  let anchor = dragAnchor
+            else {
+                return
+            }
+            let dx = imgPt.x - anchor.x
+            let dy = imgPt.y - anchor.y
+            document.replaceWithoutUndo(at: idx, with: orig.translated(dx: dx, dy: dy))
+            needsDisplay = true
+            return
+        }
+
+        guard draftStart != nil else { return }
         draftCurrent = imgPt
 
         if activeTool == .freehand {
             if let last = draftFreehandPoints.last {
-                // Skip sub-2px jitter for ultra-smooth, lightweight paths.
                 if hypot(imgPt.x - last.x, imgPt.y - last.y) >= 2.0 {
                     draftFreehandPoints.append(imgPt)
                 }
@@ -160,11 +273,29 @@ final class AnnotatorCanvasView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if activeTool == .select {
+            if let before = dragBeforeSnapshot {
+                document.commitUndoSnapshot(before)
+                if isDraggingBlur {
+                    rebakeBlurCacheIfNeeded()
+                }
+                onDocumentChanged?()
+            }
+            dragBeforeSnapshot = nil
+            dragOriginalItem = nil
+            dragAnchor = nil
+            isDraggingBlur = false
+            needsDisplay = true
+            return
+        }
+
         guard let start = draftStart else { return }
         let viewPt = convert(event.locationInWindow, from: nil)
         let end = viewPointToImagePixel(viewPt)
 
         switch activeTool {
+        case .select:
+            break
         case .line:
             if hypot(end.x - start.x, end.y - start.y) >= 3.0 {
                 document.append(.line(start: start, end: end, style: strokeStyle))
@@ -172,6 +303,11 @@ final class AnnotatorCanvasView: NSView {
         case .arrow:
             if hypot(end.x - start.x, end.y - start.y) >= 4.0 {
                 document.append(.arrow(start: start, end: end, style: strokeStyle))
+            }
+        case .rectangle:
+            let rect = AnnotationRenderer.normalizedRect(from: start, to: end)
+            if rect.width >= 4.0 && rect.height >= 4.0 {
+                document.append(.rectangle(rect: rect, style: strokeStyle))
             }
         case .freehand:
             if !draftFreehandPoints.isEmpty {
@@ -198,7 +334,6 @@ final class AnnotatorCanvasView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
 
-        // Subtle dark canvas backdrop
         ctx.setFillColor(NSColor(calibratedWhite: 0.11, alpha: 1.0).cgColor)
         ctx.fill(bounds)
 
@@ -230,6 +365,8 @@ final class AnnotatorCanvasView: NSView {
         // Live draft preview
         if let start = draftStart, let current = draftCurrent {
             switch activeTool {
+            case .select:
+                break
             case .line:
                 AnnotationRenderer.drawVectorItem(
                     .line(start: start, end: current, style: strokeStyle),
@@ -242,6 +379,13 @@ final class AnnotatorCanvasView: NSView {
                     in: ctx,
                     scaleMultiplier: scaleFactor
                 )
+            case .rectangle:
+                let rect = AnnotationRenderer.normalizedRect(from: start, to: current)
+                AnnotationRenderer.drawVectorItem(
+                    .rectangle(rect: rect, style: strokeStyle),
+                    in: ctx,
+                    scaleMultiplier: scaleFactor
+                )
             case .freehand:
                 AnnotationRenderer.drawVectorItem(
                     .freehand(points: draftFreehandPoints, style: strokeStyle),
@@ -250,13 +394,60 @@ final class AnnotatorCanvasView: NSView {
                 )
             case .blur:
                 let rect = AnnotationRenderer.normalizedRect(from: start, to: current)
-                ctx.setFillColor(NSColor.white.withAlphaComponent(0.22).cgColor)
-                ctx.fill(rect)
-                ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.85).cgColor)
-                ctx.setLineWidth(1.5 * scaleFactor)
-                ctx.setLineDash(phase: 0, lengths: [6 * scaleFactor, 4 * scaleFactor])
-                ctx.stroke(rect)
+                drawDashedBox(rect, fillAlpha: 0.22, strokeColor: .white, in: ctx)
             }
+        }
+
+        // Selection bounding box (on-screen only, never exported)
+        if let selected = selectedItem {
+            let pad = max(8.0, 6.0 * scaleFactor)
+            let box = selected.boundingBox.insetBy(dx: -pad, dy: -pad)
+            drawDashedBox(
+                box,
+                fillAlpha: selected.isBlur && isDraggingBlur ? 0.16 : 0.0,
+                strokeColor: .systemBlue,
+                in: ctx
+            )
+            drawSelectionHandles(for: box, in: ctx)
+        }
+
+        ctx.restoreGState()
+    }
+
+    private func drawDashedBox(
+        _ rect: CGRect,
+        fillAlpha: CGFloat,
+        strokeColor: NSColor,
+        in ctx: CGContext
+    ) {
+        ctx.saveGState()
+        if fillAlpha > 0 {
+            ctx.setFillColor(strokeColor.withAlphaComponent(fillAlpha).cgColor)
+            ctx.fill(rect)
+        }
+        ctx.setStrokeColor(strokeColor.withAlphaComponent(0.92).cgColor)
+        ctx.setLineWidth(1.5 * scaleFactor)
+        ctx.setLineDash(phase: 0, lengths: [6 * scaleFactor, 4 * scaleFactor])
+        ctx.stroke(rect)
+        ctx.restoreGState()
+    }
+
+    private func drawSelectionHandles(for box: CGRect, in ctx: CGContext) {
+        let size = 6.0 * scaleFactor
+        let corners = [
+            CGPoint(x: box.minX, y: box.minY),
+            CGPoint(x: box.maxX, y: box.minY),
+            CGPoint(x: box.minX, y: box.maxY),
+            CGPoint(x: box.maxX, y: box.maxY),
+        ]
+        ctx.saveGState()
+        ctx.setFillColor(NSColor.white.cgColor)
+        ctx.setStrokeColor(NSColor.systemBlue.cgColor)
+        ctx.setLineWidth(1.4 * scaleFactor)
+        for pt in corners {
+            let handle = CGRect(x: pt.x - size / 2, y: pt.y - size / 2, width: size, height: size)
+            ctx.fillEllipse(in: handle)
+            ctx.strokeEllipse(in: handle)
         }
         ctx.restoreGState()
     }

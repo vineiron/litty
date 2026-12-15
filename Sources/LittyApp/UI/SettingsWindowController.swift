@@ -110,7 +110,7 @@ final class SettingsWindowController: NSWindowController {
         // Window Tiling Shortcuts Reference
         stack.addArrangedSubview(makeHeader("Shortcuts Reference"))
         let shortcutsNote = NSTextField(
-            wrappingLabelWithString: "• Window Tiling: ⌃⌥ ←/→/↑/↓ (Halves) · ⌃⌥ ↑←/↑→/↓←/↓→ (Quarters) · ⌃⌥ ↵ (Fill / Restore)\n• Physical Clean Mode: Hold Esc for 2.5s to unlock (5 min failsafe auto-unlock)\n• Screenshot (Zero-AX Carbon Hotkeys): ⌘⇧2 Area · ⌘⇧1 Fullscreen · ⌘⇧6 Window\n• Annotator: 1 Line · 2 Arrow · 3 Draw · 4 Blur · [/] Weight · ⌘Z Undo · Esc Copy & Close · ⌘S Save"
+            wrappingLabelWithString: "• Window Tiling: ⌃⌥ ←/→/↑/↓ (Halves) · ⌃⌥ ↑←/↑→/↓←/↓→ (Quarters) · ⌃⌥ ↵ (Fill / Restore)\n• Physical Clean Mode: Hold Esc for 2.5s to unlock (5 min failsafe auto-unlock)\n• Screenshot (Zero-AX Carbon Hotkeys): ⌘⇧2 Area · ⌘⇧1 Fullscreen · ⌘⇧6 Window\n• Annotator: V Select/Move · L Line · A Arrow · R Rect · D Draw · B Blur (or 1–6) · [/] Weight · ⌫ Delete · ⌘Z Undo · Esc Copy & Close · ⌘S Save & Close"
         )
         shortcutsNote.font = .systemFont(ofSize: 11.5)
         shortcutsNote.textColor = .secondaryLabelColor

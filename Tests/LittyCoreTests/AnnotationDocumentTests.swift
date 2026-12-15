@@ -31,12 +31,63 @@ struct AnnotationDocumentTests {
         #expect(doc.items == [line, blur])
         #expect(!doc.canRedo)
 
-        // Undo then append new item clears redo branch cleanly
         let didUndo2 = doc.undo()
         #expect(didUndo2)
         doc.append(arrow)
         #expect(doc.items == [line, arrow])
         #expect(!doc.canRedo)
+    }
+
+    @Test func `Hit-testing selects topmost overlapping shape and rectangle border`() {
+        let style = StrokeStyle(color: .red, lineWidth: 4.0)
+        var doc = AnnotationDocument()
+        doc.append(.rectangle(rect: CGRect(x: 100, y: 100, width: 200, height: 120), style: style))
+        doc.append(.arrow(start: CGPoint(x: 100, y: 100), end: CGPoint(x: 200, y: 100), style: style))
+
+        // On shared bottom edge -> topmost item (arrow at index 1) wins
+        #expect(doc.hitTestIndex(at: CGPoint(x: 150, y: 100)) == 1)
+
+        // On top edge of rectangle only -> index 0 wins
+        #expect(doc.hitTestIndex(at: CGPoint(x: 250, y: 220)) == 0)
+
+        // Center interior of large stroked rectangle -> miss (so items underneath stay clickable!)
+        #expect(doc.hitTestIndex(at: CGPoint(x: 200, y: 160)) == nil)
+    }
+
+    @Test func `Recoloring, re-weighting, moving, and deleting support clean undo`() {
+        var doc = AnnotationDocument()
+        let rect = AnnotationItem.rectangle(
+            rect: CGRect(x: 10, y: 20, width: 100, height: 50),
+            style: StrokeStyle(color: .red, lineWidth: 3.5)
+        )
+        doc.append(rect)
+
+        // Recolor in place
+        doc.replace(at: 0, with: doc.items[0].withColor(.blue))
+        #expect(doc.items[0].style?.color == .blue)
+
+        // Re-weight in place
+        doc.replace(at: 0, with: doc.items[0].withLineWidth(10.0))
+        #expect(doc.items[0].style?.lineWidth == 10.0)
+
+        // Live drag + single undo checkpoint
+        let beforeDrag = doc.items
+        doc.replaceWithoutUndo(at: 0, with: doc.items[0].translated(dx: 30, dy: 40))
+        doc.commitUndoSnapshot(beforeDrag)
+        #expect(doc.items[0].boundingBox == CGRect(x: 40, y: 60, width: 100, height: 50))
+
+        // Undo reverts entire drag in one step
+        let undoneDrag = doc.undo()
+        #expect(undoneDrag)
+        #expect(doc.items[0].boundingBox == CGRect(x: 10, y: 20, width: 100, height: 50))
+
+        // Delete item & undo restores it
+        let removed = doc.remove(at: 0)
+        #expect(removed != nil)
+        #expect(doc.items.isEmpty)
+        let undoneDelete = doc.undo()
+        #expect(undoneDelete)
+        #expect(doc.items.count == 1)
     }
 
     @Test func `Normalized rect handles reversed drag directions`() {
@@ -47,7 +98,7 @@ struct AnnotationDocumentTests {
         #expect(rect == CGRect(x: 50, y: 20, width: 150, height: 130))
     }
 
-    @Test func `CoreGraphics renderer draws all vector shapes onto an offscreen bitmap`() throws {
+    @Test func `CoreGraphics renderer draws line, arrow, rectangle, and freehand onto bitmap`() throws {
         let width = 200
         let height = 200
         let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -66,6 +117,7 @@ struct AnnotationDocumentTests {
         let items: [AnnotationItem] = [
             .line(start: CGPoint(x: 10, y: 10), end: CGPoint(x: 180, y: 10), style: StrokeStyle(color: .red, lineWidth: 4)),
             .arrow(start: CGPoint(x: 20, y: 40), end: CGPoint(x: 160, y: 160), style: StrokeStyle(color: .blue, lineWidth: 5)),
+            .rectangle(rect: CGRect(x: 30, y: 50, width: 110, height: 80), style: StrokeStyle(color: .orange, lineWidth: 4)),
             .freehand(points: [CGPoint(x: 10, y: 180), CGPoint(x: 50, y: 140), CGPoint(x: 100, y: 190)], style: StrokeStyle(color: .green, lineWidth: 3)),
         ]
 
