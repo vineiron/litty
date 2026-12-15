@@ -1,62 +1,55 @@
-# Litty — System Architecture & Design *(v2 — Final)*
+# Litty — System Architecture
 
-> **Status:** Locked & Approved (Decisions documented in [07-architecture-options.md](research/07-architecture-options.md))
-> **Project:** Litty (`MIT` License)
-> **Platform:** macOS 14.0+ (Sonoma / Sequoia / Tahoe), Apple Silicon primary (`arm64`), Universal-friendly
-> **Locked Stack:** `1A` Pure Swift 6.3 + Thin C (`IOKit`) · `2A + 3C` Opt-in `SMAppService` XPC Helper (CLI-ready) · `4A` 100% Pure AppKit (zero SwiftUI runtime) · `5B` Raw Carbon `RegisterEventHotKey` + Lazy `CGEventTap` · `6A` AppKit `NSView` + Metal `CIContext` 2-Layer Canvas · `7A` Pure SwiftPM + `scripts/bundle.sh` · `8A` Static Concrete Modules
+> **License:** MIT  
+> **Platform:** macOS 14.0+ (Sonoma and later), Apple Silicon primary (`arm64`), Intel compatible  
+> **Stack:** Swift 6.2+ · Thin C (`IOKit`) · 100% Pure AppKit (zero SwiftUI runtime) · Zero third-party dependencies · SwiftPM + `scripts/bundle.sh`
 
 ---
 
-## 1. High-Level System Overview
+## 1. High-Level Process Isolation
 
-Litty is split into **two strictly isolated processes** and **four clean SwiftPM targets**:
-- **Process 1 — `Litty` (Unprivileged Menu Bar App — 100% Pure AppKit):** Owns all UI (`NSStatusItem`, `NSPopover`, Settings, Overlays, Annotator Canvas), unprivileged hardware telemetry reading, Window Tiling, Physical Clean Mode, and Screenshot/Annotator. Zero SwiftUI runtime, zero heavy dependencies, targeting **~15–22 MB idle RAM and ~0.0% idle CPU**.
-- **Process 2 — `LittyHelper` (Opt-In Privileged Daemon via `SMAppService.daemon`):** Ultra-minimal headless root binary embedded at `Contents/Resources/LittyHelper`. Installed **only** if the user enables Battery Charge Limiting, Manual Fan Control, or Lid-Closed Keep-Awake. Enforces hardware safety watchdogs independently of the UI process. *(Future-ready for an optional signed `Litty.app/Contents/MacOS/litty` CLI sharing the exact same XPC service.)*
+Litty is split into **two strictly isolated processes** and **four SwiftPM targets**:
+
+- **Process 1 — `Litty` (Unprivileged Menu Bar App — Pure AppKit):** Owns all UI (`NSStatusItem`, `NSPopover`, Settings, Overlays, Annotator Canvas), unprivileged hardware telemetry reading, Window Tiling, Physical Clean Mode, and Screenshot / Vision OCR / Fast Annotator. Targets ~15–22 MB idle RAM and **0% idle CPU** (Icon-Only menu bar with zero closed-popover polling).
+- **Process 2 — `LittyHelper` (Opt-In Privileged `SMAppService.daemon`):** Minimal headless root binary embedded at `Contents/Resources/LittyHelper`. Registered **only** if the user explicitly opts into hardware controls (Battery Charge Limit, Fan Speed Control, Lid-Closed Keep-Awake). Enforces independent hardware safety watchdogs outside the UI process.
 
 ```mermaid
 flowchart TB
-    subgraph UserSpace["Litty.app (Unprivileged — 100% Pure AppKit, MainActor UI)"]
-        Shell["MenuBarController (NSStatusItem + NSPopover + Pure NSView Dashboard)"]
-        Settings["SettingsWindowController (Pure AppKit Preferences)"]
+    subgraph UserSpace["Litty.app (Unprivileged — Pure AppKit, MainActor UI)"]
+        Shell["MenuBarController + DashboardViewController"]
+        Settings["SettingsWindowController"]
         Perms["PermissionManager (Lazy TCC + SMAppService)"]
-        CarbonHK["CarbonHotkeyEngine (RegisterEventHotKey — ZERO Accessibility Needed!)"]
-        TapEngine["InputTapEngine (Lazy Dedicated-Thread CGEventTap)"]
-        Telemetry["TelemetryReader (Unprivileged IOKit / AppleSMC Read / IOHID)"]
+        CarbonHK["CarbonHotkeyEngine (RegisterEventHotKey — Zero AX)"]
+        TapEngine["InputTapEngine (Dedicated-Thread CGEventTap)"]
+        Telemetry["HardwareTelemetryReader (Unprivileged IOKit / AppleSMC)"]
 
-        subgraph Modules["6 Static Concrete Modules (Zero Cost When Off)"]
+        subgraph Modules["Static Concrete Modules (Zero Cost When Off)"]
             M1["WindowTilingModule (AXUIElement)"]
             M2["CleanModeModule (Overlay + Lock Mask)"]
-            M3["ScreenshotModule (ScreenCaptureKit + Metal CIContext)"]
-            M4["AwakeModule (Lid-Closed UI & Policy)"]
-            M5["FanModule (RPM / Curves UI)"]
-            M6["BatteryModule (Charge Limit UI)"]
+            M3["ScreenshotModule (ScreenCaptureKit + Metal CIContext + Vision OCR)"]
+            M4["HardwareControlModule (Battery Limit · Fan Control · Lid-Closed Awake)"]
         end
 
-        XPCClient["HelperXPCClient (NSXPCConnection)"]
+        XPCClient["HelperXPCClient (NSXPCConnection + nonisolated XPCBridge)"]
     end
 
     subgraph RootSpace["LittyHelper (Opt-In SMAppService.daemon — Root)"]
-        XPCServer["XPCListener (setCodeSigningRequirement)"]
-        Watchdog["SafetyWatchdog (95°C Fan Override + 42°C/20% Clamshell Cutoff + Heartbeat)"]
-        SMCDriver["SMCWriteDriver (Dynamic CHTE/CH0B/ACLC + F*Md/F*Tg)"]
-        PmsetDriver["PowerSleepDriver (/usr/bin/pmset disablesleep)"]
+        XPCServer["HelperServer (NSXPCListener + setCodeSigningRequirement)"]
+        Watchdog["SafetyWatchdog (95C Fan Ceiling · 42C/20% Clamshell Cutoff · 10s/15s Heartbeat)"]
+        SMCDriver["SMCController (Dynamic CHTE/CH0B+CH0C · ACLC LED · F*Md/F*Tg)"]
+        PmsetDriver["SleepController (/usr/bin/pmset disablesleep + ownership marker)"]
     end
 
     Shell --> Modules
     Settings --> Modules
     Perms --> Modules
-    CarbonHK -->|"Zero-Accessibility Global Triggers"| M3
-    CarbonHK -->|"Optional Trigger"| M2
+    CarbonHK -->|"Global Capture & OCR Hotkeys"| M3
     TapEngine -->|"Ctrl+Opt Arrow Chording"| M1
-    TapEngine -->|"Full Input Lock + Hold-to-Unlock"| M2
+    TapEngine -->|"Input Lock + 2.5s Hold Esc"| M2
     Telemetry --> Shell
     Telemetry --> M4
-    Telemetry --> M5
-    Telemetry --> M6
     M4 --> XPCClient
-    M5 --> XPCClient
-    M6 --> XPCClient
-    XPCClient <-->|"Kernel-Verified Mach XPC"| XPCServer
+    XPCClient <-->|"Code-Signature-Verified Mach XPC"| XPCServer
     XPCServer --> Watchdog
     Watchdog --> SMCDriver
     Watchdog --> PmsetDriver
@@ -64,180 +57,154 @@ flowchart TB
 
 ---
 
-## 2. Repository & SwiftPM Target Structure (`7A`)
-
-Zero external build generators; instant `swift test` and auditable `.app` packaging:
+## 2. Repository & SwiftPM Layout
 
 ```text
 litty/
-├── Package.swift                       # Swift 6.3, macOS 14.0+, 4 clean targets + Swift Testing
-├── LICENSE                             # MIT
-├── .gitignore
+├── Package.swift
+├── LICENSE
 ├── README.md
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── CHANGELOG.md
+├── .github/
+│   ├── workflows/
+│   │   ├── ci.yml                      # swift test, release build, bundle verification
+│   │   └── release.yml                 # Tag release (.dmg / .zip + optional Developer ID notarization)
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug_report.yml
+│   │   ├── hardware_compatibility.yml
+│   │   └── config.yml
+│   └── PULL_REQUEST_TEMPLATE.md
 ├── docs/
-│   ├── architecture.md                 # This document (Final v2)
-│   └── research/                       # 01–07 ground-truth research, probe, & options
+│   ├── architecture.md                 # System architecture (this file)
+│   └── design-system/
+│       └── index.html                  # Interactive zero-dependency HTML Design System showcase
+├── docs/design-system.md               # Design System v3.0 specification
 ├── scripts/
-│   ├── bundle.sh                       # swift build -> Litty.app layout + inside-out codesign
-│   └── notarize.sh                     # Developer ID release notarization + stapling
+│   ├── bundle.sh                       # swift build -> Litty.app / Litty Dev.app + inside-out codesign
+│   ├── generate-icon.swift             # Programmatic I-1 vector SVG + AppIcon.icns generator
+│   └── notarize.sh                     # Developer ID sign, Apple notarytool, staple, DMG packaging
 ├── Resources/
-│   ├── Info.plist                      # LSUIElement = true (menu bar accessory)
-│   ├── Litty.entitlements              # Hardened Runtime (minimal)
-│   ├── LittyHelper.entitlements        # Hardened Runtime (minimal)
-│   └── dev.litty.helper.plist          # SMAppService daemon plist (BundleProgram: Resources/LittyHelper)
+│   ├── AppIcon.icns
+│   ├── litty-mark.svg
+│   ├── Info.plist                      # Prod bundle (dev.litty.app, LSUIElement = true)
+│   ├── Info.dev.plist                  # Isolated Dev bundle (dev.litty.app.dev)
+│   ├── Litty.entitlements
+│   ├── LittyHelper.entitlements
+│   ├── dev.litty.helper.plist          # Prod SMAppService LaunchDaemon plist
+│   └── dev.litty.helper.dev.plist      # Isolated Dev SMAppService LaunchDaemon plist
 ├── Sources/
-│   ├── CLittyIOKit/                    # Thin raw C target (zero abstraction overhead)
+│   ├── CLittyIOKit/                    # Thin public-API C wrapper over IOKit (zero private frameworks)
 │   │   ├── include/
-│   │   │   ├── litty_smc.h             # AppleSMC read/write/keyinfo structs & functions
-│   │   │   └── litty_hid_thermal.h     # IOHIDEventSystemClient Apple Silicon thermal sensors
+│   │   │   ├── litty_smc.h
+│   │   │   └── litty_power.h
 │   │   ├── litty_smc.c
-│   │   └── litty_hid_thermal.c
-│   ├── LittyCore/                      # Pure nonisolated Swift library (100% unit-testable)
-│   │   ├── Hardware/
-│   │   │   ├── HardwareModels.swift    # BatterySnapshot, FanSnapshot, ThermalSnapshot, ClamshellState
-│   │   │   ├── SMCKeySchema.swift      # Typed 4CC keys, flt/fpe2/ui8/ui32 codecs, dynamic backend probe
-│   │   │   └── SafetyPolicy.swift      # Pure thermal/battery cutoff evaluation logic
-│   │   ├── Input/
-│   │   │   ├── Hotkey.swift            # KeyCode, Modifiers, Shortcut
-│   │   │   └── ArrowChordMachine.swift # Pure state machine for Ctrl+Opt halves + two-arrow quarters
-│   │   ├── Windowing/
-│   │   │   ├── WindowAction.swift      # leftHalf, rightHalf, topHalf, bottomHalf, 4 quarters, toggleFill
-│   │   │   └── WindowGeometry.swift    # Pure Cocoa <-> AX multi-monitor coordinate & frame math
+│   │   └── litty_power.c
+│   ├── LittyCore/                      # Pure nonisolated Swift 6 library (unit-tested)
 │   │   ├── Annotator/
-│   │   │   ├── AnnotationModels.swift  # Value-type Line, Arrow, Freehand, BlurRegion, StrokeStyle
-│   │   │   └── AnnotationDocument.swift # Immutable snapshot Undo/Redo stack
+│   │   │   ├── AnnotationModels.swift
+│   │   │   ├── AnnotationDocument.swift
+│   │   │   └── AnnotationRenderer.swift
+│   │   ├── Hardware/
+│   │   │   ├── HardwareModels.swift
+│   │   │   ├── HardwareTelemetryReader.swift
+│   │   │   ├── SMCKeySchema.swift
+│   │   │   ├── BatteryChargePolicy.swift
+│   │   │   └── SafetyPolicy.swift
+│   │   ├── Input/
+│   │   │   ├── ArrowChordMachine.swift
+│   │   │   └── CleanModeUnlockMachine.swift
+│   │   ├── Windowing/
+│   │   │   ├── WindowAction.swift
+│   │   │   ├── WindowGeometry.swift
+│   │   │   └── WindowRestoreState.swift
 │   │   └── XPC/
-│   │       └── LittyHelperProtocol.swift # Shared @objc NSXPCInterface contract
-│   ├── LittyHelper/                    # Headless root executable (embedded in Contents/Resources/)
-│   │   ├── main.swift                  # Signal handling (SIGTERM/SIGINT cleanup) + RunLoop
-│   │   ├── HelperServer.swift          # NSXPCListener + setCodeSigningRequirement validation
-│   │   ├── SafetyWatchdog.swift        # 95°C fan override, 42°C/20% lid-closed cutoff, heartbeat timeout
-│   │   ├── SMCController.swift         # Dynamic CHTE/CH0B+CH0C battery & F*Md/F*Tg fan writes
-│   │   └── SleepController.swift       # Safe /usr/bin/pmset -a disablesleep 1/0 wrapper
-│   └── LittyApp/                       # MainActor-by-default Pure AppKit Menu Bar App
+│   │       └── LittyHelperProtocol.swift
+│   ├── LittyHelper/                    # Headless root executable (Contents/Resources/LittyHelper)
+│   │   ├── main.swift
+│   │   ├── HelperServer.swift
+│   │   ├── SafetyWatchdog.swift
+│   │   ├── SMCController.swift
+│   │   └── SleepController.swift
+│   └── LittyApp/                       # MainActor-by-default Pure AppKit menu bar app
 │       ├── App/
-│       │   ├── main.swift              # Pure AppKit entry (NSApplication.shared, .accessory policy)
-│       │   ├── AppCoordinator.swift    # Owns 6 concrete module controllers + clean shutdown hooks
-│       │   ├── AppConfig.swift         # Typed UserDefaults persistence (value struct)
-│       │   └── PermissionManager.swift # Lazy Accessibility, ScreenRecording, SMAppService checks
+│       │   ├── main.swift
+│       │   ├── AppCoordinator.swift
+│       │   ├── AppConfig.swift
+│       │   └── PermissionManager.swift
 │       ├── UI/
-│       │   ├── MenuBarController.swift # NSStatusItem + NSPopover (deterministic teardown)
-│       │   ├── DashboardViewController.swift # Pure AppKit popover UI (telemetry + quick controls)
-│       │   └── SettingsWindowController.swift # Pure AppKit tabbed preferences window
+│       │   ├── DesignSystem.swift
+│       │   ├── MenuBarController.swift
+│       │   ├── DashboardViewController.swift
+│       │   └── SettingsWindowController.swift
 │       ├── Services/
-│       │   ├── CarbonHotkeyEngine.swift # ~60-line raw Carbon RegisterEventHotKey (ZERO Accessibility!)
-│       │   ├── InputTapEngine.swift    # Lazy dedicated-thread CGEventTap + timeout recovery
-│       │   ├── TelemetryReader.swift   # Unprivileged AppleSmartBattery, IOPMrootDomain, SMC/HID reads
-│       │   └── HelperXPCClient.swift   # Lazy XPC connection + heartbeat sender
+│       │   ├── CarbonHotkeyEngine.swift
+│       │   ├── InputTapEngine.swift
+│       │   └── HelperXPCClient.swift
 │       └── Modules/
 │           ├── WindowTiling/
 │           │   ├── WindowTilingModule.swift
-│           │   └── AXWindowController.swift # AXEnhancedUserInterface toggle + 2-pass + restore map
+│           │   └── AXWindowController.swift
 │           ├── CleanMode/
 │           │   ├── CleanModeModule.swift
-│           │   └── CleanOverlayWindow.swift # Per-screen pure black overlay + hold-to-unlock ring
+│           │   └── CleanOverlayWindow.swift
 │           ├── Screenshot/
 │           │   ├── ScreenshotModule.swift
-│           │   ├── ScreenCaptureService.swift # SCScreenshotManager (area freeze, fullscreen, window)
-│           │   ├── RegionOverlayWindow.swift  # Multi-monitor freeze-frame selection crosshair
-│           │   ├── AnnotatorWindow.swift      # Fast floating editor (Esc -> copy & close, Cmd+S -> save)
-│           │   ├── AnnotatorCanvasView.swift  # AppKit NSView + Metal CIContext cached blur + vectors
-│           │   └── ClipboardExporter.swift    # ImageIO Retina PNG -> NSPasteboard + File save
+│           │   ├── ScreenCaptureService.swift
+│           │   ├── RegionOverlayWindow.swift
+│           │   ├── AnnotatorWindowController.swift
+│           │   ├── AnnotatorCanvasView.swift
+│           │   ├── ClipboardExporter.swift
+│           │   └── TextOCRService.swift
 │           └── Hardware/
-│               ├── AwakeModule.swift
-│               ├── FanModule.swift
-│               └── BatteryModule.swift
+│               └── HardwareControlModule.swift
 └── Tests/
     └── LittyCoreTests/                 # Swift Testing (@Test + #expect)
-        ├── WindowGeometryTests.swift
-        ├── ArrowChordMachineTests.swift
         ├── AnnotationDocumentTests.swift
+        ├── ArrowChordMachineTests.swift
+        ├── BatteryChargePolicyTests.swift
+        ├── CleanModeUnlockMachineTests.swift
         ├── SMCKeySchemaTests.swift
-        └── SafetyPolicyTests.swift
+        ├── SafetyPolicyTests.swift
+        └── WindowGeometryTests.swift
 ```
 
 ---
 
-## 3. Core Subsystems & Design Contracts
+## 3. Core Subsystems & Invariants
 
-### 3.1 Lazy Lifecycle & Zero-Idle-Cost Guarantee
-- **Disabled module:** Zero background timers, zero event taps, zero windows, zero permission prompts.
-- **Popover telemetry polling:** Active at `1.5s` cadence **only while `NSPopover` is visible** (or if user explicitly pins a live menu-bar readout); stops immediately in `popoverDidClose` -> **~0.0% idle CPU**.
-- **Pure AppKit UI (`4A`):** Zero SwiftUI runtime loaded; popover opens instantaneously on first click with stable ~15–22 MB baseline RAM.
-- **Screenshot editor:** Releases all `CGImage`/`CIImage` buffers and calls `CIContext.clearCaches()` on window close -> returns to baseline RAM immediately.
+### 3.1 Lazy Lifecycle & 0% Idle CPU
+- **Icon-Only Menu Bar:** No background text polling. When the popover is closed and no hardware override is active, Litty runs zero timers and uses 0% idle CPU.
+- **Popover Telemetry Polling:** Polls hardware telemetry at `1.5s` cadence **only while `NSPopover` is open**; stops immediately on `popoverDidClose`.
+- **Active-Space Discipline:** Settings and Annotator windows use `[.moveToActiveSpace, .fullScreenAuxiliary]` and center on the active screen without forcing Desktop Space switches.
+- **Deterministic Memory Cleanup:** Closing the Annotator releases all `CGImage`/`CIImage` buffers and calls `CIContext.clearCaches()`.
 
----
-
-### 3.2 Split Input Layer (`5B`): Carbon Hotkeys + Lazy `CGEventTap`
-
-```mermaid
-flowchart LR
-    OS["macOS Event Stream"] --> Carbon["CarbonHotkeyEngine (RegisterEventHotKey — ZERO Accessibility!)"]
-    Carbon -->|"Area / Fullscreen / Window"| Screenshot["ScreenshotModule"]
-    Carbon -->|"Activate Clean Mode"| Clean["CleanModeModule"]
-
-    OS --> Tap["InputTapEngine (Dedicated Thread CFRunLoop — Active ONLY if Window Tiling or Clean Mode ON)"]
-    Tap --> Check{"Event Type?"}
-    Check -->|".tapDisabledByTimeout / UserInput"| Recover["CGEvent.tapEnable (or recreate if invalid)"]
-    Check -->|"Clean Mode Active"| Lock["Track 2s Hold-to-Unlock -> Return nil (Swallow ALL keys, mouse, CGEventType(14))"]
-    Check -->|"Window Tiling Active (Key/Flag)"| Chord["ArrowChordMachine (Ctrl+Opt Halves, Quarters, Fill/Restore)"]
-    Chord -->|"Matched"| Dispatch["Dispatch WindowAction to MainActor -> Return nil"]
-    Chord -->|"Not Matched"| Pass["Return Unmanaged.passUnretained(event)"]
-```
-
-**Key Invariants:**
-- **Zero-Accessibility Screenshot Hotkeys:** A user who only enables Screenshot never sees an Accessibility prompt!
-- **Per-Session Isolated Tap & Zero-Freeze Guarantee:** Every `start()` allocates an isolated `TapSession` owning its own `CFMachPort`, `CFRunLoop`, and `exitSemaphore` (`stop()` waits for clean thread exit so zombie taps are impossible). Clean Mode uses an **explicit user-input event mask only** (never `~0`) and checks its hard deadline + `Esc` unlock directly on the tap thread (independent of `MainActor`).
-- **Smart Quarter Chording (`ArrowChordMachine`):** Holding `Ctrl+Opt` and pressing `Up+Right` either simultaneously *or* chained within ~300ms resolves cleanly to **Top-Right 25%** (same for all 4 corners), while single arrows snap 50% halves and `Enter` toggles Fill / Restore.
-
----
+### 3.2 Split Input Layer: Carbon Hotkeys + Dedicated-Thread `CGEventTap`
+- **Zero-Accessibility Capture Hotkeys (`CarbonHotkeyEngine`):** `⌘⇧2` (Area), `⌘⇧1` (Screen), and `⌃⌥⌘O` (Vision OCR) use Carbon `RegisterEventHotKey`, requiring zero Accessibility permissions.
+- **Isolated `CGEventTap` Thread (`InputTapEngine`):** Active only when Window Tiling or Clean Mode is enabled. Every `start()` creates an isolated session with its own `CFMachPort`, `CFRunLoop`, and exit semaphore (`stop()` waits for clean thread exit so zombie taps cannot linger). Clean Mode uses an explicit user-input event mask (never `~0`) and enforces its 2.5s `Esc` unlock + silent 5-minute safety deadline directly on the tap thread.
 
 ### 3.3 Window Tiling (`AXWindowController`)
-1. Resolve frontmost app PID -> `AXUIElementCreateApplication(pid)` -> `kAXFocusedWindowAttribute`.
-2. Compute target Cocoa rect in pure `WindowGeometry` against `screen.visibleFrame` (respecting Menu Bar & Dock across multi-monitor setups).
-3. **Fill / Restore Toggle (`Ctrl + Opt + Enter`):** If current window frame matches `visibleFrame` within `±4pt` and a saved pre-fill rect exists, restore it; otherwise store current frame and fill `visibleFrame`.
-4. **Safe Commit:** Temporarily disable `AXEnhancedUserInterface` (restored via `defer`) -> convert Cocoa bottom-left rect to AX top-left rect anchored to `NSScreen.screens[0].frame.height` -> **two-pass set** (`kAXPositionAttribute` -> `kAXSizeAttribute` -> `kAXPositionAttribute`) so Chrome/Electron/cross-monitor windows land cleanly without clamping glitches.
-
----
+- Computes halves (`⌃⌥ ← → ↑ ↓`), simultaneous or chained two-arrow quarters (`↑← ↑→ ↓← ↓→`), and `⌃⌥ ↵` fill/restore in pure `WindowGeometry`.
+- Preserves the original floating frame across directional snaps (`WindowRestoreState`), with a centered 75% floating fallback when un-filling a window that opened already maximized.
+- Temporarily disables `AXEnhancedUserInterface` via `defer` and applies a two-pass position → size → position write to prevent Electron/Chrome/multi-monitor clamping glitches.
 
 ### 3.4 Physical Clean Mode (`CleanModeModule`)
-- Spawns one borderless pure-black (`#000000`) `CleanOverlayWindow` per `NSScreen` at `.screenSaver` level, hides cursor (`NSCursor.hide()`), shows minimal translucent instructions + *"Avoid pressing Touch ID / Power button"* note.
-- Switches `InputTapEngine` to full Lock Mask swallowing keyboard (`keyDown`/`keyUp`/`flagsChanged`), media/brightness keys (`CGEventType(14)`), and trackpad/mouse/scroll events.
-- **Foolproof Unlock:** 2.0-second hold on deliberate combo (`Ctrl + Opt + Esc`) with visual progress ring + configurable max safety timeout (default 5 min) + `atexit`/termination cleanup.
+- Covers every connected display with a borderless `#000000` `CleanOverlayWindow` at `.screenSaver` level and hides the cursor.
+- Swallows keyboard, media/brightness (`CGEventType(14)`), and trackpad/mouse events.
+- Unlocks by holding `Esc` alone for `2.5s` with a smooth progress ring, backed by a silent 5-minute safety failsafe on the tap thread.
 
----
+### 3.5 Screenshot, Vision OCR & Fast Annotator (`ScreenshotModule`)
+- **Capture (`ScreenCaptureService`):** Uses `SCScreenshotManager` at native Retina scale; Area capture freezes all connected displays first so menus and hover states stay crisp.
+- **Instant OCR (`TextOCRService`):** `⌃⌥⌘O` freezes for region selection, runs on-device `VNRecognizeTextRequest` (accurate level + language correction) on the Neural Engine, copies recognized text directly to `NSPasteboard`, and flashes a floating toast.
+- **Two-Layer Hybrid Canvas (`AnnotatorCanvasView`):** Metal-backed `CIContext` caches blur/pixelate regions while CoreGraphics renders crisp vectors (`Select/Move/Resize`, `Line`, `Arrow`, `Rectangle`, `Freehand`) from immutable value-type `AnnotationDocument` snapshots.
+- **Fast Exit:** `Esc` flattens Retina PNG to clipboard and closes; `⌘S` saves to disk and closes without touching the clipboard.
 
-### 3.5 Screenshot & Fast Annotator (`ScreenshotModule` — `6A`)
-- **Capture (`SCScreenshotManager` — macOS 14+):**
-  - **Area Selection:** Captures all connected displays at native `pointPixelScale` first -> shows frozen buffers in per-screen `.screenSaver` overlays -> crosshair drag crops exact Retina pixels -> discards full-screen buffers immediately.
-  - **Immediate Fullscreen / Window:** Single hotkey -> native Retina capture -> opens floating `AnnotatorWindow`.
-- **Two-Layer Hybrid Canvas (`AnnotatorCanvasView`):**
-  - **Layer 1 (Cached GPU Raster):** Metal-backed `CIContext(mtlDevice:)` renders blur/pixelate regions *only* when a blur item changes, caching the `CGImage`.
-  - **Layer 2 (Live CoreGraphics Vectors):** Draws `Line`, `Arrow`, and smoothed `Freehand` from immutable value-type `AnnotationDocument` (instant copy-on-write Undo/Redo stack). Exact same renderer powers live preview AND full-res Retina export (zero WYSIWYG drift!).
-- **Fast Exit:**
-  - **`Esc`:** Flattens at native Retina resolution -> encodes PNG via `ImageIO` (`kCGImagePropertyDPIWidth/Height = 72 * scale`) -> writes crisp `.png` to `NSPasteboard.general` -> closes window & frees all image/CIContext memory.
-  - **`Cmd + S`:** Saves PNG to disk. **`Cmd + C`:** Copies without closing.
-
----
-
-### 3.6 Privileged Hardware Core (`LittyHelper` — `2A + 3C`)
-- Embedded at `Contents/Resources/LittyHelper` with `Contents/Library/LaunchDaemons/dev.litty.helper.plist` (`BundleProgram: Contents/Resources/LittyHelper`), registered via `SMAppService.daemon` **only on opt-in**.
-- `NSXPCListenerDelegate` enforces `newConnection.setCodeSigningRequirement(...)` matching Litty's exact Bundle ID + Team ID (and future bundled signed CLI `dev.litty.cli`).
-- **Strictly Typed XPC Surface (`LittyHelperProtocol`):** No arbitrary shell/key execution — only bounded typed intents (`setLidClosedAwake`, `setFanManual`, `restoreAutoFans`, `setBatteryChargingInhibit`, `heartbeat`, `getStatus`).
-- **Unified `SafetyWatchdog` Inside `LittyHelper`:**
-  - **Fans:** Preserves initial hardware auto mode byte (`F{i}Md`, e.g., `3` on M1 Pro macOS 26.5), clamps RPM to `[F{i}Mn, F{i}Mx]`, forces Auto on **>= 95°C** SoC temp or **> 10s** lost heartbeat, hides cleanly when `FNum == 0`.
-  - **Lid-Closed Awake:** Uses `/usr/bin/pmset -a disablesleep 1/0`; auto-reverts to `0` if unplugged & battery <= floor (`20%`), battery temp >= `42°C`, SoC temp >= `95°C`, or daemon receives `SIGTERM`/`SIGINT`.
-  - **Battery Charge Limit:** Dynamically probes SMC backend at startup (`CHTE` -> `CH0B`/`CH0C` -> graceful native/read-only fallback), supports hysteresis (sailing mode) and optional `ACLC` MagSafe LED sync.
-
----
-
-## 4. Vertical Build Milestones
-
-| Milestone | Scope | Done Criteria |
-|---|---|---|
-| **M0 — Core Shell & Live Telemetry** | Repo setup (`LICENSE`, `Package.swift`, `scripts/bundle.sh`), `CLittyIOKit`, `LittyCore` hardware/safety models + Swift Testing, Pure AppKit `NSStatusItem` + `NSPopover` dashboard + Settings shell + `PermissionManager` + live unprivileged telemetry | `swift test` green; `Litty.app` runs in menu bar (<22 MB RAM, ~0% idle CPU) showing live battery %, health, watts, temp, fan RPMs, lid state |
-| **M1 — Window Tiling** | `InputTapEngine` (dedicated thread), `ArrowChordMachine`, `WindowGeometry`, `AXWindowController` (`AXEnhancedUserInterface` toggle + 2-pass + Fill/Restore) | All `Ctrl+Opt` halves, simultaneous/chained quarters, and Enter Fill/Restore verified across Chrome, VS Code, Terminal, and multi-monitor |
-| **M2 — Physical Clean Mode** | `CleanModeModule`, multi-monitor black `CleanOverlayWindow`, full Lock Mask (incl. `CGEventType(14)`), 2s hold-to-unlock ring + failsafe timer | Keyboard, media keys, and trackpad completely blocked; 2s hold unlocks cleanly; zero stuck states |
-| **M3 — Screenshot & Fast Annotator** | `CarbonHotkeyEngine`, `ScreenCaptureService`, freeze-screen `RegionOverlayWindow`, `AnnotatorWindow` + Metal `CIContext` blur + Line/Arrow/Freehand/Color/Weight/Undo + `Esc` Retina PNG copy + `Cmd+S` | Zero-Accessibility screenshot hotkeys; crisp Retina freeze crop; 120Hz vector drawing; `Esc` copies crisp PNG & drops RAM back to baseline |
-| **M4 — Privileged Hardware Core** | `LittyHelper` (`SMAppService` + XPC `setCodeSigningRequirement`) + `SafetyWatchdog` -> **M4a: Lid-Closed Awake** -> **M4b: Fan Control** -> **M4c: Battery Limit** | Opt-in registration; verified `disablesleep` + thermal/battery cutoffs; verified fan control + 95°C/crash revert; verified `CHTE` charge limit + `ACLC` LED |
-| **M5 — Polish & Release Pipeline** | App icon, onboarding/empty states, optional `litty` CLI, `scripts/notarize.sh`, GitHub Releases + Homebrew Cask, `README.md` | Notarized `.dmg` passes Gatekeeper cleanly on macOS 14–26 |
+### 3.6 Privileged Hardware Core (`LittyHelper`)
+- **Isolated Dev & Prod Channels (`LittyChannel`):** `dev.litty.app` + `dev.litty.helper` vs `dev.litty.app.dev` + `dev.litty.helper.dev` use isolated Mach services, UserDefaults suites, and `pmset` ownership markers.
+- **XPC Security & Isolation:** `HelperServer` enforces `setCodeSigningRequirement` matching the exact main bundle ID and signing authority. `HelperXPCClient` wraps `NSXPCConnection` error and invalidation handlers inside a `nonisolated` `XPCBridge` so Swift 6.2's `@MainActor` default isolation never traps on background XPC queues.
+- **Hardware Watchdogs (`SafetyWatchdog`):**
+  - **Dead-Man's Switch:** All overrides revert immediately on app quit, within `10s` (Manual Fans) / `15s` (all overrides) if `Litty.app` crashes or hangs.
+  - **Fans (`SMCController`):** Clamps RPM to probed `[F*Mn, F*Mx]`, writes `F*Md = 0` on Auto to return full control to `thermalmonitord`, and forces Auto at `≥ 95 °C` SoC peak.
+  - **Battery (`SMCController`):** Dynamically probes `CHTE` → `CH0B+CH0C` → read-only native fallback, enforces 5% sailing hysteresis, and syncs MagSafe LED (`ACLC`).
+  - **Lid-Closed Awake (`SleepController`):** Manages `/usr/bin/pmset -a disablesleep 1/0` with a channel-scoped marker file so unexpected power loss restores normal sleep on next boot without touching third-party `pmset` overrides; auto-disables at `≤ 20%` unplugged, `≥ 42 °C` battery temp, or `≥ 95 °C` SoC peak.

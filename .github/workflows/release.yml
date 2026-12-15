@@ -1,0 +1,138 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+        type: string
+      draft:
+        description: "Create as draft release"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish macOS Release
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode with Swift 6.2+
+        run: |
+          for app in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr); do
+            VER="$("$app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" --version 2>/dev/null | head -n 1 || true)"
+            if echo "$VER" | grep -qE "Swift version (6\.[2-9]|[7-9]\.)"; then
+              sudo xcode-select -s "$app/Contents/Developer"
+              echo "Selected $app ($VER)"
+              break
+            fi
+          done
+          swift --version
+
+      - name: Run Swift tests
+        run: swift test
+
+      - name: Resolve release tag and signing mode
+        id: meta
+        env:
+          HAS_CERT: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 != '' }}
+          HAS_SIGN_ID: ${{ secrets.APPLE_SIGN_IDENTITY != '' }}
+          HAS_NOTARY: ${{ secrets.APPLE_NOTARY_APPLE_ID != '' && secrets.APPLE_NOTARY_TEAM_ID != '' && secrets.APPLE_NOTARY_PASSWORD != '' }}
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if [[ "$HAS_CERT" == "true" && "$HAS_SIGN_ID" == "true" && "$HAS_NOTARY" == "true" ]]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Import Developer ID certificate and notary profile
+        if: steps.meta.outputs.signed == 'true'
+        env:
+          P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/litty-release.keychain-db"
+          KEYCHAIN_PASS="$(uuidgen)"
+          echo "KEYCHAIN_PATH=${KEYCHAIN_PATH}" >> "$GITHUB_ENV"
+
+          echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+          xcrun notarytool store-credentials "litty-notary" \
+            --apple-id "$APPLE_ID" \
+            --team-id "$TEAM_ID" \
+            --password "$NOTARY_PASSWORD" \
+            --keychain "$KEYCHAIN_PATH"
+
+      - name: Build, sign, notarize, and package release
+        if: steps.meta.outputs.signed == 'true'
+        env:
+          LITTY_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          LITTY_NOTARY_PROFILE: litty-notary
+        run: ./scripts/notarize.sh
+
+      - name: Build unsigned (ad-hoc) release archive
+        if: steps.meta.outputs.signed != 'true'
+        env:
+          LITTY_SIGN_IDENTITY: "-"
+        run: |
+          ./scripts/bundle.sh prod
+          codesign --verify --deep --strict --verbose=2 "dist/Litty.app"
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "dist/Litty.app/Contents/Info.plist")"
+          ZIP_PATH="dist/Litty-${VERSION}-macOS-adhoc.zip"
+          DMG_PATH="dist/Litty-${VERSION}-macOS-adhoc.dmg"
+          STAGE_DIR="$(mktemp -d)"
+          ditto -c -k --keepParent "dist/Litty.app" "${ZIP_PATH}"
+          cp -R "dist/Litty.app" "${STAGE_DIR}/"
+          ln -s /Applications "${STAGE_DIR}/Applications"
+          hdiutil create -volname "Litty ${VERSION}" -srcfolder "${STAGE_DIR}" -ov -format UDZO "${DMG_PATH}"
+          rm -rf "${STAGE_DIR}"
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd dist
+          shasum -a 256 *.zip *.dmg > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          SIGNED: ${{ steps.meta.outputs.signed }}
+          IS_DRAFT: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
+        run: |
+          FLAGS=(--title "Litty ${TAG}" --generate-notes)
+          if [[ "$IS_DRAFT" == "true" ]]; then
+            FLAGS+=(--draft)
+          fi
+          if [[ "$SIGNED" != "true" ]]; then
+            FLAGS+=(--notes "Built with ad-hoc signing (no Developer ID certificate configured). Hardware Helper registration via SMAppService requires building locally with a Keychain signing certificate — see README.md.")
+          fi
+          gh release create "${TAG}" dist/*.dmg dist/*.zip dist/SHA256SUMS.txt "${FLAGS[@]}"
+
+      - name: Cleanup temporary keychain
+        if: always() && env.KEYCHAIN_PATH != ''
+        run: |
+          security delete-keychain "$KEYCHAIN_PATH" || true
+          rm -f "$RUNNER_TEMP/cert.p12"

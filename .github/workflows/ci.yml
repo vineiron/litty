@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build, Test & Bundle (macOS)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode with Swift 6.2+
+        run: |
+          SELECTED=""
+          for app in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr); do
+            VER="$("$app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" --version 2>/dev/null | head -n 1 || true)"
+            if echo "$VER" | grep -qE "Swift version (6\.[2-9]|[7-9]\.)"; then
+              SELECTED="$app"
+              echo "Selected $app ($VER)"
+              break
+            fi
+          done
+          if [[ -n "$SELECTED" ]]; then
+            sudo xcode-select -s "$SELECTED/Contents/Developer"
+          else
+            echo "Warning: No Xcode with Swift 6.2+ found in /Applications; using default toolchain:"
+          fi
+          swift --version
+
+      - name: Enforce zero code comments in Sources and Tests
+        run: |
+          if grep -rnE '(//|/\*)' Sources Tests; then
+            echo "Error: Code comments found in Sources/ or Tests/. Code must be self-documenting."
+            exit 1
+          fi
+
+      - name: Run Swift tests
+        run: swift test
+
+      - name: Build Release app bundle (ad-hoc)
+        env:
+          LITTY_SIGN_IDENTITY: "-"
+        run: |
+          ./scripts/bundle.sh prod
+          codesign --verify --deep --strict --verbose=2 "dist/Litty.app"
+          test -x "dist/Litty.app/Contents/MacOS/Litty"
+          test -x "dist/Litty.app/Contents/Resources/LittyHelper"
+          test -f "dist/Litty.app/Contents/Library/LaunchDaemons/dev.litty.helper.plist"

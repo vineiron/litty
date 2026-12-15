@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Feature Ideas & Product Discussions
+    url: https://github.com/vineiron/litty/discussions
+    about: Discuss ideas, UX feedback, or questions before opening a PR.
+  - name: Report a Security Vulnerability
+    url: https://github.com/vineiron/litty/security/advisories/new
+    about: Privately report security issues (especially involving LittyHelper or XPC).

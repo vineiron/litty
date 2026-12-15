@@ -1,0 +1,49 @@
+name: Hardware / SMC Compatibility Report
+description: Report Battery Charge Limit, Fan Control, or Lid-Closed Awake behavior on your Mac model
+labels: ["hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AppleSMC keys (`CHTE`, `CH0B`/`CH0C`, `ACLC`, `F*Md`, `F*Tg`) vary across Apple Silicon and Intel Mac generations. Sharing your hardware probe helps expand verified Mac support.
+
+  - type: input
+    id: mac_model
+    attributes:
+      label: Mac Model & Chip
+      placeholder: e.g. MacBook Air 13-inch (M3) / MacBook Pro 16-inch (M4 Max)
+    validations:
+      required: true
+
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS Version
+      placeholder: e.g. macOS 15.4
+    validations:
+      required: true
+
+  - type: input
+    id: smc_backend
+    attributes:
+      label: Reported Battery SMC Backend (from Battery ⓘ tooltip)
+      placeholder: e.g. CHTE (Tahoe / Apple Silicon) or CH0B+CH0C or Read-Only
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: results
+    attributes:
+      label: Verified Working Hardware Controls
+      options:
+        - label: Battery Charge Limit stops charging at cap & resumes on hysteresis
+        - label: MagSafe LED turns green when capped and returns to auto when charging
+        - label: Fan Speed slider & Max mode change live RPM (skip on fanless Air)
+        - label: Fan Auto returns smoothly to macOS thermalmonitord control
+        - label: Lid-Closed Keep-Awake works and reverts cleanly on toggle off / quit
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / Quirks
+      description: Share anything unexpected (e.g., charge cap holds at cap+1%, fan floor RPM, etc.).

@@ -1,0 +1,84 @@
+name: Bug Report
+description: Report a reproducible bug in Litty
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please confirm you checked existing issues and **do not** post security vulnerabilities here (use [Private Vulnerability Reporting](https://github.com/vineiron/litty/security/advisories/new) instead).
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: Affected Module
+      options:
+        - Battery Charge Limit
+        - Fan Speed Control
+        - Lid-Closed Keep-Awake
+        - Window Tiling
+        - Physical Clean Mode
+        - Screenshot / Vision OCR / Annotator
+        - Menu Bar / Settings UI
+        - Hardware Helper (SMAppService / XPC)
+    validations:
+      required: true
+
+  - type: input
+    id: mac_model
+    attributes:
+      label: Mac Model & Chip
+      placeholder: e.g. MacBook Pro 14-inch (M1 Pro)
+    validations:
+      required: true
+
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS Version
+      placeholder: e.g. macOS 15.4
+    validations:
+      required: true
+
+  - type: input
+    id: litty_version
+    attributes:
+      label: Litty Version or Commit SHA
+      placeholder: e.g. v0.1.0 or commit hash
+    validations:
+      required: true
+
+  - type: dropdown
+    id: helper_state
+    attributes:
+      label: Hardware Helper Status
+      options:
+        - Enabled (Active)
+        - Not Enabled (Unprivileged only)
+        - Needs Approval / Error
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open Litty popover
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Crash Report / Logs (Optional)
+      description: If Litty crashed, paste relevant stack frames from `~/Library/Logs/DiagnosticReports/Litty-*.ips`.
+      render: text
