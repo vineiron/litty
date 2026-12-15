@@ -4,6 +4,8 @@ import LittyCore
 /// Pure AppKit compact menu bar popover dashboard. Zero SwiftUI runtime overhead.
 final class DashboardViewController: NSViewController {
     private let onToggleWindowTiling: (Bool) -> Void
+    private let onToggleScreenshotHotkeys: (Bool) -> Void
+    private let onCaptureScreenshot: (ScreenshotModule.CaptureKind) -> Void
     private let onStartCleanMode: () -> Void
     private let onOpenAccessibilitySettings: () -> Void
     private let onOpenSettings: () -> Void
@@ -13,6 +15,8 @@ final class DashboardViewController: NSViewController {
     private let windowTilingSwitch = NSSwitch()
     private let windowTilingHintLabel = makeSecondaryLabel()
     private let grantAXButton = NSButton(title: "Grant AX", target: nil, action: nil)
+    private let screenshotHotkeysSwitch = NSSwitch()
+    private let screenshotHintLabel = makeSecondaryLabel()
 
     // Battery labels
     private let batteryPctLabel = makeMetricLabel(size: 22, weight: .semibold)
@@ -36,12 +40,16 @@ final class DashboardViewController: NSViewController {
 
     init(
         onToggleWindowTiling: @escaping (Bool) -> Void,
+        onToggleScreenshotHotkeys: @escaping (Bool) -> Void,
+        onCaptureScreenshot: @escaping (ScreenshotModule.CaptureKind) -> Void,
         onStartCleanMode: @escaping () -> Void,
         onOpenAccessibilitySettings: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.onToggleWindowTiling = onToggleWindowTiling
+        self.onToggleScreenshotHotkeys = onToggleScreenshotHotkeys
+        self.onCaptureScreenshot = onCaptureScreenshot
         self.onStartCleanMode = onStartCleanMode
         self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
         self.onOpenSettings = onOpenSettings
@@ -55,7 +63,7 @@ final class DashboardViewController: NSViewController {
     }
 
     override func loadView() {
-        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 320, height: 505))
+        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 326, height: 575))
         root.material = .popover
         root.blendingMode = .behindWindow
         root.state = .active
@@ -97,8 +105,14 @@ final class DashboardViewController: NSViewController {
         telemetry: HardwareTelemetry,
         permissions: PermissionSnapshot?,
         windowTilingEnabled: Bool,
-        windowTilingActive: Bool
+        windowTilingActive: Bool,
+        screenshotHotkeysEnabled: Bool
     ) {
+        screenshotHotkeysSwitch.state = screenshotHotkeysEnabled ? .on : .off
+        screenshotHintLabel.stringValue = screenshotHotkeysEnabled
+            ? "⌘⇧2 Area · ⌘⇧1 Screen · ⌘⇧6 Win"
+            : "Hotkeys Off · Click below to snap"
+        screenshotHintLabel.textColor = screenshotHotkeysEnabled ? .secondaryLabelColor : .tertiaryLabelColor
         windowTilingSwitch.state = windowTilingEnabled ? .on : .off
         if windowTilingActive {
             windowTilingHintLabel.stringValue = "⌃⌥ Arrows / Corners / ↵"
@@ -166,7 +180,7 @@ final class DashboardViewController: NSViewController {
         let title = NSTextField(labelWithString: "Litty")
         title.font = .systemFont(ofSize: 15, weight: .semibold)
 
-        let badge = NSTextField(labelWithString: "v0.1 · M2")
+        let badge = NSTextField(labelWithString: "v0.1 · M3")
         badge.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
         badge.textColor = .secondaryLabelColor
 
@@ -254,6 +268,45 @@ final class DashboardViewController: NSViewController {
 
         section.addArrangedSubview(cleanRow)
         cleanRow.widthAnchor.constraint(equalTo: section.widthAnchor).isActive = true
+
+        // Screenshot & Annotator Row + Quick Capture Buttons
+        let shotTitle = NSTextField(labelWithString: "Screenshot Hotkeys")
+        shotTitle.font = .systemFont(ofSize: 12.5, weight: .medium)
+        let shotTextStack = NSStackView(views: [shotTitle, screenshotHintLabel])
+        shotTextStack.orientation = .vertical
+        shotTextStack.alignment = .leading
+        shotTextStack.spacing = 1
+
+        screenshotHotkeysSwitch.controlSize = .small
+        screenshotHotkeysSwitch.target = self
+        screenshotHotkeysSwitch.action = #selector(handleScreenshotHotkeysToggle)
+
+        let shotSpacer = NSView()
+        shotSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let shotHeaderRow = NSStackView(views: [shotTextStack, shotSpacer, screenshotHotkeysSwitch])
+        shotHeaderRow.orientation = .horizontal
+        shotHeaderRow.alignment = .centerY
+        shotHeaderRow.spacing = 6
+
+        let areaBtn = NSButton(title: "Area", target: self, action: #selector(handleCaptureArea))
+        let screenBtn = NSButton(title: "Fullscreen", target: self, action: #selector(handleCaptureFullscreen))
+        let winBtn = NSButton(title: "Window", target: self, action: #selector(handleCaptureWindow))
+        for btn in [areaBtn, screenBtn, winBtn] {
+            btn.bezelStyle = .rounded
+            btn.controlSize = .small
+        }
+
+        let shotBtnsRow = NSStackView(views: [areaBtn, screenBtn, winBtn])
+        shotBtnsRow.orientation = .horizontal
+        shotBtnsRow.distribution = .fillEqually
+        shotBtnsRow.spacing = 6
+
+        section.addArrangedSubview(shotHeaderRow)
+        section.addArrangedSubview(shotBtnsRow)
+        shotHeaderRow.widthAnchor.constraint(equalTo: section.widthAnchor).isActive = true
+        shotBtnsRow.widthAnchor.constraint(equalTo: section.widthAnchor).isActive = true
+
         return section
     }
 
@@ -378,6 +431,22 @@ final class DashboardViewController: NSViewController {
 
     @objc private func handleStartCleanMode() {
         onStartCleanMode()
+    }
+
+    @objc private func handleScreenshotHotkeysToggle() {
+        onToggleScreenshotHotkeys(screenshotHotkeysSwitch.state == .on)
+    }
+
+    @objc private func handleCaptureArea() {
+        onCaptureScreenshot(.area)
+    }
+
+    @objc private func handleCaptureFullscreen() {
+        onCaptureScreenshot(.fullscreen)
+    }
+
+    @objc private func handleCaptureWindow() {
+        onCaptureScreenshot(.window)
     }
 
     @objc private func handleGrantAccessibility() {

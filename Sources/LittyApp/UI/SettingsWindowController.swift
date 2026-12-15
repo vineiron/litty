@@ -22,7 +22,7 @@ final class SettingsWindowController: NSWindowController {
         self.onConfigChanged = onConfigChanged
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 470, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 490, height: 470),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -108,9 +108,9 @@ final class SettingsWindowController: NSWindowController {
         stack.addArrangedSubview(makeSeparator())
 
         // Window Tiling Shortcuts Reference
-        stack.addArrangedSubview(makeHeader("Window Tiling Shortcuts (Ctrl + Option)"))
+        stack.addArrangedSubview(makeHeader("Shortcuts Reference"))
         let shortcutsNote = NSTextField(
-            wrappingLabelWithString: "• ⌃⌥ ← / → / ↑ / ↓  —  Snap window to 50% Left / Right / Top / Bottom\n• ⌃⌥ ↑← / ↑→ / ↓← / ↓→  —  Snap to 25% Quarter (press together or chain within 300ms)\n• ⌃⌥ ↵ (Enter)  —  Fill screen, or press again to restore previous frame\n• Physical Clean Mode  —  Hold Esc for 2.5s to unlock (5 min failsafe auto-unlock)"
+            wrappingLabelWithString: "• Window Tiling: ⌃⌥ ←/→/↑/↓ (Halves) · ⌃⌥ ↑←/↑→/↓←/↓→ (Quarters) · ⌃⌥ ↵ (Fill / Restore)\n• Physical Clean Mode: Hold Esc for 2.5s to unlock (5 min failsafe auto-unlock)\n• Screenshot (Zero-AX Carbon Hotkeys): ⌘⇧2 Area · ⌘⇧1 Fullscreen · ⌘⇧6 Window\n• Annotator: 1 Line · 2 Arrow · 3 Draw · 4 Blur · [/] Weight · ⌘Z Undo · Esc Copy & Close · ⌘S Save"
         )
         shortcutsNote.font = .systemFont(ofSize: 11.5)
         shortcutsNote.textColor = .secondaryLabelColor

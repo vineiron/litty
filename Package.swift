@@ -42,8 +42,13 @@ let package = Package(
             ],
             linkerSettings: [
                 .linkedFramework("AppKit"),
+                .linkedFramework("Carbon"),
+                .linkedFramework("CoreImage"),
                 .linkedFramework("IOKit"),
+                .linkedFramework("Metal"),
+                .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("ServiceManagement"),
+                .linkedFramework("UniformTypeIdentifiers"),
             ]
         ),
         .testTarget(

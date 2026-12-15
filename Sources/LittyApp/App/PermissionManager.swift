@@ -31,12 +31,21 @@ final class PermissionManager {
         AXIsProcessTrusted()
     }
 
-    /// Explicitly triggers the system Accessibility trust prompt and opens System Settings.
+    var isScreenRecordingGranted: Bool {
+        CGPreflightScreenCaptureAccess()
+    }
+
+    /// Explicitly triggers the system Accessibility trust prompt.
     /// Called ONLY when the user opts into Window Tiling or Clean Mode.
     func requestAccessibilityPrompt() {
         let key = "AXTrustedCheckOptionPrompt" as CFString
         let options = [key: kCFBooleanTrue!] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
+    }
+
+    /// Explicitly requests Screen Recording access ONLY when the user triggers a screenshot.
+    func requestScreenRecordingPrompt() {
+        _ = CGRequestScreenCaptureAccess()
     }
 
     func currentSnapshot() -> PermissionSnapshot {

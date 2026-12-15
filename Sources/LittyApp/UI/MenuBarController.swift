@@ -10,6 +10,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let readTelemetry: () -> HardwareTelemetry?
     private let readPermissions: () -> PermissionSnapshot?
     private let readWindowTilingState: () -> (enabledInConfig: Bool, isTapActive: Bool)
+    private let readScreenshotEnabled: () -> Bool
 
     private var pollTimer: Timer?
 
@@ -18,7 +19,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         readTelemetry: @escaping () -> HardwareTelemetry?,
         readPermissions: @escaping () -> PermissionSnapshot?,
         readWindowTilingState: @escaping () -> (enabledInConfig: Bool, isTapActive: Bool),
+        readScreenshotEnabled: @escaping () -> Bool,
         onToggleWindowTiling: @escaping (Bool) -> Void,
+        onToggleScreenshotHotkeys: @escaping (Bool) -> Void,
+        onCaptureScreenshot: @escaping (ScreenshotModule.CaptureKind) -> Void,
         onStartCleanMode: @escaping () -> Void,
         onOpenAccessibilitySettings: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
@@ -28,11 +32,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.readTelemetry = readTelemetry
         self.readPermissions = readPermissions
         self.readWindowTilingState = readWindowTilingState
+        self.readScreenshotEnabled = readScreenshotEnabled
 
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.popover = NSPopover()
         self.dashboardVC = DashboardViewController(
             onToggleWindowTiling: onToggleWindowTiling,
+            onToggleScreenshotHotkeys: onToggleScreenshotHotkeys,
+            onCaptureScreenshot: onCaptureScreenshot,
             onStartCleanMode: onStartCleanMode,
             onOpenAccessibilitySettings: onOpenAccessibilitySettings,
             onOpenSettings: onOpenSettings,
@@ -84,7 +91,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func configurePopover() {
-        popover.contentSize = NSSize(width: 320, height: 505)
+        popover.contentSize = NSSize(width: 326, height: 575)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
@@ -147,7 +154,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 telemetry: snapshot,
                 permissions: readPermissions(),
                 windowTilingEnabled: tilingState.enabledInConfig,
-                windowTilingActive: tilingState.isTapActive
+                windowTilingActive: tilingState.isTapActive,
+                screenshotHotkeysEnabled: readScreenshotEnabled()
             )
         }
     }

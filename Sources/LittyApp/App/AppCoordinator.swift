@@ -9,13 +9,14 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private let inputTapEngine = InputTapEngine()
     private var windowTilingModule: WindowTilingModule?
     private var cleanModeModule: CleanModeModule?
+    private var screenshotModule: ScreenshotModule?
     private var config = AppConfig.load()
 
     private var menuBarController: MenuBarController?
     private var settingsWindowController: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        logger.notice("Litty starting (M2 — Pure AppKit + Window Tiling + Clean Mode)")
+        logger.notice("Litty starting (M3 — Pure AppKit + Tiling + Clean Mode + Screenshot)")
 
         let tiling = WindowTilingModule(
             inputTapEngine: inputTapEngine,
@@ -35,9 +36,15 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         )
         self.cleanModeModule = cleanMode
 
-        // Restore saved Window Tiling state silently (never prompt on launch).
+        let screenshot = ScreenshotModule(permissionManager: permissionManager)
+        self.screenshotModule = screenshot
+
+        // Restore saved modules silently (never prompt on launch).
         if config.windowTilingEnabled {
             _ = tiling.setEnabled(true, promptIfNeeded: false)
+        }
+        if config.screenshotEnabled {
+            screenshot.setHotkeysEnabled(true)
         }
 
         let menuBar = MenuBarController(
@@ -51,8 +58,17 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             readWindowTilingState: { [weak self] in
                 self?.currentWindowTilingStatus() ?? (false, false)
             },
+            readScreenshotEnabled: { [weak self] in
+                self?.config.screenshotEnabled ?? false
+            },
             onToggleWindowTiling: { [weak self] enabled in
                 self?.handleToggleWindowTiling(enabled)
+            },
+            onToggleScreenshotHotkeys: { [weak self] enabled in
+                self?.handleToggleScreenshotHotkeys(enabled)
+            },
+            onCaptureScreenshot: { [weak self] kind in
+                self?.handleCaptureScreenshot(kind)
             },
             onStartCleanMode: { [weak self] in
                 self?.handleStartCleanMode()
@@ -73,6 +89,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         logger.notice("Litty terminating cleanly")
         cleanModeModule?.shutdown()
+        screenshotModule?.shutdown()
         windowTilingModule?.shutdown()
         menuBarController?.shutdown()
     }
@@ -99,6 +116,18 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             permissionManager.openAccessibilitySettings()
         }
         menuBarController?.applyConfig(config)
+    }
+
+    private func handleToggleScreenshotHotkeys(_ enabled: Bool) {
+        config.screenshotEnabled = enabled
+        config.save()
+        screenshotModule?.setHotkeysEnabled(enabled)
+        menuBarController?.applyConfig(config)
+    }
+
+    private func handleCaptureScreenshot(_ kind: ScreenshotModule.CaptureKind) {
+        menuBarController?.closePopover()
+        screenshotModule?.triggerCapture(kind, delayMilliseconds: 140)
     }
 
     private func handleStartCleanMode() {
