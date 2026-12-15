@@ -3,7 +3,6 @@ import ApplicationServices
 import LittyCore
 import OSLog
 
-/// Hashable wrapper around an `AXUIElement` using 100% public CoreFoundation identity (`CFHash` / `CFEqual`).
 private struct AXWindowKey: Hashable {
     let element: AXUIElement
 
@@ -16,11 +15,6 @@ private struct AXWindowKey: Hashable {
     }
 }
 
-/// Pure public-API Accessibility window mover/resizer with:
-/// - `AXEnhancedUserInterface` temporary disable (fixes Chrome / Electron / animated apps)
-/// - Multi-monitor Cocoa <-> AX coordinate conversion
-/// - Two-pass frame commit (position -> size -> position)
-/// - Per-window pre-fill restore cache for `Ctrl + Opt + Enter`
 final class AXWindowController {
     private let logger = Logger(subsystem: "dev.litty.app", category: "window-ax")
     private var restoreEntries: [AXWindowKey: WindowRestoreEntry] = [:]
@@ -37,7 +31,8 @@ final class AXWindowController {
             return
         }
 
-        guard let primaryScreen = NSScreen.screens.first else { return }
+        let screens = NSScreen.screens
+        guard let primaryScreen = screens.first else { return }
         let primaryHeight = primaryScreen.frame.height
 
         guard let currentAXRect = readAXFrame(of: windowElement) else {
@@ -46,12 +41,13 @@ final class AXWindowController {
         }
 
         let currentCocoaRect = WindowGeometry.axToCocoa(currentAXRect, primaryScreenHeight: primaryHeight)
-        let screenFrames = NSScreen.screens.map(\.frame)
+        let screenFrames = screens.map(\.frame)
         let screenIndex = WindowGeometry.selectScreenIndex(
             forCocoaWindow: currentCocoaRect,
             screenFrames: screenFrames
         )
-        let targetScreen = NSScreen.screens[screenIndex]
+        guard screens.indices.contains(screenIndex) else { return }
+        let targetScreen = screens[screenIndex]
         let visibleFrame = targetScreen.visibleFrame
 
         let key = AXWindowKey(element: windowElement)
@@ -66,7 +62,6 @@ final class AXWindowController {
         applyAXFrame(targetAXRect, to: windowElement, appElement: appElement)
 
         if var updated = resolved.updatedEntry {
-            // Record the actual frame after AX clamping (handles apps with minimum widths/heights).
             if let actualAX = readAXFrame(of: windowElement) {
                 updated.lastActualTileFrame = WindowGeometry.axToCocoa(actualAX, primaryScreenHeight: primaryHeight)
             }
@@ -75,8 +70,6 @@ final class AXWindowController {
             restoreEntries.removeValue(forKey: key)
         }
     }
-
-    // MARK: - AX Queries & Safe Mutation
 
     private func focusedWindowElement() -> (AXUIElement, AXUIElement)? {
         guard let frontApp = NSWorkspace.shared.frontmostApplication else {
@@ -96,7 +89,6 @@ final class AXWindowController {
 
         let windowElement = unsafeDowncast(ref, to: AXUIElement.self)
 
-        // Ensure window is movable/resizable (skip menu popovers / non-standard overlays).
         var posSettable = DarwinBoolean(false)
         var sizeSettable = DarwinBoolean(false)
         AXUIElementIsAttributeSettable(windowElement, kAXPositionAttribute as CFString, &posSettable)
@@ -143,7 +135,6 @@ final class AXWindowController {
             }
         }
 
-        // Two-pass placement (Position -> Size -> Position) prevents cross-monitor & Electron clamping.
         setAXPosition(targetAX.origin, on: window)
         setAXSize(targetAX.size, on: window)
         setAXPosition(targetAX.origin, on: window)

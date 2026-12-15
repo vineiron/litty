@@ -3,8 +3,6 @@ import Foundation
 import LittyCore
 import OSLog
 
-/// Root-privileged AppleSMC write driver for fans (`F*Md`/`F*Tg`) and battery (`CHTE` / `CH0B`+`CH0C` / `ACLC`).
-/// Clamps all fan targets strictly to probed hardware bounds and preserves each fan's initial Auto mode byte.
 final class SMCController {
     struct FanBounds {
         let index: Int
@@ -34,8 +32,6 @@ final class SMCController {
         litty_smc_close(&smc)
     }
 
-    // MARK: - Fan Control
-
     func setFanManual(fanIndex: Int, targetRPM: Double) -> (ok: Bool, message: String) {
         guard smc.is_open else { return (false, "AppleSMC unavailable") }
         guard let fan = fans.first(where: { $0.index == fanIndex }) else {
@@ -53,7 +49,9 @@ final class SMCController {
         let rpmBytes = encodeRPM(clamped, type: fan.targetType)
         let rpmResult = writeKey(.fanTarget(index: fanIndex), bytes: rpmBytes)
         guard rpmResult == kIOReturnSuccess else {
-            _ = writeKey(.fanMode(index: fanIndex), bytes: [fan.initialAutoModeByte])
+            if writeKey(.fanMode(index: fanIndex), bytes: [0]) != kIOReturnSuccess, fan.initialAutoModeByte != 0 {
+                _ = writeKey(.fanMode(index: fanIndex), bytes: [fan.initialAutoModeByte])
+            }
             return (false, "Failed to set Fan \(fanIndex) target RPM (kr=\(rpmResult))")
         }
 
@@ -67,8 +65,6 @@ final class SMCController {
 
         var allOK = true
         for fan in fans {
-            // Always write `0` first to hand control back to macOS `thermalmonitord` Auto PID!
-            // (On Apple Silicon, `3` is firmware idle/0-RPM — writing `3` directly can leave fans parked at 0 RPM.)
             let kr = writeKey(.fanMode(index: fan.index), bytes: [0])
             if kr != kIOReturnSuccess {
                 if fan.initialAutoModeByte != 0 {
@@ -87,14 +83,11 @@ final class SMCController {
         return (allOK, allOK ? "Fans restored to Auto" : "Partial fan restore failure")
     }
 
-    // MARK: - Battery Charge Limit
-
     func setChargingInhibited(_ inhibited: Bool) -> (ok: Bool, message: String) {
         guard smc.is_open else { return (false, "AppleSMC unavailable") }
 
         switch batteryBackend {
         case .chte:
-            // CHTE (ui32 little-endian): 1 = inhibit charging, 0 = allow charging.
             let bytes: [UInt8] = inhibited ? [0x01, 0x00, 0x00, 0x00] : [0x00, 0x00, 0x00, 0x00]
             let kr = writeKey(.chte, bytes: bytes)
             if kr == kIOReturnSuccess {
@@ -123,8 +116,6 @@ final class SMCController {
         _ = writeKey(.aclc, bytes: [mode.rawValue])
     }
 
-    // MARK: - Probing & Encoding
-
     private func probeFans() {
         guard let countVal = readKey(.fanCount),
               let count = SMCCodec.decodeUInt8(countVal.bytes)
@@ -143,7 +134,6 @@ final class SMCController {
             let maxRPM = maxVal.flatMap { SMCCodec.decodeNumeric(type: $0.type, bytes: $0.bytes) } ?? 5000
             let targetType = targetVal?.type ?? .typeFloat
             let rawMode = modeVal.flatMap { SMCCodec.decodeUInt8($0.bytes) } ?? 0
-            // Never record manual mode (1) as the "auto" baseline.
             let safeAutoMode: UInt8 = (rawMode == 1) ? 0 : rawMode
 
             fans.append(

@@ -1,8 +1,6 @@
 import AppKit
 import LittyCore
 
-/// Pure AppKit Settings window (S1 — Native Segmented Tabs: General · Shortcuts · Safety).
-/// Compact, breathable, zero walls of text.
 final class SettingsWindowController: NSWindowController {
     private var config: AppConfig
     private let permissionManager: PermissionManager
@@ -14,13 +12,11 @@ final class SettingsWindowController: NSWindowController {
     private let tabContainer = NSView()
     private var tabViews: [NSView] = []
 
-    // General controls
     private let menuBarPopup = NSPopUpButton()
     private let screenshotHotkeysSwitch = NSSwitch()
     private let launchAtLoginSwitch = NSSwitch()
     private let launchAtLoginHint = NSTextField(labelWithString: "")
 
-    // Permission dots & actions
     private let axDot = NSView()
     private let screenDot = NSView()
     private let helperDot = NSView()
@@ -81,7 +77,6 @@ final class SettingsWindowController: NSWindowController {
         root.blendingMode = .behindWindow
         root.state = .active
 
-        // Top native segmented tab switcher
         tabControl.segmentCount = 3
         tabControl.setLabel("General", forSegment: 0)
         tabControl.setLabel("Shortcuts", forSegment: 1)
@@ -141,15 +136,12 @@ final class SettingsWindowController: NSWindowController {
         window.contentView = root
     }
 
-    // MARK: - Tab 1: General & Permissions
-
     private func buildGeneralTab() -> NSView {
         let wrapper = NSStackView()
         wrapper.orientation = .vertical
         wrapper.alignment = .leading
         wrapper.spacing = 12
 
-        // Card 1: App Behavior
         let appCard = LittyCardView()
         let appStack = makeCardStack(in: appCard)
 
@@ -183,7 +175,6 @@ final class SettingsWindowController: NSWindowController {
             v.widthAnchor.constraint(equalTo: appStack.widthAnchor).isActive = true
         }
 
-        // Card 2: Permissions
         let permCard = LittyCardView()
         let permStack = makeCardStack(in: permCard)
 
@@ -229,8 +220,6 @@ final class SettingsWindowController: NSWindowController {
         return wrapper
     }
 
-    // MARK: - Tab 2: Shortcuts (Native SF Pro)
-
     private func buildShortcutsTab() -> NSView {
         let card = LittyCardView()
         let stack = makeCardStack(in: card, spacing: 7)
@@ -272,8 +261,6 @@ final class SettingsWindowController: NSWindowController {
         }
         return card
     }
-
-    // MARK: - Tab 3: Hardware Safety
 
     private func buildSafetyTab() -> NSView {
         let card = LittyCardView()
@@ -332,8 +319,6 @@ final class SettingsWindowController: NSWindowController {
 
         return card
     }
-
-    // MARK: - Actions & State Sync
 
     @objc private func tabChanged() {
         selectTab(tabControl.selectedSegment)
@@ -402,8 +387,6 @@ final class SettingsWindowController: NSWindowController {
             self?.refreshState()
         }
     }
-
-    // MARK: - Helpers
 
     private func makeCardStack(in card: LittyCardView, spacing: CGFloat = 8) -> NSStackView {
         let stack = NSStackView()

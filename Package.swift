@@ -17,9 +17,6 @@ let package = Package(
             name: "CLittyIOKit",
             path: "Sources/CLittyIOKit",
             publicHeadersPath: "include",
-            cSettings: [
-                .unsafeFlags(["-Wall", "-Wextra"]),
-            ],
             linkerSettings: [
                 .linkedFramework("IOKit"),
                 .linkedFramework("CoreFoundation"),
@@ -63,6 +60,7 @@ let package = Package(
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("ServiceManagement"),
                 .linkedFramework("UniformTypeIdentifiers"),
+                .linkedFramework("Vision"),
             ]
         ),
         .testTarget(

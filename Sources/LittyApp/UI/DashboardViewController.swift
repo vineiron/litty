@@ -2,10 +2,6 @@ import AppKit
 import LittyCore
 import ServiceManagement
 
-/// Pure Apple-native menu bar popover (Option 3 — Design System v2.1).
-/// Interactive draggable Battery Cap Bar, Control Center Fan slider + Auto/Max pills,
-/// minimal Lid-Closed Awake duration pill, separated Capture & Workspace groups,
-/// and zero routine layout shifts.
 final class DashboardViewController: NSViewController {
     private let onToggleWindowTiling: (Bool) -> Void
     private let onCaptureScreenshot: (ScreenshotModule.CaptureKind) -> Void
@@ -28,13 +24,11 @@ final class DashboardViewController: NSViewController {
     private let mainStack = NSStackView()
     private var lastReportedHeight: CGFloat = 0
 
-    // 1. Battery Block (Interactive Cap Bar — zero dropdown!)
     private let batteryInfoBtn = LittyInfoButton(tooltip: "Battery telemetry")
     private let batteryValueLabel = NSTextField(labelWithString: "—")
     private let batteryLimitSwitch = NSSwitch()
     private let batteryBar = LittyBatteryBarView()
 
-    // 2. Fans & Thermal Block (Auto + Max + Control Center Capsule Slider)
     private let fansSection = NSStackView()
     private let thermalValueLabel = NSTextField(labelWithString: "—")
     private let fansInfoBtn = LittyInfoButton(tooltip: "Thermals & fans")
@@ -47,7 +41,6 @@ final class DashboardViewController: NSViewController {
     }
     private let fanCapsuleSlider = LittyCapsuleSlider()
 
-    // 3. Lid-Closed Awake / Opt-in Helper
     private let lidAwakeRow = NSStackView()
     private let lidIconView = NSImageView()
     private let lidInfoBtn = LittyInfoButton(
@@ -77,10 +70,8 @@ final class DashboardViewController: NSViewController {
         self?.onEnableHelper()
     }
 
-    // Strictly error / safety cutoff messages only (zero routine layout shift)
     private let helperStatusMessageLabel = NSTextField(wrappingLabelWithString: "")
 
-    // 4. Capture Group (Screenshot + Apple Vision OCR)
     private lazy var areaRow = LittyMenuRowButton(symbolName: "crop", title: "Capture Area", trailing: "⌘ ⇧ 2") { [weak self] in
         self?.onCaptureScreenshot(.area)
     }
@@ -91,7 +82,6 @@ final class DashboardViewController: NSViewController {
         self?.onCaptureScreenshot(.ocr)
     }
 
-    // 5. Workspace Utilities Group (Clean Mode + Window Tiling)
     private lazy var cleanRow = LittyMenuRowButton(symbolName: "sparkles", title: "Clean Mode", trailing: "Lock") { [weak self] in
         self?.onStartCleanMode()
     }
@@ -183,7 +173,6 @@ final class DashboardViewController: NSViewController {
             v.widthAnchor.constraint(equalTo: mainStack.widthAnchor).isActive = true
         }
 
-        // Tight macOS native menu spacing around action groups & footer
         mainStack.setCustomSpacing(6, after: sep3)
         mainStack.setCustomSpacing(6, after: captureGroup)
         mainStack.setCustomSpacing(6, after: sep4)
@@ -209,7 +198,6 @@ final class DashboardViewController: NSViewController {
         let helperEnabled = (hardwareControl?.helperStatus == .enabled)
         let canLimitBattery = helperEnabled && telemetry.batteryBackend != .readOnlyNativeFallback
 
-        // 1. Battery Block (Interactive Cap Bar)
         let limitEnabled = (hardwareControl?.batteryLimitEnabled == true)
         if let hwLimit = hardwareControl?.batteryLimitPercent, !batteryBar.isDragging {
             currentBatteryLimitPercent = hwLimit
@@ -244,7 +232,6 @@ final class DashboardViewController: NSViewController {
             batteryLimitSwitch.state = limitEnabled ? .on : .off
         }
 
-        // 2. Fans & Thermals Block (Auto + Max + Control Center Capsule)
         let cpu = telemetry.thermals.cpuMaxC
         let gpu = telemetry.thermals.gpuMaxC
         let peak = telemetry.thermals.socPeakC ?? cpu ?? gpu
@@ -294,7 +281,6 @@ final class DashboardViewController: NSViewController {
                 : nil
         }
 
-        // 3. Lid-Closed Awake OR Helper Opt-In
         lidAwakeRow.isHidden = !helperEnabled
         helperOptInRow.isHidden = helperEnabled
 
@@ -322,12 +308,10 @@ final class DashboardViewController: NSViewController {
             helperStatusMessageLabel.isHidden = true
         }
 
-        // 4. Capture Group
         for row in [areaRow, screenRow, ocrRow] {
             row.setShortcutDimmed(!screenshotHotkeysEnabled)
         }
 
-        // 5. Workspace Utilities Group
         windowTilingSwitch.state = windowTilingEnabled ? .on : .off
         let needsAX = windowTilingEnabled && !windowTilingActive
         grantAXButton.isHidden = !needsAX
@@ -368,8 +352,6 @@ final class DashboardViewController: NSViewController {
             batteryValueLabel.textColor = .secondaryLabelColor
         }
     }
-
-    // MARK: - Block Builders
 
     private func buildBatteryBlock() -> NSView {
         let stack = NSStackView()
@@ -452,7 +434,6 @@ final class DashboardViewController: NSViewController {
         stack.alignment = .leading
         stack.spacing = 6
 
-        // Lid-Closed Awake row
         let moonCfg = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
         lidIconView.image = NSImage(systemSymbolName: "moon.fill", accessibilityDescription: "Lid-Closed Awake")?
             .withSymbolConfiguration(moonCfg)
@@ -483,7 +464,6 @@ final class DashboardViewController: NSViewController {
         lidAwakeRow.addArrangedSubview(lidDurationPill)
         lidAwakeRow.addArrangedSubview(lidAwakeSwitch)
 
-        // Opt-in Helper row
         helperOptInLabel.font = LittyTheme.rowTitleMediumFont
         helperOptInLabel.textColor = .labelColor
         let optSpacer = NSView()
@@ -496,7 +476,6 @@ final class DashboardViewController: NSViewController {
         helperOptInRow.addArrangedSubview(optSpacer)
         helperOptInRow.addArrangedSubview(helperEnableBtn)
 
-        // Error-only wrapping label (hidden during all normal interactions -> zero layout shift)
         helperStatusMessageLabel.font = NSFont.systemFont(ofSize: 10.5)
         helperStatusMessageLabel.textColor = .systemOrange
         helperStatusMessageLabel.maximumNumberOfLines = 2
@@ -599,8 +578,6 @@ final class DashboardViewController: NSViewController {
             onPreferredHeightChanged?(clamped)
         }
     }
-
-    // MARK: - Actions
 
     @objc private func handleWindowTilingToggle() {
         onToggleWindowTiling(windowTilingSwitch.state == .on)

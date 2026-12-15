@@ -7,19 +7,14 @@ struct BatteryChargePolicyTests {
         let policy = BatteryLimitPolicy(isEnabled: true, limitPercent: 80, hysteresisPercent: 5)
         #expect(policy.resumePercent == 75)
 
-        // Charging up to 79% -> keep allowing
         #expect(policy.evaluate(currentChargePercent: 79, isCurrentlyInhibited: false) == .keepCurrent)
 
-        // Hits 80% -> inhibit charging
         #expect(policy.evaluate(currentChargePercent: 80, isCurrentlyInhibited: false) == .inhibitCharging)
 
-        // Already inhibited at 80% -> no redundant SMC write
         #expect(policy.evaluate(currentChargePercent: 80, isCurrentlyInhibited: true) == .keepCurrent)
 
-        // Drifts to 77% inside sailing band -> stay inhibited (avoid micro-cycling!)
         #expect(policy.evaluate(currentChargePercent: 77, isCurrentlyInhibited: true) == .keepCurrent)
 
-        // Drops to 75% -> allow charging back to 80%
         #expect(policy.evaluate(currentChargePercent: 75, isCurrentlyInhibited: true) == .allowCharging)
     }
 

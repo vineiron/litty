@@ -2,7 +2,6 @@ import Foundation
 import LittyCore
 import OSLog
 
-/// Coordinates the Window Tiling module lifecycle (lazy Accessibility + InputTapEngine + AXWindowController).
 final class WindowTilingModule {
     enum StartResult: Equatable {
         case active
@@ -45,7 +44,6 @@ final class WindowTilingModule {
         )
     }
 
-    /// Enables or disables Window Tiling. Only prompts Accessibility if `promptIfNeeded` is true.
     @discardableResult
     func setEnabled(_ enabled: Bool, promptIfNeeded: Bool) -> StartResult {
         guard enabled else {

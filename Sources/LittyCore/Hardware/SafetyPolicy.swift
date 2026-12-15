@@ -1,6 +1,5 @@
 import Foundation
 
-/// Non-negotiable hardware safety thresholds enforced by Litty & LittyHelper.
 public struct SafetyLimits: Sendable, Equatable {
     public let fanThermalCutoffC: Double
     public let fanHeartbeatTimeoutSeconds: TimeInterval
@@ -54,10 +53,7 @@ public enum ClamshellRevertReason: Sendable, Equatable {
     case socOverheated(tempC: Double, limitC: Double)
 }
 
-/// Pure, side-effect-free safety evaluation shared between LittyApp and LittyHelper.
 public enum SafetyEvaluator {
-    /// Universal fail-safe dead-man's switch: if Litty.app crashes or hangs while ANY hardware
-    /// override (Fans, Battery Limit, or Lid-Closed Awake) is active, revert ALL overrides.
     public static func evaluateUniversalHeartbeat(
         secondsSinceLastHeartbeat: TimeInterval,
         limits: SafetyLimits = .default

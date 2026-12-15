@@ -1,6 +1,5 @@
 import Foundation
 
-/// Logical modifier flags stripped of hardware noise (CapsLock, NumericPad, Fn).
 public struct KeyModifiers: OptionSet, Hashable, Sendable {
     public let rawValue: UInt8
     public init(rawValue: UInt8) { self.rawValue = rawValue }
@@ -13,7 +12,6 @@ public struct KeyModifiers: OptionSet, Hashable, Sendable {
     public static let tilingDefault: KeyModifiers = [.control, .option]
 }
 
-/// Physical macOS virtual key codes for tiling navigation.
 public enum ArrowDirection: UInt16, Hashable, Sendable {
     case left = 123
     case right = 124
@@ -48,8 +46,6 @@ public enum ArrowDirection: UInt16, Hashable, Sendable {
     }
 }
 
-/// Pure state machine resolving Ctrl+Opt halves, simultaneous/chained two-arrow quarters,
-/// and Ctrl+Opt+Enter fill/restore toggles.
 public struct ArrowChordMachine: Sendable {
     public static let returnKeyCode: UInt16 = 36
     public static let enterKeypadKeyCode: UInt16 = 76
@@ -73,21 +69,18 @@ public struct ArrowChordMachine: Sendable {
         lastArrowPress = nil
     }
 
-    /// Call whenever modifier flags change. Clears pending chord state as soon as required modifiers release.
     public mutating func handleFlagsChanged(modifiers: KeyModifiers) {
         if modifiers != requiredModifiers {
             reset()
         }
     }
 
-    /// Call on keyUp to release tracked arrow keys.
     public mutating func handleKeyUp(keyCode: UInt16) {
         if let direction = ArrowDirection(rawValue: keyCode) {
             heldArrows.remove(direction)
         }
     }
 
-    /// Call on keyDown. Returns a `WindowAction` if the keystroke should be consumed and executed.
     public mutating func handleKeyDown(
         keyCode: UInt16,
         modifiers: KeyModifiers,
@@ -98,7 +91,6 @@ public struct ArrowChordMachine: Sendable {
             return nil
         }
 
-        // Consume repeats of already-matched tiling keys without re-triggering AX writes.
         if isAutoRepeat {
             if ArrowDirection(rawValue: keyCode) != nil ||
                 keyCode == Self.returnKeyCode ||
@@ -118,7 +110,6 @@ public struct ArrowChordMachine: Sendable {
             return nil
         }
 
-        // 1. Simultaneous chord: another orthogonal arrow is already physically held down.
         if let orthogonalHeld = heldArrows.first(where: { $0.combinedQuarter(with: direction) != nil }),
            let quarter = orthogonalHeld.combinedQuarter(with: direction)
         {
@@ -127,7 +118,6 @@ public struct ArrowChordMachine: Sendable {
             return quarter
         }
 
-        // 2. Quick sequential chord: user tapped Up then Right within chordWindowSeconds while holding Ctrl+Opt.
         if let recent = lastArrowPress,
            (timestamp - recent.timestamp) <= chordWindowSeconds,
            let quarter = recent.direction.combinedQuarter(with: direction)
@@ -137,13 +127,11 @@ public struct ArrowChordMachine: Sendable {
             return quarter
         }
 
-        // 3. Single arrow press -> snap to half and record timestamp in case a second arrow follows.
         heldArrows.insert(direction)
         lastArrowPress = (direction, timestamp)
         return direction.halfAction
     }
 
-    /// Returns true if a keyDown/keyUp event belongs to an active tiling binding (so repeats can be swallowed cleanly).
     public func shouldConsumeRepeat(keyCode: UInt16, modifiers: KeyModifiers) -> Bool {
         guard modifiers == requiredModifiers else { return false }
         return ArrowDirection(rawValue: keyCode) != nil ||

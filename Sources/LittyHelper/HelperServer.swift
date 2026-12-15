@@ -3,8 +3,6 @@ import LittyCore
 import OSLog
 import Security
 
-/// Mach XPC server for `LittyHelper`.
-/// Enforces caller code-signing identity via `NSXPCConnection.setCodeSigningRequirement(_:)`.
 final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
     private let logger = Logger(subsystem: "dev.litty.helper", category: "xpc")
     private let channel: LittyChannel
@@ -32,8 +30,6 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
         listener.resume()
     }
 
-    // MARK: - NSXPCListenerDelegate
-
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection newConnection: NSXPCConnection) -> Bool {
         if let requirement = clientRequirement {
             newConnection.setCodeSigningRequirement(requirement)
@@ -47,8 +43,6 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
         newConnection.resume()
         return true
     }
-
-    // MARK: - LittyHelperProtocol
 
     func ping(reply: @escaping @Sendable (Bool, String) -> Void) {
         reply(true, "LittyHelper 0.1.0 ready")
@@ -117,10 +111,6 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
         reply(true)
     }
 
-    // MARK: - Dynamic Code-Signing Requirement Derivation
-
-    /// Derives both the build channel (Prod vs Dev) and strict client code-signing requirement
-    /// directly from LittyHelper's own signed binary so zero Team IDs are hardcoded and Dev/Prod never cross-talk.
     static func inspectSelfCodeSigning() -> (channel: LittyChannel, clientRequirement: String?) {
         var selfCode: SecCode?
         guard SecCodeCopySelf(SecCSFlags(), &selfCode) == errSecSuccess, let code = selfCode else {
@@ -148,12 +138,10 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
         let channel = LittyChannel.from(identifier: selfID)
         let appIDs = "(identifier \"\(channel.appBundleIdentifier)\" or identifier \"\(channel.cliBundleIdentifier)\")"
 
-        // Case 1: Official Apple Developer ID / Development certificate -> pin to Team ID + Apple anchor.
         if let teamID = info[kSecCodeInfoTeamIdentifier as String] as? String, !teamID.isEmpty {
             return (channel, "\(appIDs) and anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\"")
         }
 
-        // Case 2: Local self-signed Keychain Code Signing certificate -> pin to leaf subject CN.
         if let certs = info[kSecCodeInfoCertificates as String] as? [SecCertificate],
            let leaf = certs.first
         {

@@ -1,7 +1,5 @@
 import AppKit
 
-/// Pure-black borderless overlay covering a single display for dust inspection.
-/// Calm, panic-proof monochrome HUD: I-1 progress ring + Clean Mode title + locked state + Hold Esc instruction.
 final class CleanOverlayWindow: NSWindow {
     private let hudView: CleanModeHUDView?
 

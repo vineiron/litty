@@ -15,8 +15,6 @@ struct FrozenScreenBuffer {
     let scaleFactor: CGFloat
 }
 
-/// Pure ScreenCaptureKit (`SCScreenshotManager`, macOS 14+) capture engine.
-/// Strictly complies with Apple TCC Screen Recording (never tampers with replayd).
 final class ScreenCaptureService {
     private let logger = Logger(subsystem: "dev.litty.app", category: "capture")
 
@@ -57,7 +55,6 @@ final class ScreenCaptureService {
         return CapturedImage(cgImage: image, scaleFactor: scale)
     }
 
-    /// Captures all connected screens simultaneously for freeze-frame area or OCR text selection.
     func captureFrozenScreens(excludeOwnApp: Bool = false) async throws -> [FrozenScreenBuffer] {
         let content = try await SCShareableContent.excludingDesktopWindows(
             false,

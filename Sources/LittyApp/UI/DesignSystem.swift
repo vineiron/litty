@@ -1,15 +1,11 @@
 import AppKit
 import QuartzCore
 
-// MARK: - Semantic Status Accent
-
-/// Semantic color tokens used strictly to signal live active overrides, permissions, or warnings.
-/// Idle chrome always stays calm monochrome.
 enum LittyAccent: Equatable {
-    case nominal  // Battery Charge Limit active · Permission granted
-    case caution  // Lid-Closed Awake active · Needs approval · Warm thermal
-    case control  // Manual Fan active · Active tool / toggle
-    case danger   // Thermal ceiling >= 90 C · Destructive action
+    case nominal
+    case caution
+    case control
+    case danger
 
     func color(dark: Bool) -> NSColor {
         switch self {
@@ -33,10 +29,7 @@ enum LittyAccent: Equatable {
     }
 }
 
-// MARK: - Central Design Tokens (v2.0 — Pure Apple Native)
-
 enum LittyTheme {
-    // Geometry (4pt base grid)
     static let popoverWidth: CGFloat = 304
     static let outerPadding: CGFloat = 14
     static let cardRadius: CGFloat = 10
@@ -44,7 +37,6 @@ enum LittyTheme {
     static let pillRadius: CGFloat = 6
     static let keycapRadius: CGFloat = 4.5
 
-    // Motion (Emil Kowalski & Apple HIG — fast ease-out, never ease-in)
     static let easeOutCurve = CAMediaTimingFunction(controlPoints: 0.23, 1.0, 0.32, 1.0)
     static let pressDuration: CFTimeInterval = 0.11
     static let hoverDuration: CFTimeInterval = 0.12
@@ -67,7 +59,6 @@ enum LittyTheme {
         return match == .darkAqua
     }
 
-    // Adaptive Surface & Border Colors
     static func surfaceCard(dark: Bool) -> NSColor {
         if shouldReduceTransparency {
             return dark ? NSColor(white: 0.17, alpha: 1.0) : NSColor(white: 0.94, alpha: 1.0)
@@ -102,7 +93,6 @@ enum LittyTheme {
         dark ? NSColor(white: 1.0, alpha: 0.17) : NSColor(white: 0.0, alpha: 0.14)
     }
 
-    // Typography (Native SF Pro — including crisp Apple modifier glyphs ⌘ ⇧ ⌃ ⌥ ↵!)
     static let blockTitleFont = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
     static let rowTitleFont = NSFont.systemFont(ofSize: 12.5, weight: .regular)
     static let rowTitleMediumFont = NSFont.systemFont(ofSize: 12.5, weight: .medium)
@@ -127,7 +117,6 @@ enum LittyTheme {
         return NSAttributedString(string: string, attributes: attrs)
     }
 
-    /// Canonical vector renderer for Litty's I-1 ("Sharp Classic" Gauge Arc) brand mark.
     static func drawBrandMark(
         in ctx: CGContext,
         rect: CGRect,
@@ -213,8 +202,6 @@ enum LittyTheme {
     }
 }
 
-// MARK: - Brand Mark View
-
 final class LittyBrandMarkView: NSView {
     init(size: CGFloat = 17) {
         super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
@@ -238,10 +225,6 @@ final class LittyBrandMarkView: NSView {
     }
 }
 
-// MARK: - Interactive Visual Battery Cap Bar
-
-/// Direct-manipulation visual battery gauge (`16 pt` hit target, `7 pt` bar).
-/// Drag anywhere along the bar to snap Charge Limit in 5% steps (60%–90%) and commit on release.
 final class LittyBatteryBarView: NSView {
     var onPreviewLimit: ((Int) -> Void)?
     var onCommitLimit: ((Int) -> Void)?
@@ -354,13 +337,11 @@ final class LittyBatteryBarView: NSView {
         let barRect = CGRect(x: 0, y: (bounds.height - barH) / 2, width: bounds.width, height: barH)
         let radius = barH / 2
 
-        // Background track
         let trackColor = dark ? NSColor(white: 1, alpha: 0.10) : NSColor(white: 0, alpha: 0.09)
         ctx.addPath(CGPath(roundedRect: barRect, cornerWidth: radius, cornerHeight: radius, transform: nil))
         ctx.setFillColor(trackColor.cgColor)
         ctx.fillPath()
 
-        // Active charge fill
         if chargeFraction > 0.005 {
             let fillW = max(barH, barRect.width * chargeFraction)
             let fillRect = CGRect(x: barRect.minX, y: barRect.minY, width: fillW, height: barH)
@@ -377,7 +358,6 @@ final class LittyBatteryBarView: NSView {
             ctx.fillPath()
         }
 
-        // Draggable vertical cap handle (visible when limit is active OR subtly previewed on hover)
         if isLimitActive || (isInteractive && isHovered) {
             let limitFrac = CGFloat(limitPercent) / 100.0
             let tickW: CGFloat = (isDragging || isHovered) ? 4.0 : 3.0
@@ -392,8 +372,6 @@ final class LittyBatteryBarView: NSView {
         }
     }
 }
-
-// MARK: - Minimal Native Duration Pill (Popup Menu without chunky NSPopUpButton chrome)
 
 final class LittyDurationPillButton: NSView {
     struct Option {
@@ -519,10 +497,6 @@ final class LittyDurationPillButton: NSView {
     }
 }
 
-// MARK: - Apple Control Center Capsule Slider (Fans)
-
-/// Authentic macOS Control Center-style filled capsule slider (24pt tall).
-/// Drag anywhere to set Manual fan speed with continuous 1:1 visual tracking and commit on mouse-up.
 final class LittyCapsuleSlider: NSView {
     var onCommitPercent: ((Double) -> Void)?
 
@@ -587,7 +561,6 @@ final class LittyCapsuleSlider: NSView {
         let h = bounds.height
         let r = h / 2
 
-        // Outer capsule track
         let trackFill = dark ? NSColor(white: 1, alpha: 0.085) : NSColor(white: 0, alpha: 0.075)
         let trackBorder = LittyTheme.hairline(dark: dark)
         ctx.addPath(CGPath(roundedRect: bounds, cornerWidth: r, cornerHeight: r, transform: nil))
@@ -598,7 +571,6 @@ final class LittyCapsuleSlider: NSView {
         ctx.setLineWidth(0.75)
         ctx.strokePath()
 
-        // Active fill bar
         let fraction = CGFloat(currentPercent / 100.0)
         let showFill = isManualMode || fraction > 0.02
         if showFill {
@@ -612,7 +584,6 @@ final class LittyCapsuleSlider: NSView {
             ctx.fillPath()
         }
 
-        // Left fan SF Symbol
         let iconColor: NSColor = isManualMode ? .white : .secondaryLabelColor
         let cfg = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
             .applying(NSImage.SymbolConfiguration(paletteColors: [iconColor]))
@@ -621,7 +592,6 @@ final class LittyCapsuleSlider: NSView {
             img.draw(in: NSRect(x: 7, y: (h - sz.height) / 2, width: sz.width, height: sz.height))
         }
 
-        // Right tabular RPM / % readout
         let textColor: NSColor = (isManualMode && fraction > 0.78) ? .white : .secondaryLabelColor
         let attr = LittyTheme.attributed(
             displayLabel,
@@ -632,8 +602,6 @@ final class LittyCapsuleSlider: NSView {
         attr.draw(at: NSPoint(x: bounds.width - tSize.width - 9, y: (h - tSize.height) / 2))
     }
 }
-
-// MARK: - Quiet Progressive-Disclosure Info Icon (`ⓘ`)
 
 final class LittyInfoButton: NSView {
     private let iconView = NSImageView()
@@ -714,9 +682,6 @@ final class LittyInfoButton: NSView {
     }
 }
 
-// MARK: - Native macOS Menu Action Row
-
-/// Full-width macOS native menu row with SF Symbol, title, and right-aligned SF Pro shortcut.
 final class LittyMenuRowButton: NSView {
     private let onClick: () -> Void
     private let iconView = NSImageView()
@@ -842,8 +807,6 @@ final class LittyMenuRowButton: NSView {
     }
 }
 
-// MARK: - Adaptive Surface Card (Used in Settings & Grouped Panels)
-
 final class LittyCardView: NSView {
     var statusAccent: LittyAccent? {
         didSet {
@@ -884,8 +847,6 @@ final class LittyCardView: NSView {
         }
     }
 }
-
-// MARK: - Tactile Action Pill Button (Instant mouseDown scale 0.965)
 
 final class LittyTactileButton: NSView {
     enum Style {
@@ -1089,8 +1050,6 @@ final class LittyTactileButton: NSView {
         }
     }
 }
-
-// MARK: - Crisp Hairline Divider
 
 final class LittyHairlineDivider: NSView {
     init() {

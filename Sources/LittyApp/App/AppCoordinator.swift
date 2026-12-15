@@ -55,7 +55,6 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         self.hardwareControlModule = hwControl
         hwControl.syncFromHelper()
 
-        // Restore saved user-space modules silently (never prompt on launch).
         if config.windowTilingEnabled {
             _ = tiling.setEnabled(true, promptIfNeeded: false)
         }
@@ -138,8 +137,6 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         if cleanModeModule?.isActive == true {
             return (config.windowTilingEnabled, tiling.isActive)
         }
-        // If the user previously turned it ON and just granted Accessibility in System Settings,
-        // auto-activate cleanly without requiring an app restart!
         if config.windowTilingEnabled && !tiling.isActive && permissionManager.isAccessibilityGranted {
             _ = tiling.setEnabled(true, promptIfNeeded: false)
         }

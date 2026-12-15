@@ -4,7 +4,6 @@ import LittyCore
 import OSLog
 import ServiceManagement
 
-/// Lazy Mach XPC client talking to the opt-in `LittyHelper` root daemon (`SMAppService.daemon`).
 final class HelperXPCClient {
     private let channel = LittyChannel.currentMainBundle
     private let logger = Logger(subsystem: LittyChannel.currentMainBundle.appBundleIdentifier, category: "xpc-client")
@@ -44,7 +43,6 @@ final class HelperXPCClient {
         daemonService.status == .enabled
     }
 
-    /// Explicitly registers the opt-in LaunchDaemon. Only called when the user clicks "Enable Helper".
     func registerDaemon() -> (status: SMAppService.Status, message: String) {
         let service = daemonService
         do {
@@ -67,7 +65,6 @@ final class HelperXPCClient {
     }
 
     func unregisterDaemon() async -> (ok: Bool, message: String) {
-        // Always revert any active overrides BEFORE unregistering the daemon.
         revertAllOverridesSync()
         do {
             try await daemonService.unregister()
@@ -79,13 +76,9 @@ final class HelperXPCClient {
         }
     }
 
-    // MARK: - Universal Dead-Man's Switch Heartbeat (Active ONLY While Any Override Is Engaged)
-
     func setHeartbeatActive(_ active: Bool) {
         if active {
             if activeOverrideActivity == nil {
-                // Prevent macOS App Nap from throttling our 4s heartbeat and prevent
-                // Sudden Termination from bypassing clean hardware revert on quit.
                 activeOverrideActivity = ProcessInfo.processInfo.beginActivity(
                     options: [.userInitiatedAllowingIdleSystemSleep, .suddenTerminationDisabled],
                     reason: "Litty active hardware override safety heartbeat"
@@ -114,8 +107,6 @@ final class HelperXPCClient {
             activeOverrideActivity = nil
         }
     }
-
-    // MARK: - Typed XPC Calls
 
     func getHelperStatus(
         completion: @escaping @MainActor @Sendable (Bool, Bool, Bool, Int, String) -> Void
@@ -206,17 +197,18 @@ final class HelperXPCClient {
         stopHeartbeat()
         guard isDaemonEnabled, let conn = activeConnection() else { return }
         let sem = DispatchSemaphore(value: 0)
-        let proxy = conn.remoteObjectProxyWithErrorHandler { _ in
+        guard let proxy = conn.remoteObjectProxyWithErrorHandler({ _ in
             sem.signal()
-        } as? LittyHelperProtocol
-        proxy?.revertAllOverrides { _ in
+        }) as? LittyHelperProtocol else {
+            invalidateConnection()
+            return
+        }
+        proxy.revertAllOverrides { _ in
             sem.signal()
         }
         _ = sem.wait(timeout: .now() + 0.5)
         invalidateConnection()
     }
-
-    // MARK: - Connection Lifecycle
 
     private func sendHeartbeat() {
         guard let proxy = remoteProxy(onError: { _ in }) else { return }

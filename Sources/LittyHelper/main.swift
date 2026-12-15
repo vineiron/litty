@@ -16,7 +16,6 @@ let watchdog = SafetyWatchdog(
 )
 watchdog.sanitizeStaleStateOnLaunch()
 
-// Guarantee clean hardware revert on SIGTERM / SIGINT (system shutdown, daemon disable, or restart).
 signal(SIGTERM, SIG_IGN)
 signal(SIGINT, SIG_IGN)
 

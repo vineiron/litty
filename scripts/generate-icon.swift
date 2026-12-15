@@ -3,12 +3,6 @@ import AppKit
 import CoreGraphics
 import Foundation
 
-/// Generates Litty's canonical I-1 ("Sharp Classic" Gauge Arc) brand assets:
-///   - `Resources/AppIcon.icns` (standard multi-resolution macOS `.icns` with PNG chunks from 16px to 1024px)
-///   - `Resources/litty-mark.svg` (pure vector SVG for README & brand usage)
-///
-/// Usage: `swift scripts/generate-icon.swift`
-
 let scriptURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
 let rootDir = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
 let resourcesDir = rootDir.appendingPathComponent("Resources", isDirectory: true)
@@ -51,7 +45,6 @@ func renderAppIconPNG(pixelSize: Int) -> Data? {
     ctx.interpolationQuality = .high
 
     let s = CGFloat(pixelSize)
-    // Official Apple macOS HIG icon grid: 824x824 squircle centered in 1024x1024 canvas (~9.76% margin).
     let inset = s * (100.0 / 1024.0)
     let squircleRect = CGRect(x: inset, y: inset, width: s - inset * 2, height: s - inset * 2)
     let cornerRadius = squircleRect.width * 0.2237
@@ -60,7 +53,6 @@ func renderAppIconPNG(pixelSize: Int) -> Data? {
     let obsidian = CGColor(colorSpace: cs, components: [0.045, 0.045, 0.052, 1.0])!
     let pureWhite = CGColor(colorSpace: cs, components: [1.0, 1.0, 1.0, 1.0])!
 
-    // Subtle native macOS drop shadow inside the transparent canvas margin
     ctx.saveGState()
     if pixelSize >= 32 {
         ctx.setShadow(
@@ -74,7 +66,6 @@ func renderAppIconPNG(pixelSize: Int) -> Data? {
     ctx.fillPath()
     ctx.restoreGState()
 
-    // Subtle hairline inner rim highlight for crisp Dark Mode separation
     ctx.saveGState()
     let borderW = max(1.0, s * 0.0028)
     let rimRect = squircleRect.insetBy(dx: borderW * 0.5, dy: borderW * 0.5)
@@ -85,7 +76,6 @@ func renderAppIconPNG(pixelSize: Int) -> Data? {
     ctx.strokePath()
     ctx.restoreGState()
 
-    // Draw I-1 ("Sharp Classic" Gauge Arc) inside the squircle's optical inner box
     let markPad = squircleRect.width * 0.175
     let markRect = squircleRect.insetBy(dx: markPad, dy: markPad)
 
@@ -95,7 +85,6 @@ func renderAppIconPNG(pixelSize: Int) -> Data? {
 
     let center = CGPoint(x: 0.50, y: 0.50)
     let radius: CGFloat = 0.31
-    // Slight optical weight boost at tiny 16px/32px sizes so it stays legible in Finder lists
     let strokeW: CGFloat = pixelSize <= 32 ? 0.132 : 0.115
     let dotD: CGFloat = pixelSize <= 32 ? 0.172 : 0.15
 
@@ -123,19 +112,18 @@ func appendBigEndianUInt32(_ value: UInt32, to data: inout Data) {
     withUnsafeBytes(of: &be) { data.append(contentsOf: $0) }
 }
 
-// 1. Assemble Apple standard multi-resolution .icns container (PNG chunks)
 let icnsEntries: [(osType: String, pixels: Int)] = [
-    ("icp4", 16),    // 16x16 @1x
-    ("ic11", 32),    // 16x16 @2x
-    ("icp5", 32),    // 32x32 @1x
-    ("ic12", 64),    // 32x32 @2x
-    ("icp6", 64),    // 64x64 @1x
-    ("ic07", 128),   // 128x128 @1x
-    ("ic13", 256),   // 128x128 @2x
-    ("ic08", 256),   // 256x256 @1x
-    ("ic14", 512),   // 256x256 @2x
-    ("ic09", 512),   // 512x512 @1x
-    ("ic10", 1024),  // 512x512 @2x
+    ("icp4", 16),
+    ("ic11", 32),
+    ("icp5", 32),
+    ("ic12", 64),
+    ("icp6", 64),
+    ("ic07", 128),
+    ("ic13", 256),
+    ("ic08", 256),
+    ("ic14", 512),
+    ("ic09", 512),
+    ("ic10", 1024),
 ]
 
 var pngCache: [Int: Data] = [:]
@@ -167,7 +155,6 @@ let icnsURL = resourcesDir.appendingPathComponent("AppIcon.icns")
 try icnsData.write(to: icnsURL, options: .atomic)
 print("Generated \(icnsURL.path) (\(icnsData.count) bytes)")
 
-// 2. Write canonical pure-vector SVG (`Resources/litty-mark.svg`) matching exact I-1 geometry
 let r = 51.6
 let cx = 128.0
 let cy = 128.0

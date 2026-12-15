@@ -4,7 +4,6 @@ import Testing
 
 @Suite("Window Geometry & Multi-Monitor Coordinates")
 struct WindowGeometryTests {
-    // Primary 1728x1117 display with 37pt menu bar at top and 70pt Dock at bottom.
     private let visible = CGRect(x: 0, y: 70, width: 1728, height: 1010)
 
     @Test func `Halves split visibleFrame flush without seam`() {
@@ -46,13 +45,11 @@ struct WindowGeometryTests {
     @Test func `Cocoa to AX coordinate conversion handles monitors above primary (negative AX Y)`() {
         let primaryHeight: CGFloat = 1117
 
-        // Window at top-left of primary visible area (below 37pt menu bar)
         let primaryTop = CGRect(x: 0, y: 575, width: 864, height: 505)
         let axPrimary = WindowGeometry.cocoaToAX(primaryTop, primaryScreenHeight: primaryHeight)
         #expect(axPrimary == CGRect(x: 0, y: 37, width: 864, height: 505))
         #expect(WindowGeometry.axToCocoa(axPrimary, primaryScreenHeight: primaryHeight) == primaryTop)
 
-        // External 4K monitor stacked ABOVE primary: Cocoa origin y = 1117, height = 1080
         let upperMonitorWindow = CGRect(x: 0, y: 1117, width: 960, height: 1080)
         let axUpper = WindowGeometry.cocoaToAX(upperMonitorWindow, primaryScreenHeight: primaryHeight)
         #expect(axUpper.origin.y == -1080)
@@ -84,27 +81,22 @@ struct WindowGeometryTests {
         let original = CGRect(x: 150, y: 140, width: 1400, height: 860)
         var entry: WindowRestoreEntry? = nil
 
-        // 1. Original -> Fill
         let step1 = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: original, visibleFrame: visible, existingEntry: entry)
         entry = step1.updatedEntry
         #expect(step1.targetCocoaFrame == visible)
 
-        // 2. Fill -> Restore returns Original
         let step2 = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: step1.targetCocoaFrame, visibleFrame: visible, existingEntry: entry)
         entry = step2.updatedEntry
         #expect(step2.targetCocoaFrame == original)
 
-        // 3. Original -> Left Half
         let step3 = WindowRestorePlanner.resolve(action: .leftHalf, currentCocoaFrame: step2.targetCocoaFrame, visibleFrame: visible, existingEntry: entry)
         entry = step3.updatedEntry
         #expect(step3.targetCocoaFrame == WindowGeometry.targetCocoaFrame(for: .leftHalf, visibleFrame: visible))
 
-        // 4. Left Half -> Fill (must preserve Original, NOT overwrite with Left Half!)
         let step4 = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: step3.targetCocoaFrame, visibleFrame: visible, existingEntry: entry)
         entry = step4.updatedEntry
         #expect(step4.targetCocoaFrame == visible)
 
-        // 5. Fill -> Restore returns ORIGINAL floating frame (not Left Half!)
         let step5 = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: step4.targetCocoaFrame, visibleFrame: visible, existingEntry: entry)
         #expect(step5.targetCocoaFrame == original)
     }
@@ -114,7 +106,6 @@ struct WindowGeometryTests {
         let manualCustom = CGRect(x: 320, y: 200, width: 900, height: 600)
 
         let leftStep = WindowRestorePlanner.resolve(action: .leftHalf, currentCocoaFrame: original, visibleFrame: visible, existingEntry: nil)
-        // User manually drags window to manualCustom, then hits Fill
         let fillStep = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: manualCustom, visibleFrame: visible, existingEntry: leftStep.updatedEntry)
         #expect(fillStep.targetCocoaFrame == visible)
 
@@ -125,16 +116,12 @@ struct WindowGeometryTests {
     @Test func `Min-width clamped Left Half still restores original floating frame after Fill`() {
         let original = CGRect(x: 150, y: 140, width: 1400, height: 860)
 
-        // Snap to Left Half (requested width = 864)
         let leftStep = WindowRestorePlanner.resolve(action: .leftHalf, currentCocoaFrame: original, visibleFrame: visible, existingEntry: nil)
-        // App enforces a 920pt minimum width, so actual frame after snap is wider than 864pt!
         let clampedLeft = CGRect(x: 0, y: 70, width: 920, height: 1010)
 
-        // User hits Fill from clampedLeft -> must preserve `original`, NOT overwrite with `clampedLeft`!
         let fillStep = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: clampedLeft, visibleFrame: visible, existingEntry: leftStep.updatedEntry)
         #expect(fillStep.targetCocoaFrame == visible)
 
-        // User hits Fill again -> restores `original` floating window!
         let restoreStep = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: fillStep.targetCocoaFrame, visibleFrame: visible, existingEntry: fillStep.updatedEntry)
         #expect(restoreStep.targetCocoaFrame == original)
     }
@@ -150,7 +137,6 @@ struct WindowGeometryTests {
         #expect(step1.targetCocoaFrame == expectedCentered)
         #expect(step1.updatedEntry == nil)
 
-        // Pressing Fill again re-fills and remembers that centered frame
         let step2 = WindowRestorePlanner.resolve(
             action: .toggleFill,
             currentCocoaFrame: expectedCentered,

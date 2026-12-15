@@ -14,8 +14,6 @@ struct HardwareControlState: Equatable {
     var statusMessage: String?
 }
 
-/// Coordinates Lid-Closed Keep-Awake, Fan Speed Control, and Battery Charge Limit
-/// via the opt-in `LittyHelper` privileged daemon.
 final class HardwareControlModule {
     private let logger = Logger(subsystem: "dev.litty.app", category: "hw-control")
     private let xpcClient: HelperXPCClient
@@ -52,8 +50,6 @@ final class HardwareControlModule {
         state.helperStatus = xpcClient.daemonStatus
     }
 
-    /// Queries the live helper daemon (only if already enabled and no user mutation is in flight)
-    /// so UI toggles always reflect ground truth without ever racing a user click.
     func syncFromHelper() {
         refreshHelperStatus()
         guard xpcClient.isDaemonEnabled, pendingMutationCount == 0 else { return }
@@ -102,8 +98,6 @@ final class HardwareControlModule {
         }
     }
 
-    // MARK: - Lid-Closed Keep-Awake
-
     func setLidClosedAwake(enabled: Bool, durationSeconds: Int) {
         let wasEnabled = state.lidAwakeEnabled
         state.lidAwakeDurationSeconds = durationSeconds
@@ -131,8 +125,6 @@ final class HardwareControlModule {
             self.onStateChanged?()
         }
     }
-
-    // MARK: - Fan Speed Control
 
     func setFansAuto() {
         state.fanManualEnabled = false
@@ -174,8 +166,6 @@ final class HardwareControlModule {
         }
     }
 
-    // MARK: - Battery Charge Limit
-
     func setBatteryChargeLimit(enabled: Bool, limitPercent: Int) {
         let clamped = min(max(limitPercent, 50), 95)
         let wasEnabled = state.batteryLimitEnabled
@@ -216,7 +206,6 @@ final class HardwareControlModule {
         }
     }
 
-    /// Only surfaces genuine errors or safety notices — never routine success messages (zero UI layout shift).
     private func setStatusMessage(_ message: String?) {
         statusClearWorkItem?.cancel()
         statusClearWorkItem = nil

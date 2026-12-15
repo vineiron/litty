@@ -50,7 +50,6 @@ struct CleanModeUnlockMachineTests {
         var machine = CleanModeUnlockMachine()
 
         machine.handleKeyDown(keyCode: esc, modifiers: mods, isAutoRepeat: false, timestamp: 10.0)
-        // Cloth brushes keyCode 0 ('A')
         machine.handleKeyDown(keyCode: 0, modifiers: mods, isAutoRepeat: false, timestamp: 11.0)
 
         #expect(!machine.isHolding)

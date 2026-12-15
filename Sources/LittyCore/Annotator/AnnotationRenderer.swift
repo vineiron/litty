@@ -1,12 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Shared CoreGraphics vector renderer used by BOTH the live AnnotatorCanvasView
-/// AND the full-resolution Retina PNG exporter (zero WYSIWYG drift!).
 public enum AnnotationRenderer {
-    /// Renders all vector items (`line`, `arrow`, `freehand`) into `context`.
-    /// Assumes `context` is already mapped to image pixel coordinates (bottom-left origin).
-    /// Blur regions are handled separately by the Metal-backed Core Image pass.
     public static func drawVectorItems(
         _ items: [AnnotationItem],
         in context: CGContext,
@@ -58,10 +53,9 @@ public enum AnnotationRenderer {
 
             let headLength = max(12.0 * scaleMultiplier, width * 3.8)
             let clampedHead = min(headLength, length * 0.65)
-            let headAngle: CGFloat = .pi / 6.5 // ~27.7 degrees for crisp modern arrowhead
+            let headAngle: CGFloat = .pi / 6.5
             let angle = atan2(dy, dx)
 
-            // Stop shaft slightly short of tip so the round line cap never pokes past the point.
             let shaftEnd = CGPoint(
                 x: end.x - cos(angle) * (clampedHead * 0.55),
                 y: end.y - sin(angle) * (clampedHead * 0.55)
@@ -73,7 +67,6 @@ public enum AnnotationRenderer {
             context.addLine(to: shaftEnd)
             context.strokePath()
 
-            // Filled crisp triangular arrowhead
             let leftWing = CGPoint(
                 x: end.x - clampedHead * cos(angle - headAngle),
                 y: end.y - clampedHead * sin(angle - headAngle)
@@ -108,7 +101,6 @@ public enum AnnotationRenderer {
             if points.count == 2 {
                 context.addLine(to: points[1])
             } else {
-                // Quadratic midpoint smoothing for natural ink feel with minimal point count.
                 for i in 1..<(points.count - 1) {
                     let mid = CGPoint(
                         x: (points[i].x + points[i + 1].x) * 0.5,
@@ -124,7 +116,6 @@ public enum AnnotationRenderer {
         }
     }
 
-    /// Computes a normalized non-negative rect from two arbitrary drag points.
     public static func normalizedRect(from start: CGPoint, to end: CGPoint) -> CGRect {
         CGRect(
             x: min(start.x, end.x),

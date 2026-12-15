@@ -19,9 +19,9 @@ typedef struct {
     int32_t cycle_count;
     int32_t design_cycle_count;
     int32_t voltage_mv;
-    int64_t amperage_ma;           /* signed: negative = discharging, positive = charging */
-    int32_t temperature_centi_c;   /* e.g. 3065 -> 30.65 C */
-    int32_t system_load_mw;        /* from PowerTelemetryData.SystemLoad, 0 if unavailable */
+    int64_t amperage_ma;
+    int32_t temperature_centi_c;
+    int32_t system_load_mw;
 } litty_battery_raw_t;
 
 typedef struct {
@@ -37,4 +37,4 @@ bool litty_read_power_domain(litty_power_domain_raw_t *out_domain);
 }
 #endif
 
-#endif /* LITTY_POWER_H */
+#endif

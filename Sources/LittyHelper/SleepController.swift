@@ -3,10 +3,6 @@ import IOKit.pwr_mgt
 import LittyCore
 import OSLog
 
-/// Safe wrapper around Apple's official `/usr/bin/pmset -a disablesleep 1/0` + `IOPMAssertion`.
-/// Hardcodes binary path and literal arguments — zero user strings ever enter `Process`.
-/// Persists a tiny ownership marker while active so boot-time crash recovery ONLY reverts
-/// `SleepDisabled` if Litty itself enabled it before a hard power-cut or kernel panic.
 final class SleepController {
     private let logger = Logger(subsystem: "dev.litty.helper", category: "sleep")
     private let markerURL: URL
@@ -26,7 +22,6 @@ final class SleepController {
         }
     }
 
-    /// True if Litty previously enabled `disablesleep 1` and exited uncleanly (e.g., hard power-cut).
     var hasStaleOwnershipMarker: Bool {
         FileManager.default.fileExists(atPath: markerURL.path)
     }
@@ -52,7 +47,6 @@ final class SleepController {
             return (false, "pmset disablesleep failed")
         }
 
-        // Restoring normal sleep
         releaseIdleAssertionIfNeeded()
         isSleepDisabled = false
         if ok {

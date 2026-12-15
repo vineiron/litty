@@ -4,17 +4,6 @@ import LittyCore
 import OSLog
 import os
 
-/// Dedicated-thread CGEventTap engine with strict per-session isolation and zero-freeze guarantees.
-///
-/// Safety invariants (non-negotiable):
-/// 1. Each `start()` spawns an isolated `TapSession` owning its own Mach port & RunLoop.
-///    An old thread can NEVER overwrite or orphan a newer session's tap.
-/// 2. `stop()` immediately disables + invalidates the Mach port, stops the RunLoop,
-///    and waits briefly for thread exit before returning.
-/// 3. Clean Mode uses an EXPLICIT user-input mask only (never `~0` which traps internal macOS bits).
-/// 4. Clean Mode enforces an independent hard deadline AND direct unlock check RIGHT ON THE TAP THREAD:
-///    even if MainActor completely stalled, the tap thread itself disables & invalidates the tap!
-/// 5. Unmodified events are always returned via `Unmanaged.passUnretained(event)`.
 nonisolated final class InputTapEngine: @unchecked Sendable {
     enum Mode: Sendable, Equatable {
         case inactive
@@ -64,7 +53,6 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
             return true
         }
 
-        // Always fully stop and drain any previous session before creating a new one.
         stop()
 
         let callbacks = state.withLock { s in
@@ -95,8 +83,6 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
         existing?.stopAndWait()
     }
 }
-
-// MARK: - Isolated Per-Session Tap Owner
 
 private nonisolated final class TapSession: @unchecked Sendable {
     private struct SessionState: @unchecked Sendable {
@@ -209,8 +195,6 @@ private nonisolated final class TapSession: @unchecked Sendable {
             }
 
             while self.state.withLock({ $0.isRunning }) {
-                // Independent tap-thread unlock check: if Esc hold completes OR the 5-minute safety
-                // deadline expires, self-terminate RIGHT HERE without waiting for MainActor!
                 if case .cleanMode = self.mode {
                     let now = ProcessInfo.processInfo.systemUptime
                     let unlocked = self.state.withLock { $0.unlockMachine.shouldUnlock(at: now) }
@@ -229,7 +213,6 @@ private nonisolated final class TapSession: @unchecked Sendable {
                 }
             }
 
-            // Guaranteed deterministic cleanup of this session's own Mach port.
             CGEvent.tapEnable(tap: tap, enable: false)
             if let source {
                 CFRunLoopRemoveSource(currentRL, source, .commonModes)
@@ -259,7 +242,6 @@ private nonisolated final class TapSession: @unchecked Sendable {
             return (s.tap, s.runLoop)
         }
 
-        // Immediately disable Mach port from caller thread so events pass through instantaneously.
         if let tap {
             CGEvent.tapEnable(tap: tap, enable: false)
         }
@@ -268,12 +250,9 @@ private nonisolated final class TapSession: @unchecked Sendable {
         }
 
         if didStartThread {
-            // Wait briefly for the dedicated thread to invalidate its Mach port cleanly.
             _ = exitSemaphore.wait(timeout: .now() + 0.5)
         }
     }
-
-    // MARK: - Tap Event Callback
 
     private func handleEvent(
         proxy: CGEventTapProxy,
@@ -289,7 +268,6 @@ private nonisolated final class TapSession: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         }
 
-        // Never swallow anything if this session is already shutting down.
         guard state.withLock({ $0.isRunning }) else {
             return Unmanaged.passUnretained(event)
         }
@@ -423,7 +401,6 @@ private nonisolated final class TapSession: @unchecked Sendable {
         }
     }
 
-    /// Explicit, strictly bounded event masks — NEVER uses `~0` (which traps internal macOS bits).
     private static func eventMask(for mode: InputTapEngine.Mode) -> CGEventMask {
         switch mode {
         case .inactive:
@@ -433,10 +410,6 @@ private nonisolated final class TapSession: @unchecked Sendable {
                 (1 << CGEventType.keyUp.rawValue) |
                 (1 << CGEventType.flagsChanged.rawValue)
         case .cleanMode:
-            // Explicit user input types only:
-            // - Keyboard: keyDown, keyUp, flagsChanged
-            // - Media / brightness keys: NSSystemDefined (rawValue 14)
-            // - Mouse & trackpad buttons / drags / scroll wheel
             let sysDefinedBit: CGEventMask = 1 << 14
             return (1 << CGEventType.keyDown.rawValue) |
                 (1 << CGEventType.keyUp.rawValue) |

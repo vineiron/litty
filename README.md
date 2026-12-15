@@ -39,7 +39,7 @@ Litty follows one rule: **if you can't see Litty running, Litty isn't touching y
 ## Requirements
 
 - **macOS 14.0+** (Apple Silicon primary; Intel compatible)
-- **Swift 6.0+** (Xcode Command Line Tools)
+- **Swift 6.2+** (Xcode Command Line Tools)
 
 ---
 

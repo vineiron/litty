@@ -1,6 +1,5 @@
 import Foundation
 
-/// Supported window tiling actions triggered by Ctrl+Opt shortcuts.
 public enum WindowAction: String, Sendable, Equatable, CaseIterable {
     case leftHalf
     case rightHalf

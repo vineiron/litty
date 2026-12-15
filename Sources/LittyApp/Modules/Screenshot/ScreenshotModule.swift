@@ -3,10 +3,6 @@ import Carbon.HIToolbox
 import Foundation
 import OSLog
 
-/// Coordinates Screenshot, Fast Annotator, and Instant Apple Vision OCR:
-/// - Zero-Accessibility Carbon hotkeys (`⌘⇧2` Area, `⌘⇧1` Screen, `⌃⌥⌘O` OCR)
-/// - Lazy Screen Recording permission check (only on first capture)
-/// - Deterministic memory teardown when Annotator window closes
 final class ScreenshotModule {
     enum CaptureKind {
         case area
@@ -86,8 +82,6 @@ final class ScreenshotModule {
         activeEditor = nil
         hotkeysActive = false
     }
-
-    // MARK: - Capture Pipelines
 
     private func runCapture(_ kind: CaptureKind, excludeOwnApp: Bool) async {
         do {

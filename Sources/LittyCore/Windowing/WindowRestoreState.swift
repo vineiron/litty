@@ -1,11 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// Per-window memory that preserves a window's true original un-tiled floating frame
-/// across sequences of Litty directional snaps and Fill/Restore toggles.
-///
-/// Handles apps with minimum width/height constraints (e.g. trading apps, Electron, IDEs)
-/// whose actual frame after snapping is larger than the requested half/quarter rect.
 public struct WindowRestoreEntry: Sendable, Equatable {
     public var originalFloatingFrame: CGRect
     public var lastRequestedTileFrame: CGRect?
@@ -23,7 +18,6 @@ public struct WindowRestoreEntry: Sendable, Equatable {
 }
 
 public enum WindowRestorePlanner {
-    /// Resolves the target Cocoa frame and updated restore entry for a window action.
     public static func resolve(
         action: WindowAction,
         currentCocoaFrame: CGRect,
@@ -38,7 +32,6 @@ public enum WindowRestorePlanner {
             tolerance: tolerance
         )
 
-        // Step 1: Detect whether the user manually moved/resized the window since Litty last snapped it.
         var entry = existingEntry
         if let currentEntry = entry {
             let matchesLastTile = matchesTrackedTile(
@@ -55,13 +48,11 @@ public enum WindowRestorePlanner {
             entry = WindowRestoreEntry(originalFloatingFrame: currentCocoaFrame)
         }
 
-        // Step 2: Compute target frame while preserving originalFloatingFrame across tiled states.
         if action == .toggleFill {
             if isCurrentlyFull {
                 if let saved = entry {
                     return (saved.originalFloatingFrame, nil)
                 } else {
-                    // Window opened already filled with no prior floating history -> un-fill to centered 75% frame.
                     let centered = WindowGeometry.defaultCenteredFloatingFrame(in: visibleFrame)
                     return (centered, nil)
                 }
@@ -108,8 +99,6 @@ public enum WindowRestorePlanner {
             if WindowGeometry.isApproximatelyEqual(current, requested, tolerance: tolerance) {
                 return true
             }
-            // Min-size clamping check: app couldn't shrink as small as requested half/quarter,
-            // so macOS clamped width/height upward while keeping the snapped edges aligned.
             let sameLeft = abs(current.minX - requested.minX) <= tolerance
             let sameRight = abs(current.maxX - requested.maxX) <= tolerance
             let sameBottom = abs(current.minY - requested.minY) <= tolerance

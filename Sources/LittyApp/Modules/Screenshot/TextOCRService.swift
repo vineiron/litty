@@ -3,8 +3,6 @@ import CoreGraphics
 import OSLog
 import Vision
 
-/// On-device Apple Neural Engine OCR via `Vision` (`VNRecognizeTextRequest`).
-/// 100% offline, zero third-party dependencies, zero extra permissions beyond Screen Recording.
 final class TextOCRService {
     private let logger = Logger(subsystem: "dev.litty.app", category: "ocr")
     private var toastPanel: NSPanel?

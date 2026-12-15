@@ -24,7 +24,6 @@ struct PermissionSnapshot: Equatable {
     let privilegedHelper: PermissionState
 }
 
-/// Strictly lazy permission checker — never triggers macOS prompts during read-only inspection.
 final class PermissionManager {
     private var helperPlistName: String {
         LittyChannel.currentMainBundle.daemonPlistName
@@ -42,7 +41,6 @@ final class PermissionManager {
         SMAppService.mainApp.status == .enabled
     }
 
-    /// Official opt-in Launch at Login via `SMAppService.mainApp` (no legacy LaunchAgent plists).
     @discardableResult
     func setLaunchAtLogin(_ enabled: Bool) -> (ok: Bool, message: String?) {
         do {
@@ -61,15 +59,12 @@ final class PermissionManager {
         }
     }
 
-    /// Explicitly triggers the system Accessibility trust prompt.
-    /// Called ONLY when the user opts into Window Tiling or Clean Mode.
     func requestAccessibilityPrompt() {
         let key = "AXTrustedCheckOptionPrompt" as CFString
         let options = [key: kCFBooleanTrue!] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
     }
 
-    /// Explicitly requests Screen Recording access ONLY when the user triggers a screenshot.
     func requestScreenRecordingPrompt() {
         _ = CGRequestScreenCaptureAccess()
     }

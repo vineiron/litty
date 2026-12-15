@@ -47,7 +47,6 @@ public enum AnnotationTool: String, Sendable, Equatable, CaseIterable {
     }
 }
 
-/// Platform-independent RGBA color value type (0.0 ... 1.0).
 public struct AnnotationColor: Sendable, Equatable, Hashable {
     public let r: Double
     public let g: Double
@@ -88,12 +87,9 @@ public struct StrokeStyle: Sendable, Equatable {
     }
 
     public static let weightPresets: [CGFloat] = [2.0, 3.5, 6.0, 10.0]
-    /// Logical-point Gaussian blur sigma presets matching S / M / L / XL (scaled by display factor).
     public static let blurRadiusPresets: [CGFloat] = [2.0, 3.5, 6.0, 10.0]
 }
 
-/// All coordinates are stored in **image pixel space** (origin bottom-left, matching CGImage/CoreGraphics
-/// drawing coordinates) so live preview and full-resolution Retina export share identical geometry.
 public enum AnnotationItem: Sendable, Equatable {
     case line(start: CGPoint, end: CGPoint, style: StrokeStyle)
     case arrow(start: CGPoint, end: CGPoint, style: StrokeStyle)
@@ -179,7 +175,6 @@ public enum AnnotationItem: Sendable, Equatable {
         case topRight
     }
 
-    /// Returns interactive resize/reshape handle positions in image pixel coordinates.
     public func handles() -> [(handle: Handle, point: CGPoint)] {
         switch self {
         case let .line(s, e, _), let .arrow(s, e, _):
@@ -212,7 +207,6 @@ public enum AnnotationItem: Sendable, Equatable {
         return nil
     }
 
-    /// Returns a resized/reshaped copy when dragging `handle` to `targetPoint` (in image pixel coordinates).
     public func resized(handle: Handle, to targetPoint: CGPoint) -> AnnotationItem {
         switch self {
         case let .line(s, e, st):
@@ -270,7 +264,6 @@ public enum AnnotationItem: Sendable, Equatable {
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
-    /// Axis-aligned bounding box in image pixel coordinates.
     public var boundingBox: CGRect {
         switch self {
         case let .line(s, e, _), let .arrow(s, e, _):
@@ -296,7 +289,6 @@ public enum AnnotationItem: Sendable, Equatable {
         }
     }
 
-    /// Returns true if `point` (in image pixel coordinates) hits this annotation within `tolerance`.
     public func hitTest(_ point: CGPoint, tolerance: CGFloat = 14.0) -> Bool {
         switch self {
         case let .line(s, e, st), let .arrow(s, e, st):
@@ -306,7 +298,6 @@ public enum AnnotationItem: Sendable, Equatable {
         case let .rectangle(r, st):
             let std = r.standardized
             let hitRadius = max(tolerance, st.lineWidth * 1.5)
-            // Hit either the stroked perimeter OR slightly inside near edges; also allow clicking interior if small.
             let outer = std.insetBy(dx: -hitRadius, dy: -hitRadius)
             guard outer.contains(point) else { return false }
             let inner = std.insetBy(dx: hitRadius, dy: hitRadius)

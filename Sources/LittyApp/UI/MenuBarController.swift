@@ -136,8 +136,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         }
     }
 
-    // MARK: - NSPopoverDelegate & Reliable Auto-Dismiss
-
     func popoverDidShow(_ notification: Notification) {
         NSApp.activate()
         popover.contentViewController?.view.window?.makeKey()
@@ -177,8 +175,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             resignActiveObserver = nil
         }
     }
-
-    // MARK: - Zero-Idle Polling Management
 
     private func updatePollingState() {
         let shouldPoll = popover.isShown || config.menuBarMode != .iconOnly

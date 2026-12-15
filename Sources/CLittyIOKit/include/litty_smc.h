@@ -61,4 +61,4 @@ kern_return_t litty_smc_get_key_at_index(
 }
 #endif
 
-#endif /* LITTY_SMC_H */
+#endif

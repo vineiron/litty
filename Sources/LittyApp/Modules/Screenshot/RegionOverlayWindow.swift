@@ -1,7 +1,6 @@
 import AppKit
 import LittyCore
 
-/// Interactive freeze-screen overlay for Area Screenshot and Text OCR selection.
 final class RegionOverlayController {
     enum Mode {
         case areaSelection
@@ -45,8 +44,6 @@ final class RegionOverlayController {
             windows.append(win)
         }
 
-        // Install BOTH local and global Esc monitors so Escape ALWAYS cancels even if
-        // macOS cooperative activation does not transfer focus to an .accessory overlay.
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if event.keyCode == 53 {
                 self?.finish(with: .cancelled)
@@ -62,7 +59,6 @@ final class RegionOverlayController {
             }
         }
 
-        // Hard 60-second safety auto-dismiss so an overlay can NEVER stay stuck on screen.
         let timer = Timer(timeInterval: 60.0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.finish(with: .cancelled)
@@ -207,7 +203,6 @@ private final class OverlaySelectionView: NSView {
             return
         }
 
-        // Convert AppKit bottom-left points -> CGImage top-left Retina pixels.
         let scale = buffer.scaleFactor
         let cropRect = CGRect(
             x: (rect.minX * scale).rounded(),
@@ -229,10 +224,8 @@ private final class OverlaySelectionView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
 
-        // 1. Draw the frozen Retina desktop image 1:1
         ctx.draw(buffer.image, in: bounds)
 
-        // 2. Dim the whole screen slightly
         ctx.setFillColor(NSColor.black.withAlphaComponent(0.36).cgColor)
         ctx.fill(bounds)
 
@@ -247,13 +240,11 @@ private final class OverlaySelectionView: NSView {
         let selection = AnnotationRenderer.normalizedRect(from: start, to: current)
         guard selection.width > 1, selection.height > 1 else { return }
 
-        // Re-draw crisp un-dimmed frozen image inside selection cutout
         ctx.saveGState()
         ctx.clip(to: selection)
         ctx.draw(buffer.image, in: bounds)
         ctx.restoreGState()
 
-        // Crisp 1-pixel border (control blue tint for OCR, crisp white for Screenshot)
         let pixelWidth = 1.0 / max(1.0, buffer.scaleFactor)
         if mode == .ocrSelection {
             ctx.setStrokeColor(NSColor(red: 0.039, green: 0.518, blue: 1.0, alpha: 0.95).cgColor)

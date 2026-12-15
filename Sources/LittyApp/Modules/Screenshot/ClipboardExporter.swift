@@ -3,8 +3,6 @@ import ImageIO
 import OSLog
 import UniformTypeIdentifiers
 
-/// Encodes full-resolution Retina CGImages directly via ImageIO into crisp PNG Data
-/// (with native DPI metadata = 72 * scale) for NSPasteboard and disk export.
 enum ClipboardExporter {
     private static let logger = Logger(subsystem: "dev.litty.app", category: "exporter")
 

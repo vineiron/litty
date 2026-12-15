@@ -1,6 +1,5 @@
 import Foundation
 
-/// Four-character AppleSMC key identifier (big-endian ASCII).
 public struct FourCC: Hashable, Sendable, CustomStringConvertible {
     public let rawValue: UInt32
 
@@ -30,7 +29,6 @@ public struct FourCC: Hashable, Sendable, CustomStringConvertible {
 
     public var description: String { stringValue }
 
-    // MARK: - Well-Known Keys
     public static let keyCount = FourCC("#KEY")
     public static let fanCount = FourCC("FNum")
     public static let chte = FourCC("CHTE")
@@ -38,7 +36,6 @@ public struct FourCC: Hashable, Sendable, CustomStringConvertible {
     public static let ch0c = FourCC("CH0C")
     public static let aclc = FourCC("ACLC")
 
-    // MARK: - Well-Known Data Types
     public static let typeFloat = FourCC("flt ")
     public static let typeFPE2 = FourCC("fpe2")
     public static let typeSP78 = FourCC("sp78")
@@ -53,7 +50,6 @@ public struct FourCC: Hashable, Sendable, CustomStringConvertible {
     public static func fanMode(index: Int) -> FourCC { FourCC("F\(index)Md") }
 }
 
-/// SMC key attribute flags observed on Apple Silicon & Intel.
 public struct SMCKeyAttributes: OptionSet, Sendable {
     public let rawValue: UInt8
     public init(rawValue: UInt8) { self.rawValue = rawValue }
@@ -62,7 +58,6 @@ public struct SMCKeyAttributes: OptionSet, Sendable {
     public static let writable = SMCKeyAttributes(rawValue: 0x40)
 }
 
-/// Which SMC backend is available for battery charge limiting on the current Mac/macOS.
 public enum BatterySMCBackend: String, Sendable, Equatable {
     case chte
     case ch0bCh0c
@@ -77,7 +72,6 @@ public enum BatterySMCBackend: String, Sendable, Equatable {
     }
 }
 
-/// Probed writability of candidate battery SMC keys.
 public struct SMCBatteryKeyProbe: Sendable, Equatable {
     public let hasWritableCHTE: Bool
     public let hasWritableCH0B: Bool
@@ -107,9 +101,7 @@ public struct SMCBatteryKeyProbe: Sendable, Equatable {
     }
 }
 
-/// Pure decoding helpers for AppleSMC binary wire formats.
 public enum SMCCodec {
-    /// IEEE-754 little-endian Float32 (`flt `) used on Apple Silicon.
     public static func decodeFloat32LE(_ bytes: [UInt8]) -> Float? {
         guard bytes.count >= 4 else { return nil }
         let bits =
@@ -117,17 +109,16 @@ public enum SMCCodec {
             (UInt32(bytes[1]) << 8) |
             (UInt32(bytes[2]) << 16) |
             (UInt32(bytes[3]) << 24)
-        return Float(bitPattern: bits)
+        let value = Float(bitPattern: bits)
+        return value.isFinite ? value : nil
     }
 
-    /// Big-endian unsigned 14.2 fixed-point (`fpe2`) used for Intel fan RPMs.
     public static func decodeFPE2(_ bytes: [UInt8]) -> Float? {
         guard bytes.count >= 2 else { return nil }
         let raw = (UInt16(bytes[0]) << 8) | UInt16(bytes[1])
         return Float(raw) / 4.0
     }
 
-    /// Big-endian signed 8.8 fixed-point (`sp78`) used for temperatures.
     public static func decodeSP78(_ bytes: [UInt8]) -> Float? {
         guard bytes.count >= 2 else { return nil }
         let raw = Int16(bitPattern: (UInt16(bytes[0]) << 8) | UInt16(bytes[1]))
@@ -147,7 +138,6 @@ public enum SMCCodec {
             UInt32(bytes[3])
     }
 
-    /// Decode a fan RPM or temperature value based on its SMC 4CC data type.
     public static func decodeNumeric(type: FourCC, bytes: [UInt8]) -> Double? {
         switch type {
         case .typeFloat:
@@ -163,7 +153,6 @@ public enum SMCCodec {
         }
     }
 
-    /// Classifies Apple Silicon / Intel SMC temperature sensor keys.
     public enum ThermalKeyCategory: Sendable, Equatable {
         case cpu
         case gpu

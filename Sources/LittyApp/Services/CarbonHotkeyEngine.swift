@@ -2,8 +2,6 @@ import Carbon.HIToolbox
 import Foundation
 import OSLog
 
-/// Minimal raw Carbon `RegisterEventHotKey` wrapper (Option 5B).
-/// Works system-wide with ZERO Accessibility or Input Monitoring permissions.
 final class CarbonHotkeyEngine {
     enum HotkeyID: UInt32, CaseIterable {
         case captureFullscreen = 1
@@ -11,7 +9,7 @@ final class CarbonHotkeyEngine {
         case captureOCR = 3
     }
 
-    private static let signature: OSType = 0x4C54_5459 // 'LTTY'
+    private static let signature: OSType = 0x4C54_5459
 
     private let logger = Logger(subsystem: "dev.litty.app", category: "carbon-hotkey")
     private var eventHandlerRef: EventHandlerRef?
@@ -23,7 +21,6 @@ final class CarbonHotkeyEngine {
     }
 
     deinit {
-        // Explicit shutdown() should be called during app termination on MainActor.
     }
 
     func register(
@@ -32,7 +29,6 @@ final class CarbonHotkeyEngine {
         carbonModifiers: UInt32,
         handler: @escaping () -> Void
     ) {
-        // Guarantee the Carbon event handler is installed even after disable -> re-enable cycles.
         installHandlerIfNeeded()
         unregister(id: id)
 
@@ -63,7 +59,6 @@ final class CarbonHotkeyEngine {
         callbacks.removeValue(forKey: id.rawValue)
     }
 
-    /// Unregisters all hotkeys while keeping the engine cleanly re-usable for future `register()` calls.
     func unregisterAll(removeHandler: Bool = false) {
         for (_, ref) in hotKeyRefs {
             UnregisterEventHotKey(ref)

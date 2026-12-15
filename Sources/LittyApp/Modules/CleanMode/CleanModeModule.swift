@@ -2,10 +2,6 @@ import AppKit
 import Foundation
 import OSLog
 
-/// Coordinates Physical Clean Mode:
-/// - Full keyboard + media-key (`CGEventType(14)`) + trackpad/mouse lock via `InputTapEngine`
-/// - Per-screen pure-black dust overlay with centered I-1 hold-to-unlock gauge ring
-/// - Unlocks on deliberate Hold `Esc` (2.5s), backed by a silent 5-minute safety auto-unlock failsafe
 final class CleanModeModule {
     static let silentFailsafeSeconds: TimeInterval = 300.0
     enum ActivationResult: Equatable {
@@ -46,7 +42,6 @@ final class CleanModeModule {
             return .missingAccessibilityPermission
         }
 
-        // Present overlays BEFORE engaging input lock so AppKit window focus settles cleanly.
         showOverlays()
 
         guard inputTapEngine.start(mode: .cleanMode(maxDurationSeconds: Self.silentFailsafeSeconds)) else {
@@ -98,8 +93,6 @@ final class CleanModeModule {
         }
         overlayWindows.removeAll()
     }
-
-    // MARK: - Overlays & Polling
 
     private func showOverlays() {
         let screens = NSScreen.screens

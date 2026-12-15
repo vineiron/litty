@@ -1,11 +1,5 @@
 import Foundation
 
-/// Pure state machine tracking the deliberate hold-to-unlock gesture (`Esc` held alone for 2.5s)
-/// while Physical Clean Mode is active.
-///
-/// Designed so wiping across the keyboard with a microfiber cloth can never accidentally unlock:
-/// - Requires `Esc` (`keyCode == 53`) with no stray modifiers held.
-/// - Pressing any other key, touching a modifier, or releasing `Esc` immediately cancels the hold.
 public struct CleanModeUnlockMachine: Sendable, Equatable {
     public static let escapeKeyCode: UInt16 = 53
 
@@ -40,7 +34,6 @@ public struct CleanModeUnlockMachine: Sendable, Equatable {
         timestamp: TimeInterval
     ) {
         guard keyCode == requiredKeyCode, modifiers == requiredModifiers else {
-            // Any extra key or wrong modifier (e.g. cleaning cloth) cancels hold immediately.
             holdStartTime = nil
             return
         }
@@ -48,7 +41,6 @@ public struct CleanModeUnlockMachine: Sendable, Equatable {
         if holdStartTime == nil && !isAutoRepeat {
             holdStartTime = timestamp
         } else if holdStartTime == nil {
-            // Edge case: user was already holding the combo when Clean Mode started.
             holdStartTime = timestamp
         }
     }
@@ -65,7 +57,6 @@ public struct CleanModeUnlockMachine: Sendable, Equatable {
         }
     }
 
-    /// Returns unlock progress in `0.0 ... 1.0`. Unlocks when progress reaches `1.0`.
     public func progress(at timestamp: TimeInterval) -> Double {
         guard let start = holdStartTime, holdDurationSeconds > 0 else {
             return 0.0

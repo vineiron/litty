@@ -1,7 +1,5 @@
 import Foundation
 
-/// Pure battery charge-limit sailing (hysteresis) policy shared by LittyApp and LittyHelper.
-/// Avoids constant micro-cycling at the target cap (e.g., stop at 80%, resume at 75%).
 public enum BatteryChargeAction: Sendable, Equatable {
     case inhibitCharging
     case allowCharging
@@ -53,11 +51,9 @@ public struct BatteryLimitPolicy: Sendable, Equatable {
             return isCurrentlyInhibited ? .allowCharging : .keepCurrent
         }
 
-        // Inside sailing band (resumePercent < current < limitPercent): keep existing state.
         return .keepCurrent
     }
 
-    /// Resolves the desired `ACLC` MagSafe LED mode when LED sync is enabled.
     public func desiredLEDMode(isChargingInhibited: Bool) -> MagSafeLEDMode? {
         guard syncMagSafeLED else { return nil }
         return isChargingInhibited ? .green : .systemAuto

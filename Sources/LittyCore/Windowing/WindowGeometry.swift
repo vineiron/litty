@@ -1,12 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Pure multi-monitor coordinate & frame math for macOS window tiling.
-/// Cocoa coordinates: origin at bottom-left of primary screen, Y increases upward.
-/// Accessibility (AX) coordinates: origin at top-left of primary screen, Y increases downward.
 public enum WindowGeometry {
-    /// Computes the target Cocoa frame inside `visibleFrame` (which excludes Menu Bar & Dock).
-    /// Rounds to integer points and distributes remainder pixels cleanly so halves/quarters meet flush.
     public static func targetCocoaFrame(for action: WindowAction, visibleFrame: CGRect) -> CGRect {
         let minX = visibleFrame.origin.x.rounded(.down)
         let minY = visibleFrame.origin.y.rounded(.down)
@@ -40,8 +35,6 @@ public enum WindowGeometry {
         }
     }
 
-    /// Fallback floating frame (75% × 75%, centered) used when toggling un-fill on a window
-    /// that opened already maximized and has no previously recorded floating frame.
     public static func defaultCenteredFloatingFrame(in visibleFrame: CGRect) -> CGRect {
         let w = (visibleFrame.width * 0.75).rounded(.down)
         let h = (visibleFrame.height * 0.75).rounded(.down)
@@ -50,7 +43,6 @@ public enum WindowGeometry {
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
-    /// Converts a Cocoa bottom-left rect to an Accessibility top-left rect.
     public static func cocoaToAX(_ cocoaRect: CGRect, primaryScreenHeight: CGFloat) -> CGRect {
         CGRect(
             x: cocoaRect.origin.x,
@@ -60,7 +52,6 @@ public enum WindowGeometry {
         )
     }
 
-    /// Converts an Accessibility top-left rect back to a Cocoa bottom-left rect.
     public static func axToCocoa(_ axRect: CGRect, primaryScreenHeight: CGFloat) -> CGRect {
         CGRect(
             x: axRect.origin.x,
@@ -70,7 +61,6 @@ public enum WindowGeometry {
         )
     }
 
-    /// Compares two window frames within a point tolerance (accommodates grid-snapping terminals).
     public static func isApproximatelyEqual(_ lhs: CGRect, _ rhs: CGRect, tolerance: CGFloat = 8.0) -> Bool {
         abs(lhs.origin.x - rhs.origin.x) <= tolerance &&
         abs(lhs.origin.y - rhs.origin.y) <= tolerance &&
@@ -78,8 +68,6 @@ public enum WindowGeometry {
         abs(lhs.size.height - rhs.size.height) <= tolerance
     }
 
-    /// Selects the screen index that best owns `windowCocoaRect`.
-    /// Prefers the screen containing the window's center; falls back to largest overlap area.
     public static func selectScreenIndex(
         forCocoaWindow windowRect: CGRect,
         screenFrames: [CGRect]

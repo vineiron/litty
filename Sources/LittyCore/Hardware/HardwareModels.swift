@@ -10,7 +10,6 @@ public struct BatterySnapshot: Sendable, Equatable {
     public let cycleCount: Int
     public let designCycleCount: Int
     public let voltageVolts: Double
-    /// Signed current in Amps (negative = discharging, positive = charging).
     public let currentAmps: Double
     public let temperatureC: Double
     public let systemLoadWatts: Double
@@ -43,13 +42,11 @@ public struct BatterySnapshot: Sendable, Equatable {
         self.systemLoadWatts = systemLoadWatts
     }
 
-    /// Real maximum capacity as a percentage of factory design capacity.
     public var healthPercent: Double? {
         guard designCapacitymAh > 0, rawMaxCapacitymAh > 0 else { return nil }
         return (Double(rawMaxCapacitymAh) / Double(designCapacitymAh)) * 100.0
     }
 
-    /// Signed battery power flow in Watts (negative = discharging, positive = charging).
     public var batteryPowerWatts: Double {
         voltageVolts * currentAmps
     }
@@ -71,7 +68,6 @@ public struct FanSnapshot: Sendable, Equatable {
     public let minRPM: Double
     public let maxRPM: Double
     public let targetRPM: Double
-    /// Raw hardware mode byte (`0` or `3` in Auto on Apple Silicon, `1` in Manual).
     public let modeByte: UInt8
 
     public init(
@@ -118,7 +114,6 @@ public struct ThermalSnapshot: Sendable, Equatable {
         self.activeSensorCount = activeSensorCount
     }
 
-    /// Highest SoC temperature (CPU or GPU) used by safety watchdogs.
     public var socPeakC: Double? {
         switch (cpuMaxC, gpuMaxC) {
         case let (cpu?, gpu?): max(cpu, gpu)

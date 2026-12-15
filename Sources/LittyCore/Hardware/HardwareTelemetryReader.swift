@@ -1,8 +1,6 @@
 import CLittyIOKit
 import Foundation
 
-/// Unprivileged hardware telemetry reader using 100% public IOKit APIs.
-/// Caches discovered SMC thermal sensor keys once on initialization so polling stays < 1 ms.
 public final class HardwareTelemetryReader {
     private var smc = litty_smc_t(conn: 0, is_open: false)
     private var discoveredCPUKeys: [FourCC] = []
@@ -43,8 +41,6 @@ public final class HardwareTelemetryReader {
         )
     }
 
-    // MARK: - Unprivileged IORegistry Readers
-
     private func readBattery() -> BatterySnapshot? {
         var raw = litty_battery_raw_t()
         guard litty_read_smart_battery(&raw), raw.valid else {
@@ -82,8 +78,6 @@ public final class HardwareTelemetryReader {
             isSleepDisabled: raw.sleep_disabled
         )
     }
-
-    // MARK: - AppleSMC Read-Only Probes
 
     private func readSMCValue(_ key: FourCC) -> (type: FourCC, bytes: [UInt8])? {
         guard smc.is_open else { return nil }
@@ -177,7 +171,6 @@ public final class HardwareTelemetryReader {
             guard let category = SMCCodec.thermalCategory(for: key) else {
                 continue
             }
-            // Verify the key actually yields a sensible Celsius temperature (10°C..120°C).
             guard let reading = readSMCValue(key),
                   let tempC = SMCCodec.decodeNumeric(type: reading.type, bytes: reading.bytes),
                   tempC >= 10.0 && tempC <= 120.0

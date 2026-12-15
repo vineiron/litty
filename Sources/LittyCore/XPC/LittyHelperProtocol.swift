@@ -1,8 +1,5 @@
 import Foundation
 
-/// Clean build-channel isolation so `Litty.app` (Prod) and `Litty Dev.app` (Dev)
-/// can coexist side-by-side with completely separate TCC permissions, UserDefaults,
-/// LaunchDaemon Mach services, and menu bar identities.
 public enum LittyChannel: String, Sendable, Equatable {
     case prod
     case dev
@@ -43,17 +40,12 @@ public enum LittyChannel: String, Sendable, Equatable {
     }
 }
 
-/// Strictly typed, least-privilege Mach XPC contract between `Litty.app` (and future `litty` CLI)
-/// and the opt-in privileged `LittyHelper` daemon (`SMAppService.daemon`).
-///
-/// Zero arbitrary shell commands or raw SMC key writes are ever exposed.
 @objc(LittyHelperProtocol)
 public protocol LittyHelperProtocol {
     func ping(reply: @escaping @Sendable (Bool, String) -> Void)
 
     func heartbeat(reply: @escaping @Sendable (Bool) -> Void)
 
-    /// Returns `(lidAwakeActive, fanManualActive, batteryLimitEnabled, batteryLimitPercent, smcBackendName)`.
     func getHelperStatus(reply: @escaping @Sendable (Bool, Bool, Bool, Int, String) -> Void)
 
     func setLidClosedAwake(

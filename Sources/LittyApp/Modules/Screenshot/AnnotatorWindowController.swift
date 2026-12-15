@@ -1,11 +1,6 @@
 import AppKit
 import LittyCore
 
-/// Fast, lightweight floating screenshot editor window (Design System v2.0).
-/// - Icon + letter tool pills (`V`, `L`, `A`, `R`, `D`, `B`), ringed color swatches, `S M L XL` weight
-/// - `Esc`: Flattens at native Retina resolution -> copies PNG to clipboard -> closes.
-/// - `⌘S`: Saves crisp PNG to disk -> closes immediately WITHOUT touching clipboard.
-/// - `⌘C`: Copies crisp PNG with frosted toast feedback without closing.
 final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     private let captured: CapturedImage
     private let canvasView: AnnotatorCanvasView
@@ -84,8 +79,6 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         onClosed()
     }
 
-    // MARK: - Pure AppKit UI Construction
-
     private func buildUI(in window: NSWindow) {
         let root = NSView(frame: window.contentLayoutRect)
 
@@ -129,7 +122,6 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         container.blendingMode = .withinWindow
         container.state = .active
 
-        // 1. Crisp icon + letter tool pills
         let toolStack = NSStackView()
         toolStack.orientation = .horizontal
         toolStack.spacing = 4
@@ -142,7 +134,6 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             toolStack.addArrangedSubview(btn)
         }
 
-        // 2. Ringed color swatches
         let swatchStack = NSStackView()
         swatchStack.orientation = .horizontal
         swatchStack.spacing = 4
@@ -153,7 +144,6 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             swatchStack.addArrangedSubview(btn)
         }
 
-        // 3. Stroke weight / blur strength (S M L XL)
         let weightLabels = ["S", "M", "L", "XL"]
         let weightWidths: [CGFloat] = [26, 28, 26, 34]
         weightControl.segmentCount = weightLabels.count
@@ -168,7 +158,6 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         weightControl.target = self
         weightControl.action = #selector(weightChanged)
 
-        // 4. Undo / Redo / Delete icons
         undoButton.image = NSImage(systemSymbolName: "arrow.uturn.backward", accessibilityDescription: "Undo")
         undoButton.bezelStyle = .rounded
         undoButton.controlSize = .small
@@ -190,7 +179,6 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         deleteButton.target = self
         deleteButton.action = #selector(handleDeleteSelected)
 
-        // 5. Crisp Copy Esc + High-contrast Save ⌘S pills (zero filler sentences!)
         let copyPill = AnnotatorActionPill(title: "Copy", shortcut: "Esc", primary: false) { [weak self] in
             self?.handleCopyOnly()
         }
@@ -247,8 +235,6 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         return v
     }
 
-    // MARK: - Keyboard Shortcuts
-
     private func handleKeyEvent(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
 
@@ -301,8 +287,6 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
 
         return false
     }
-
-    // MARK: - Actions
 
     private func selectTool(_ tool: AnnotationTool) {
         canvasView.activeTool = tool
@@ -608,7 +592,6 @@ private final class ColorSwatchButton: NSButton {
     }
 }
 
-/// Restrained frosted HUD micro-toast for instant copy feedback inside the Annotator canvas.
 private final class AnnotatorToastPill: NSView {
     private let visual = NSVisualEffectView()
     private let dot = NSView()

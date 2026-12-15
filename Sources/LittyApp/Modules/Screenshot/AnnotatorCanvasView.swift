@@ -4,9 +4,6 @@ import CoreImage.CIFilterBuiltins
 import LittyCore
 import Metal
 
-/// Two-layer AppKit + Metal-backed Core Image annotation canvas:
-/// - Layer 1 (cached GPU raster): base screenshot + Gaussian blur regions (recomputed ONLY when blur changes).
-/// - Layer 2 (live CoreGraphics vectors): Line, Arrow, Rectangle, Freehand + selection bounding box.
 final class AnnotatorCanvasView: NSView {
     private let baseImage: CGImage
     private let baseCIImage: CIImage
@@ -25,12 +22,10 @@ final class AnnotatorCanvasView: NSView {
     var onSelectionChanged: ((AnnotationItem?) -> Void)?
     var onToolChanged: ((AnnotationTool) -> Void)?
 
-    // Live in-progress drawing state (image pixel coordinates)
     private var draftStart: CGPoint?
     private var draftCurrent: CGPoint?
     private var draftFreehandPoints: [CGPoint] = []
 
-    // Live in-progress move / resize state for Select tool
     private var dragBeforeSnapshot: [AnnotationItem]?
     private var dragOriginalItem: AnnotationItem?
     private var dragAnchor: CGPoint?
@@ -60,8 +55,6 @@ final class AnnotatorCanvasView: NSView {
 
     override var isOpaque: Bool { true }
     override var acceptsFirstResponder: Bool { true }
-
-    // MARK: - Editing Operations
 
     func applyColor(_ color: AnnotationColor) {
         strokeStyle.color = color
@@ -156,7 +149,6 @@ final class AnnotatorCanvasView: NSView {
         }
     }
 
-    /// Flattens base image + GPU blurs + all vector annotations at native Retina pixel resolution.
     func renderFlattenedImage() -> CGImage? {
         rebakeBlurCacheIfNeeded()
 
@@ -181,8 +173,6 @@ final class AnnotatorCanvasView: NSView {
         AnnotationRenderer.drawVectorItems(document.items, in: ctx, scaleMultiplier: scaleFactor)
         return ctx.makeImage()
     }
-
-    // MARK: - Coordinate Mapping (View Points <-> Native Image Pixels)
 
     private var imageDisplayRect: CGRect {
         let padding: CGFloat = 12
@@ -215,7 +205,6 @@ final class AnnotatorCanvasView: NSView {
         )
     }
 
-    /// Converts ~10pt visual hit radius into image pixel coordinates.
     private var hitToleranceInImagePixels: CGFloat {
         let display = imageDisplayRect
         guard display.width > 0 else { return 14.0 }
@@ -223,13 +212,10 @@ final class AnnotatorCanvasView: NSView {
         return max(12.0, 10.0 * pixelsPerPoint)
     }
 
-    // MARK: - Mouse Drawing & Selection
-
     override func mouseDown(with event: NSEvent) {
         let viewPt = convert(event.locationInWindow, from: nil)
         let imgPt = viewPointToImagePixel(viewPt)
 
-        // Allow grabbing handles of the currently selected shape in ANY tool (e.g. right after drawing!)
         if let idx = selectedIndex, document.items.indices.contains(idx),
            let handle = document.items[idx].hitTestHandle(imgPt, tolerance: hitToleranceInImagePixels * 1.2)
         {
@@ -243,7 +229,6 @@ final class AnnotatorCanvasView: NSView {
         }
 
         if activeTool == .select {
-            // Hit-test topmost shape body to select & move.
             if let hit = document.hitTestIndex(at: imgPt, tolerance: hitToleranceInImagePixels) {
                 selectedIndex = hit
                 dragBeforeSnapshot = document.items
@@ -268,7 +253,6 @@ final class AnnotatorCanvasView: NSView {
             return
         }
 
-        // Starting a new drawing clears previous selection so the new shape gets clean focus.
         if selectedIndex != nil {
             selectedIndex = nil
             onSelectionChanged?(nil)
@@ -367,8 +351,6 @@ final class AnnotatorCanvasView: NSView {
         draftCurrent = nil
         draftFreehandPoints.removeAll(keepingCapacity: false)
 
-        // Auto-select the newly drawn shape AND switch back to the Select tool so the user can
-        // immediately move, resize, recolor, re-weight, or delete it without switching tools manually.
         if document.items.count > countBefore {
             let newIndex = document.items.count - 1
             selectedIndex = newIndex
@@ -381,8 +363,6 @@ final class AnnotatorCanvasView: NSView {
         onDocumentChanged?()
     }
 
-    // MARK: - Drawing
-
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
 
@@ -391,19 +371,16 @@ final class AnnotatorCanvasView: NSView {
 
         let display = imageDisplayRect
 
-        // Drop shadow under screenshot frame
         ctx.saveGState()
         ctx.setShadow(offset: CGSize(width: 0, height: -2), blur: 10, color: NSColor.black.withAlphaComponent(0.45).cgColor)
         ctx.setFillColor(NSColor.black.cgColor)
         ctx.fill(display)
         ctx.restoreGState()
 
-        // Layer 1: Cached GPU-blurred screenshot
         ctx.saveGState()
         ctx.interpolationQuality = .high
         ctx.draw(cachedRasterWithBlurs, in: display)
 
-        // Map CoreGraphics context from view space into native image pixel space
         ctx.clip(to: display)
         ctx.translateBy(x: display.origin.x, y: display.origin.y)
         ctx.scaleBy(
@@ -411,10 +388,8 @@ final class AnnotatorCanvasView: NSView {
             y: display.height / CGFloat(baseImage.height)
         )
 
-        // Layer 2: Committed vectors
         AnnotationRenderer.drawVectorItems(document.items, in: ctx, scaleMultiplier: scaleFactor)
 
-        // Live draft preview
         if let start = draftStart, let current = draftCurrent {
             switch activeTool {
             case .select:
@@ -450,12 +425,9 @@ final class AnnotatorCanvasView: NSView {
             }
         }
 
-        // Selection outline & interactive resize/endpoint handles (on-screen only, never exported)
         if let selected = selectedItem {
             if case .line = selected {
-                // Lines & arrows show crisp endpoint handles directly on start/end (no distracting box)
             } else if case .arrow = selected {
-                // Endpoint handles drawn below
             } else {
                 let box = selected.boundingBox
                 drawDashedBox(
@@ -502,8 +474,6 @@ final class AnnotatorCanvasView: NSView {
         }
         ctx.restoreGState()
     }
-
-    // MARK: - Metal CoreImage Blur Baking
 
     private func rebakeBlurCacheIfNeeded() {
         let blurs = document.blurRegions
