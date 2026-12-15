@@ -4,6 +4,26 @@ import LittyCore
 import OSLog
 import ServiceManagement
 
+private nonisolated enum XPCBridge {
+    static func makeProxy(
+        connection: NSXPCConnection,
+        onError: @escaping @Sendable (Error) -> Void
+    ) -> LittyHelperProtocol? {
+        connection.remoteObjectProxyWithErrorHandler { error in
+            onError(error)
+        } as? LittyHelperProtocol
+    }
+
+    static func setInvalidationHandler(
+        on connection: NSXPCConnection,
+        handler: @escaping @Sendable () -> Void
+    ) {
+        connection.invalidationHandler = {
+            handler()
+        }
+    }
+}
+
 final class HelperXPCClient {
     private let channel = LittyChannel.currentMainBundle
     private let logger = Logger(subsystem: LittyChannel.currentMainBundle.appBundleIdentifier, category: "xpc-client")
@@ -110,12 +130,23 @@ final class HelperXPCClient {
     }
 
     func getHelperStatus(
-        completion: @escaping @MainActor @Sendable (Bool, Int, Bool, Bool, Int, String) -> Void
+        completion: @escaping @MainActor @Sendable (Bool, Bool, Bool, Int, String) -> Void
     ) {
         guard let proxy = remoteProxy(onError: { _ in }) else { return }
-        proxy.getHelperStatus { lidAwake, lidRemaining, fanManual, batteryEnabled, batteryLimit, backend in
+        proxy.getHelperStatus { lidAwake, fanManual, batteryEnabled, batteryLimit, backend in
             Task { @MainActor in
-                completion(lidAwake, lidRemaining, fanManual, batteryEnabled, batteryLimit, backend)
+                completion(lidAwake, fanManual, batteryEnabled, batteryLimit, backend)
+            }
+        }
+    }
+
+    func getLidAwakeRemainingSeconds(
+        completion: @escaping @MainActor @Sendable (Int) -> Void
+    ) {
+        guard let proxy = remoteProxy(onError: { _ in }) else { return }
+        proxy.getLidAwakeRemainingSeconds { remaining in
+            Task { @MainActor in
+                completion(remaining)
             }
         }
     }
@@ -198,9 +229,9 @@ final class HelperXPCClient {
         stopHeartbeat()
         guard isDaemonEnabled, let conn = activeConnection() else { return }
         let sem = DispatchSemaphore(value: 0)
-        guard let proxy = conn.remoteObjectProxyWithErrorHandler({ _ in
+        guard let proxy = XPCBridge.makeProxy(connection: conn, onError: { _ in
             sem.signal()
-        }) as? LittyHelperProtocol else {
+        }) else {
             invalidateConnection()
             return
         }
@@ -222,12 +253,14 @@ final class HelperXPCClient {
 
     private func remoteProxy(onError: @escaping @MainActor @Sendable (String) -> Void) -> LittyHelperProtocol? {
         guard isDaemonEnabled, let conn = activeConnection() else { return nil }
-        return conn.remoteObjectProxyWithErrorHandler { [weak self] error in
-            self?.logger.error("XPC error: \(error.localizedDescription)")
+        let log = self.logger
+        return XPCBridge.makeProxy(connection: conn) { error in
+            let desc = error.localizedDescription
+            log.error("XPC error: \(desc, privacy: .public)")
             Task { @MainActor in
-                onError("Helper connection error: \(error.localizedDescription)")
+                onError("Helper connection error: \(desc)")
             }
-        } as? LittyHelperProtocol
+        }
     }
 
     private func activeConnection() -> NSXPCConnection? {
@@ -239,7 +272,7 @@ final class HelperXPCClient {
             options: .privileged
         )
         conn.remoteObjectInterface = NSXPCInterface(with: LittyHelperProtocol.self)
-        conn.invalidationHandler = { [weak self] in
+        XPCBridge.setInvalidationHandler(on: conn) { [weak self] in
             Task { @MainActor in
                 self?.connection = nil
             }

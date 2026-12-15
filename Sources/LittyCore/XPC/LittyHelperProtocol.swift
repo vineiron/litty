@@ -46,7 +46,9 @@ public protocol LittyHelperProtocol {
 
     func heartbeat(reply: @escaping @Sendable (Bool) -> Void)
 
-    func getHelperStatus(reply: @escaping @Sendable (Bool, Int, Bool, Bool, Int, String) -> Void)
+    func getHelperStatus(reply: @escaping @Sendable (Bool, Bool, Bool, Int, String) -> Void)
+
+    func getLidAwakeRemainingSeconds(reply: @escaping @Sendable (Int) -> Void)
 
     func setLidClosedAwake(
         _ enabled: Bool,

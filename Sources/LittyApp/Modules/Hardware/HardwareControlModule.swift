@@ -23,6 +23,7 @@ final class HardwareControlModule {
 
     private var pendingMutationCount: Int = 0
     private var statusClearWorkItem: DispatchWorkItem?
+    private var localLidDeadlineUptime: TimeInterval?
 
     private(set) var state: HardwareControlState
     var onStateChanged: (() -> Void)?
@@ -58,17 +59,26 @@ final class HardwareControlModule {
     func syncFromHelper() {
         refreshHelperStatus()
         guard xpcClient.isDaemonEnabled, pendingMutationCount == 0 else { return }
-        xpcClient.getHelperStatus { [weak self] lidAwake, lidRemaining, fanManual, batteryEnabled, batteryLimit, _ in
+        xpcClient.getHelperStatus { [weak self] lidAwake, fanManual, batteryEnabled, batteryLimit, _ in
             guard let self, self.pendingMutationCount == 0 else { return }
+            let computedRemaining: Int
+            if !lidAwake {
+                self.localLidDeadlineUptime = nil
+                computedRemaining = 0
+            } else if let deadline = self.localLidDeadlineUptime {
+                computedRemaining = max(1, Int(ceil(deadline - ProcessInfo.processInfo.systemUptime)))
+            } else {
+                computedRemaining = -1
+            }
             let oldMin = (self.state.lidAwakeRemainingSeconds + 59) / 60
-            let newMin = (lidRemaining + 59) / 60
+            let newMin = (computedRemaining + 59) / 60
             let changed =
                 self.state.lidAwakeEnabled != lidAwake
                 || oldMin != newMin
                 || self.state.fanManualEnabled != fanManual
                 || self.state.batteryLimitEnabled != batteryEnabled
             self.state.lidAwakeEnabled = lidAwake
-            self.state.lidAwakeRemainingSeconds = lidRemaining
+            self.state.lidAwakeRemainingSeconds = computedRemaining
             self.state.fanManualEnabled = fanManual
             self.state.batteryLimitEnabled = batteryEnabled
             if batteryEnabled && batteryLimit >= 50 && batteryLimit <= 95 {
@@ -77,6 +87,22 @@ final class HardwareControlModule {
             self.updateHeartbeatState()
             if changed {
                 self.onStateChanged?()
+            }
+            if lidAwake {
+                self.xpcClient.getLidAwakeRemainingSeconds { [weak self] helperRemaining in
+                    guard let self, self.state.lidAwakeEnabled, self.pendingMutationCount == 0 else { return }
+                    if helperRemaining > 0 {
+                        self.localLidDeadlineUptime = ProcessInfo.processInfo.systemUptime + TimeInterval(helperRemaining)
+                    } else if helperRemaining < 0 {
+                        self.localLidDeadlineUptime = nil
+                    }
+                    let prevMin = (self.state.lidAwakeRemainingSeconds + 59) / 60
+                    let nextMin = (helperRemaining + 59) / 60
+                    self.state.lidAwakeRemainingSeconds = helperRemaining
+                    if prevMin != nextMin {
+                        self.onStateChanged?()
+                    }
+                }
             }
         }
     }
@@ -116,7 +142,18 @@ final class HardwareControlModule {
             return
         }
         state.lidAwakeEnabled = enabled
-        state.lidAwakeRemainingSeconds = enabled ? (durationSeconds > 0 ? durationSeconds : -1) : 0
+        if enabled {
+            if durationSeconds > 0 {
+                localLidDeadlineUptime = ProcessInfo.processInfo.systemUptime + TimeInterval(durationSeconds)
+                state.lidAwakeRemainingSeconds = durationSeconds
+            } else {
+                localLidDeadlineUptime = nil
+                state.lidAwakeRemainingSeconds = -1
+            }
+        } else {
+            localLidDeadlineUptime = nil
+            state.lidAwakeRemainingSeconds = 0
+        }
         state.statusMessage = nil
         if enabled {
             xpcClient.setHeartbeatActive(true)
