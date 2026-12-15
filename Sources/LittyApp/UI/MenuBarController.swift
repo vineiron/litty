@@ -19,6 +19,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         readPermissions: @escaping () -> PermissionSnapshot?,
         readWindowTilingState: @escaping () -> (enabledInConfig: Bool, isTapActive: Bool),
         onToggleWindowTiling: @escaping (Bool) -> Void,
+        onStartCleanMode: @escaping () -> Void,
         onOpenAccessibilitySettings: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
         onQuit: @escaping () -> Void
@@ -32,6 +33,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.popover = NSPopover()
         self.dashboardVC = DashboardViewController(
             onToggleWindowTiling: onToggleWindowTiling,
+            onStartCleanMode: onStartCleanMode,
             onOpenAccessibilitySettings: onOpenAccessibilitySettings,
             onOpenSettings: onOpenSettings,
             onQuit: onQuit
@@ -49,6 +51,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.config = newConfig
         updatePollingState()
         refreshNow()
+    }
+
+    func closePopover() {
+        if popover.isShown {
+            popover.performClose(nil)
+        }
     }
 
     func shutdown() {
@@ -76,7 +84,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func configurePopover() {
-        popover.contentSize = NSSize(width: 320, height: 470)
+        popover.contentSize = NSSize(width: 320, height: 505)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self

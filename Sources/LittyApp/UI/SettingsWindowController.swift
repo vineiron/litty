@@ -110,7 +110,7 @@ final class SettingsWindowController: NSWindowController {
         // Window Tiling Shortcuts Reference
         stack.addArrangedSubview(makeHeader("Window Tiling Shortcuts (Ctrl + Option)"))
         let shortcutsNote = NSTextField(
-            wrappingLabelWithString: "• ⌃⌥ ← / → / ↑ / ↓  —  Snap window to 50% Left / Right / Top / Bottom\n• ⌃⌥ ↑← / ↑→ / ↓← / ↓→  —  Snap to 25% Quarter (press together or chain within 300ms)\n• ⌃⌥ ↵ (Enter)  —  Fill screen, or press again to restore previous frame"
+            wrappingLabelWithString: "• ⌃⌥ ← / → / ↑ / ↓  —  Snap window to 50% Left / Right / Top / Bottom\n• ⌃⌥ ↑← / ↑→ / ↓← / ↓→  —  Snap to 25% Quarter (press together or chain within 300ms)\n• ⌃⌥ ↵ (Enter)  —  Fill screen, or press again to restore previous frame\n• Physical Clean Mode  —  Hold ⌃⌥ Esc for 2s to unlock (5 min failsafe auto-unlock)"
         )
         shortcutsNote.font = .systemFont(ofSize: 11.5)
         shortcutsNote.textColor = .secondaryLabelColor

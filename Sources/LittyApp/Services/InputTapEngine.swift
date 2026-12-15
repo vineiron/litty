@@ -5,7 +5,7 @@ import OSLog
 import os
 
 /// Dedicated-thread CGEventTap engine shared by Window Tiling (keyboard-only mask)
-/// and Physical Clean Mode (full lock mask in M2).
+/// and Physical Clean Mode (full lock mask blocking keyboard, media keys, trackpad & mouse).
 ///
 /// Key invariants:
 /// - Runs on its own Thread + CFRunLoop so UI stalls never trip `.tapDisabledByTimeout`.
@@ -15,12 +15,14 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
     enum Mode: Sendable, Equatable {
         case inactive
         case windowTiling
+        case cleanMode
     }
 
     private struct ProtectedState: @unchecked Sendable {
         var mode: Mode = .inactive
         var isRunning: Bool = false
         var chordMachine = ArrowChordMachine()
+        var unlockMachine = CleanModeUnlockMachine()
         var tap: CFMachPort?
         var runLoop: CFRunLoop?
         var onWindowAction: (@Sendable (WindowAction) -> Void)?
@@ -39,6 +41,10 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
         state.withLock { $0.isRunning }
     }
 
+    var activeMode: Mode {
+        state.withLock { $0.mode }
+    }
+
     func setCallbacks(
         onWindowAction: @escaping @Sendable (WindowAction) -> Void,
         onTapFailed: (@Sendable () -> Void)? = nil
@@ -46,6 +52,14 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
         state.withLock { s in
             s.onWindowAction = onWindowAction
             s.onTapFailed = onTapFailed
+        }
+    }
+
+    /// Reads current Clean Mode hold-to-unlock progress (`0.0 ... 1.0`).
+    func cleanModeUnlockProgress(at timestamp: TimeInterval) -> Double {
+        state.withLock { s in
+            guard s.mode == .cleanMode else { return 0.0 }
+            return s.unlockMachine.progress(at: timestamp)
         }
     }
 
@@ -59,10 +73,7 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
         }
 
         let alreadySameMode = state.withLock { s -> Bool in
-            if s.isRunning && s.mode == mode {
-                return true
-            }
-            return false
+            s.isRunning && s.mode == mode
         }
         if alreadySameMode { return true }
 
@@ -75,14 +86,25 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
             s.mode = mode
             s.isRunning = true
             s.chordMachine.reset()
+            s.unlockMachine.reset()
         }
 
-        let worker = Thread { [self] in
-            let eventMask: CGEventMask =
-                (1 << CGEventType.keyDown.rawValue) |
-                (1 << CGEventType.keyUp.rawValue) |
-                (1 << CGEventType.flagsChanged.rawValue)
+        let eventMask: CGEventMask = switch mode {
+        case .inactive:
+            0
+        case .windowTiling:
+            (1 << CGEventType.keyDown.rawValue) |
+            (1 << CGEventType.keyUp.rawValue) |
+            (1 << CGEventType.flagsChanged.rawValue)
+        case .cleanMode:
+            // Swallow all session events: keyboard, NSSystemDefined (14 / media & brightness keys),
+            // mouse clicks/moves, scroll wheel, and trackpad gestures.
+            ~CGEventMask(0)
+        }
 
+        let modeLabel = mode == .cleanMode ? "cleanMode" : "windowTiling"
+
+        let worker = Thread { [self] in
             let callback: CGEventTapCallBack = { proxy, type, event, userInfo in
                 guard let userInfo else {
                     return Unmanaged.passUnretained(event)
@@ -121,10 +143,10 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
 
             startedFlag.withLock { $0 = true }
             readySemaphore.signal()
-            self.logger.info("CGEventTap active on dedicated thread (mode: windowTiling)")
+            self.logger.info("CGEventTap active on dedicated thread (mode: \(modeLabel))")
 
             while self.state.withLock({ $0.isRunning }) {
-                let result = CFRunLoopRunInMode(.defaultMode, 0.5, true)
+                let result = CFRunLoopRunInMode(.defaultMode, 0.25, true)
                 if result == .stopped || result == .finished {
                     break
                 }
@@ -136,7 +158,7 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
             }
             CFMachPortInvalidate(tap)
 
-            self.state.withLock { s in
+            self.state.withLockUnchecked { s in
                 s.tap = nil
                 s.runLoop = nil
             }
@@ -158,6 +180,7 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
             s.isRunning = false
             s.mode = .inactive
             s.chordMachine.reset()
+            s.unlockMachine.reset()
             return (s.tap, s.runLoop)
         }
 
@@ -183,6 +206,48 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         }
 
+        let currentMode = state.withLock { $0.mode }
+        if currentMode == .cleanMode {
+            return handleCleanModeEvent(type: type, event: event)
+        }
+
+        return handleWindowTilingEvent(type: type, event: event)
+    }
+
+    private func handleCleanModeEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let modifiers = Self.extractModifiers(from: event.flags)
+        let now = ProcessInfo.processInfo.systemUptime
+
+        switch type {
+        case .flagsChanged:
+            state.withLock { s in
+                s.unlockMachine.handleFlagsChanged(modifiers: modifiers)
+            }
+        case .keyDown:
+            let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+            let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            state.withLock { s in
+                s.unlockMachine.handleKeyDown(
+                    keyCode: keyCode,
+                    modifiers: modifiers,
+                    isAutoRepeat: isRepeat,
+                    timestamp: now
+                )
+            }
+        case .keyUp:
+            let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+            state.withLock { s in
+                s.unlockMachine.handleKeyUp(keyCode: keyCode)
+            }
+        default:
+            break
+        }
+
+        // Swallow every keyboard, media/brightness (type 14), mouse, scroll & gesture event.
+        return nil
+    }
+
+    private func handleWindowTilingEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         let modifiers = Self.extractModifiers(from: event.flags)
 
         switch type {
@@ -225,10 +290,10 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
 
             if let action {
                 handler?(action)
-                return nil // Consume matched shortcut cleanly
+                return nil
             }
             if consumeRepeat {
-                return nil // Swallow key-repeat of active tiling combo
+                return nil
             }
             return Unmanaged.passUnretained(event)
 

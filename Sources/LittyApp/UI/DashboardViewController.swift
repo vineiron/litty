@@ -4,6 +4,7 @@ import LittyCore
 /// Pure AppKit compact menu bar popover dashboard. Zero SwiftUI runtime overhead.
 final class DashboardViewController: NSViewController {
     private let onToggleWindowTiling: (Bool) -> Void
+    private let onStartCleanMode: () -> Void
     private let onOpenAccessibilitySettings: () -> Void
     private let onOpenSettings: () -> Void
     private let onQuit: () -> Void
@@ -35,11 +36,13 @@ final class DashboardViewController: NSViewController {
 
     init(
         onToggleWindowTiling: @escaping (Bool) -> Void,
+        onStartCleanMode: @escaping () -> Void,
         onOpenAccessibilitySettings: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.onToggleWindowTiling = onToggleWindowTiling
+        self.onStartCleanMode = onStartCleanMode
         self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
         self.onOpenSettings = onOpenSettings
         self.onQuit = onQuit
@@ -52,7 +55,7 @@ final class DashboardViewController: NSViewController {
     }
 
     override func loadView() {
-        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 320, height: 470))
+        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 320, height: 505))
         root.material = .popover
         root.blendingMode = .behindWindow
         root.state = .active
@@ -163,7 +166,7 @@ final class DashboardViewController: NSViewController {
         let title = NSTextField(labelWithString: "Litty")
         title.font = .systemFont(ofSize: 15, weight: .semibold)
 
-        let badge = NSTextField(labelWithString: "v0.1 · M1")
+        let badge = NSTextField(labelWithString: "v0.1 · M2")
         badge.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
         badge.textColor = .secondaryLabelColor
 
@@ -226,6 +229,31 @@ final class DashboardViewController: NSViewController {
 
         section.addArrangedSubview(row)
         row.widthAnchor.constraint(equalTo: section.widthAnchor).isActive = true
+
+        // Clean Mode Row
+        let cleanTitle = NSTextField(labelWithString: "Physical Clean Mode")
+        cleanTitle.font = .systemFont(ofSize: 12.5, weight: .medium)
+        let cleanSub = Self.makeSecondaryLabel()
+        cleanSub.stringValue = "Lock keys, trackpad & dark screen"
+        let cleanTextStack = NSStackView(views: [cleanTitle, cleanSub])
+        cleanTextStack.orientation = .vertical
+        cleanTextStack.alignment = .leading
+        cleanTextStack.spacing = 1
+
+        let cleanBtn = NSButton(title: "Start Clean", target: self, action: #selector(handleStartCleanMode))
+        cleanBtn.bezelStyle = .rounded
+        cleanBtn.controlSize = .small
+
+        let cleanSpacer = NSView()
+        cleanSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let cleanRow = NSStackView(views: [cleanTextStack, cleanSpacer, cleanBtn])
+        cleanRow.orientation = .horizontal
+        cleanRow.alignment = .centerY
+        cleanRow.spacing = 6
+
+        section.addArrangedSubview(cleanRow)
+        cleanRow.widthAnchor.constraint(equalTo: section.widthAnchor).isActive = true
         return section
     }
 
@@ -346,6 +374,10 @@ final class DashboardViewController: NSViewController {
 
     @objc private func handleWindowTilingToggle() {
         onToggleWindowTiling(windowTilingSwitch.state == .on)
+    }
+
+    @objc private func handleStartCleanMode() {
+        onStartCleanMode()
     }
 
     @objc private func handleGrantAccessibility() {
