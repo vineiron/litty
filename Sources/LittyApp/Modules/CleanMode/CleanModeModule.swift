@@ -46,20 +46,26 @@ final class CleanModeModule {
             return .missingAccessibilityPermission
         }
 
-        guard inputTapEngine.start(mode: .cleanMode) else {
+        let clampedTimeout = max(30.0, timeoutSeconds)
+        let deadline = ProcessInfo.processInfo.systemUptime + clampedTimeout
+
+        // Present overlays BEFORE engaging input lock so AppKit window focus settles cleanly.
+        showOverlays()
+
+        guard inputTapEngine.start(mode: .cleanMode(deadlineUptime: deadline)) else {
             logger.error("Failed to start Clean Mode CGEventTap")
+            dismissOverlays()
             restorePreviousTapMode()
             return .tapCreationFailed
         }
 
         isActive = true
-        failsafeDeadline = ProcessInfo.processInfo.systemUptime + max(30.0, timeoutSeconds)
+        failsafeDeadline = deadline
 
-        showOverlays()
         hideCursorSafely()
         startHUDTimer()
 
-        logger.notice("Physical Clean Mode active (auto-unlock failsafe: \(Int(timeoutSeconds))s)")
+        logger.notice("Physical Clean Mode active (auto-unlock failsafe: \(Int(clampedTimeout))s)")
         return .active
     }
 
@@ -69,12 +75,7 @@ final class CleanModeModule {
         hudTimer?.invalidate()
         hudTimer = nil
 
-        for window in overlayWindows {
-            window.orderOut(nil)
-            window.close()
-        }
-        overlayWindows.removeAll()
-
+        dismissOverlays()
         unhideCursorSafely()
 
         isActive = false
@@ -88,15 +89,19 @@ final class CleanModeModule {
         if isActive || !overlayWindows.isEmpty || cursorHidden {
             hudTimer?.invalidate()
             hudTimer = nil
-            for window in overlayWindows {
-                window.orderOut(nil)
-                window.close()
-            }
-            overlayWindows.removeAll()
+            dismissOverlays()
             unhideCursorSafely()
             isActive = false
             inputTapEngine.stop()
         }
+    }
+
+    private func dismissOverlays() {
+        for window in overlayWindows {
+            window.orderOut(nil)
+            window.close()
+        }
+        overlayWindows.removeAll()
     }
 
     // MARK: - Overlays & Polling

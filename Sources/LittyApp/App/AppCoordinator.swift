@@ -20,7 +20,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
         let tiling = WindowTilingModule(
             inputTapEngine: inputTapEngine,
-            permissionManager: permissionManager
+            permissionManager: permissionManager,
+            onCleanModeUnlocked: { [weak self] in
+                self?.cleanModeModule?.deactivate()
+            }
         )
         self.windowTilingModule = tiling
 

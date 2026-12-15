@@ -4,113 +4,169 @@ import LittyCore
 import OSLog
 import os
 
-/// Dedicated-thread CGEventTap engine shared by Window Tiling (keyboard-only mask)
-/// and Physical Clean Mode (full lock mask blocking keyboard, media keys, trackpad & mouse).
+/// Dedicated-thread CGEventTap engine with strict per-session isolation and zero-freeze guarantees.
 ///
-/// Key invariants:
-/// - Runs on its own Thread + CFRunLoop so UI stalls never trip `.tapDisabledByTimeout`.
-/// - Always passes unmodified events via `Unmanaged.passUnretained(event)` (zero leak).
-/// - Always calls `CFMachPortInvalidate` on teardown (zero WindowServer mouse lag).
+/// Safety invariants (non-negotiable):
+/// 1. Each `start()` spawns an isolated `TapSession` owning its own Mach port & RunLoop.
+///    An old thread can NEVER overwrite or orphan a newer session's tap.
+/// 2. `stop()` immediately disables + invalidates the Mach port, stops the RunLoop,
+///    and waits briefly for thread exit before returning.
+/// 3. Clean Mode uses an EXPLICIT user-input mask only (never `~0` which traps internal macOS bits).
+/// 4. Clean Mode enforces an independent hard deadline AND direct unlock check RIGHT ON THE TAP THREAD:
+///    even if MainActor completely stalled, the tap thread itself disables & invalidates the tap!
+/// 5. Unmodified events are always returned via `Unmanaged.passUnretained(event)`.
 nonisolated final class InputTapEngine: @unchecked Sendable {
     enum Mode: Sendable, Equatable {
         case inactive
         case windowTiling
-        case cleanMode
+        case cleanMode(deadlineUptime: TimeInterval)
     }
 
-    private struct ProtectedState: @unchecked Sendable {
-        var mode: Mode = .inactive
-        var isRunning: Bool = false
-        var chordMachine = ArrowChordMachine()
-        var unlockMachine = CleanModeUnlockMachine()
-        var tap: CFMachPort?
-        var runLoop: CFRunLoop?
+    private struct EngineState {
+        var activeSession: TapSession?
         var onWindowAction: (@Sendable (WindowAction) -> Void)?
+        var onCleanModeUnlocked: (@Sendable () -> Void)?
         var onTapFailed: (@Sendable () -> Void)?
     }
 
     private let logger = Logger(subsystem: "dev.litty.app", category: "input-tap")
-    private let state = OSAllocatedUnfairLock(initialState: ProtectedState())
-    private var thread: Thread?
+    private let state = OSAllocatedUnfairLock(initialState: EngineState())
 
     deinit {
         stop()
     }
 
     var isRunning: Bool {
-        state.withLock { $0.isRunning }
-    }
-
-    var activeMode: Mode {
-        state.withLock { $0.mode }
+        state.withLock { $0.activeSession?.isRunning ?? false }
     }
 
     func setCallbacks(
         onWindowAction: @escaping @Sendable (WindowAction) -> Void,
+        onCleanModeUnlocked: (@Sendable () -> Void)? = nil,
         onTapFailed: (@Sendable () -> Void)? = nil
     ) {
         state.withLock { s in
             s.onWindowAction = onWindowAction
+            s.onCleanModeUnlocked = onCleanModeUnlocked
             s.onTapFailed = onTapFailed
         }
     }
 
-    /// Reads current Clean Mode hold-to-unlock progress (`0.0 ... 1.0`).
     func cleanModeUnlockProgress(at timestamp: TimeInterval) -> Double {
-        state.withLock { s in
-            guard s.mode == .cleanMode else { return 0.0 }
-            return s.unlockMachine.progress(at: timestamp)
-        }
+        let session = state.withLock { $0.activeSession }
+        return session?.cleanModeUnlockProgress(at: timestamp) ?? 0.0
     }
 
-    /// Starts the dedicated-thread CGEventTap for the requested mode.
-    /// Returns false if Accessibility permission is missing or tap creation fails.
     @discardableResult
     func start(mode: Mode) -> Bool {
-        guard mode != .inactive else {
+        if case .inactive = mode {
             stop()
             return true
         }
 
-        let alreadySameMode = state.withLock { s -> Bool in
-            s.isRunning && s.mode == mode
-        }
-        if alreadySameMode { return true }
-
+        // Always fully stop and drain any previous session before creating a new one.
         stop()
 
+        let callbacks = state.withLock { s in
+            (s.onWindowAction, s.onCleanModeUnlocked, s.onTapFailed)
+        }
+
+        let session = TapSession(
+            mode: mode,
+            logger: logger,
+            onWindowAction: callbacks.0,
+            onCleanModeUnlocked: callbacks.1,
+            onTapFailed: callbacks.2
+        )
+
+        let started = session.start()
+        if started {
+            state.withLock { $0.activeSession = session }
+        }
+        return started
+    }
+
+    func stop() {
+        let existing = state.withLock { s -> TapSession? in
+            let old = s.activeSession
+            s.activeSession = nil
+            return old
+        }
+        existing?.stopAndWait()
+    }
+}
+
+// MARK: - Isolated Per-Session Tap Owner
+
+private nonisolated final class TapSession: @unchecked Sendable {
+    private struct SessionState: @unchecked Sendable {
+        var isRunning: Bool = false
+        var hasStopped: Bool = false
+        var chordMachine = ArrowChordMachine()
+        var unlockMachine = CleanModeUnlockMachine()
+        var tap: CFMachPort?
+        var runLoop: CFRunLoop?
+    }
+
+    private let mode: InputTapEngine.Mode
+    private let logger: Logger
+    private let onWindowAction: (@Sendable (WindowAction) -> Void)?
+    private let onCleanModeUnlocked: (@Sendable () -> Void)?
+    private let onTapFailed: (@Sendable () -> Void)?
+
+    private let state = OSAllocatedUnfairLock(initialState: SessionState())
+    private let exitSemaphore = DispatchSemaphore(value: 0)
+    private var didStartThread = false
+
+    init(
+        mode: InputTapEngine.Mode,
+        logger: Logger,
+        onWindowAction: (@Sendable (WindowAction) -> Void)?,
+        onCleanModeUnlocked: (@Sendable () -> Void)?,
+        onTapFailed: (@Sendable () -> Void)?
+    ) {
+        self.mode = mode
+        self.logger = logger
+        self.onWindowAction = onWindowAction
+        self.onCleanModeUnlocked = onCleanModeUnlocked
+        self.onTapFailed = onTapFailed
+    }
+
+    var isRunning: Bool {
+        state.withLock { $0.isRunning }
+    }
+
+    func cleanModeUnlockProgress(at timestamp: TimeInterval) -> Double {
+        state.withLock { s in
+            guard case .cleanMode = mode, s.isRunning else { return 0.0 }
+            return s.unlockMachine.progress(at: timestamp)
+        }
+    }
+
+    func start() -> Bool {
         let readySemaphore = DispatchSemaphore(value: 0)
         let startedFlag = OSAllocatedUnfairLock(initialState: false)
 
+        let eventMask = Self.eventMask(for: mode)
+        guard eventMask != 0 else { return false }
+
         state.withLock { s in
-            s.mode = mode
             s.isRunning = true
-            s.chordMachine.reset()
-            s.unlockMachine.reset()
+            s.hasStopped = false
         }
 
-        let eventMask: CGEventMask = switch mode {
-        case .inactive:
-            0
-        case .windowTiling:
-            (1 << CGEventType.keyDown.rawValue) |
-            (1 << CGEventType.keyUp.rawValue) |
-            (1 << CGEventType.flagsChanged.rawValue)
-        case .cleanMode:
-            // Swallow all session events: keyboard, NSSystemDefined (14 / media & brightness keys),
-            // mouse clicks/moves, scroll wheel, and trackpad gestures.
-            ~CGEventMask(0)
-        }
-
-        let modeLabel = mode == .cleanMode ? "cleanMode" : "windowTiling"
-
+        didStartThread = true
         let worker = Thread { [self] in
+            defer {
+                self.exitSemaphore.signal()
+            }
+
             let callback: CGEventTapCallBack = { proxy, type, event, userInfo in
                 guard let userInfo else {
                     return Unmanaged.passUnretained(event)
                 }
-                let engine = Unmanaged<InputTapEngine>.fromOpaque(userInfo).takeUnretainedValue()
-                return engine.handleEvent(proxy: proxy, type: type, event: event)
+                let session = Unmanaged<TapSession>.fromOpaque(userInfo).takeUnretainedValue()
+                return session.handleEvent(proxy: proxy, type: type, event: event)
             }
 
             guard let tap = CGEvent.tapCreate(
@@ -124,7 +180,7 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
                 self.logger.error("Failed to create CGEventTap (Accessibility permission required)")
                 self.state.withLock { s in
                     s.isRunning = false
-                    s.mode = .inactive
+                    s.hasStopped = true
                 }
                 readySemaphore.signal()
                 return
@@ -143,15 +199,29 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
 
             startedFlag.withLock { $0 = true }
             readySemaphore.signal()
-            self.logger.info("CGEventTap active on dedicated thread (mode: \(modeLabel))")
+            self.logger.info("TapSession started cleanly")
 
             while self.state.withLock({ $0.isRunning }) {
-                let result = CFRunLoopRunInMode(.defaultMode, 0.25, true)
+                // Independent tap-thread failsafe: if Clean Mode deadline expires OR Esc hold completes,
+                // self-terminate RIGHT HERE without waiting for MainActor!
+                if case let .cleanMode(deadline) = self.mode {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    let unlocked = self.state.withLock { $0.unlockMachine.shouldUnlock(at: now) }
+                    if now >= deadline || unlocked {
+                        self.logger.notice("TapSession self-unlocking directly from tap thread")
+                        self.state.withLock { $0.isRunning = false }
+                        self.onCleanModeUnlocked?()
+                        break
+                    }
+                }
+
+                let result = CFRunLoopRunInMode(.defaultMode, 0.05, true)
                 if result == .stopped || result == .finished {
                     break
                 }
             }
 
+            // Guaranteed deterministic cleanup of this session's own Mach port.
             CGEvent.tapEnable(tap: tap, enable: false)
             if let source {
                 CFRunLoopRemoveSource(currentRL, source, .commonModes)
@@ -159,41 +229,43 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
             CFMachPortInvalidate(tap)
 
             self.state.withLockUnchecked { s in
+                s.isRunning = false
+                s.hasStopped = true
                 s.tap = nil
                 s.runLoop = nil
             }
-            self.logger.info("CGEventTap stopped and Mach port invalidated")
+            self.logger.info("TapSession stopped and Mach port invalidated")
         }
 
-        worker.name = "dev.litty.input-tap"
+        worker.name = "dev.litty.input-tap-session"
         worker.qualityOfService = .userInteractive
-        self.thread = worker
         worker.start()
 
         _ = readySemaphore.wait(timeout: .now() + 2.0)
         return startedFlag.withLock { $0 }
     }
 
-    func stop() {
-        let (tapToDisable, rlToStop) = state.withLockUnchecked { s -> (CFMachPort?, CFRunLoop?) in
-            guard s.isRunning || s.tap != nil else { return (nil, nil) }
+    func stopAndWait() {
+        let (tap, rl) = state.withLockUnchecked { s -> (CFMachPort?, CFRunLoop?) in
             s.isRunning = false
-            s.mode = .inactive
-            s.chordMachine.reset()
-            s.unlockMachine.reset()
             return (s.tap, s.runLoop)
         }
 
-        if let tapToDisable {
-            CGEvent.tapEnable(tap: tapToDisable, enable: false)
+        // Immediately disable Mach port from caller thread so events pass through instantaneously.
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
         }
-        if let rlToStop {
-            CFRunLoopStop(rlToStop)
+        if let rl {
+            CFRunLoopStop(rl)
         }
-        thread = nil
+
+        if didStartThread {
+            // Wait briefly for the dedicated thread to invalidate its Mach port cleanly.
+            _ = exitSemaphore.wait(timeout: .now() + 0.5)
+        }
     }
 
-    // MARK: - Event Callback (Runs on Dedicated Tap Thread)
+    // MARK: - Tap Event Callback
 
     private func handleEvent(
         proxy: CGEventTapProxy,
@@ -201,50 +273,95 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
         event: CGEvent
     ) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            logger.warning("CGEventTap disabled by system (\(type.rawValue)); attempting recovery")
-            recoverTap()
+            let stillActive = state.withLock { $0.isRunning }
+            if stillActive {
+                logger.warning("TapSession disabled by system (\(type.rawValue)); attempting recovery")
+                recoverTap()
+            }
             return Unmanaged.passUnretained(event)
         }
 
-        let currentMode = state.withLock { $0.mode }
-        if currentMode == .cleanMode {
-            return handleCleanModeEvent(type: type, event: event)
+        // Never swallow anything if this session is already shutting down.
+        guard state.withLock({ $0.isRunning }) else {
+            return Unmanaged.passUnretained(event)
         }
 
-        return handleWindowTilingEvent(type: type, event: event)
+        switch mode {
+        case .inactive:
+            return Unmanaged.passUnretained(event)
+        case let .cleanMode(deadline):
+            return handleCleanModeEvent(type: type, event: event, deadline: deadline)
+        case .windowTiling:
+            return handleWindowTilingEvent(type: type, event: event)
+        }
     }
 
-    private func handleCleanModeEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        let modifiers = Self.extractModifiers(from: event.flags)
+    private func handleCleanModeEvent(
+        type: CGEventType,
+        event: CGEvent,
+        deadline: TimeInterval
+    ) -> Unmanaged<CGEvent>? {
         let now = ProcessInfo.processInfo.systemUptime
+        if now >= deadline {
+            triggerDirectCleanUnlock()
+            return Unmanaged.passUnretained(event)
+        }
+
+        let modifiers = Self.extractModifiers(from: event.flags)
 
         switch type {
         case .flagsChanged:
-            state.withLock { s in
-                s.unlockMachine.handleFlagsChanged(modifiers: modifiers)
-            }
+            state.withLock { $0.unlockMachine.handleFlagsChanged(modifiers: modifiers) }
+
         case .keyDown:
             let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
             let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-            state.withLock { s in
+
+            // Instant panic-escape hatch: Cmd + Opt + Ctrl + Esc unlocks immediately with zero delay.
+            if keyCode == CleanModeUnlockMachine.escapeKeyCode &&
+                modifiers == [.command, .option, .control]
+            {
+                triggerDirectCleanUnlock()
+                return nil
+            }
+
+            let unlocked = state.withLock { s -> Bool in
                 s.unlockMachine.handleKeyDown(
                     keyCode: keyCode,
                     modifiers: modifiers,
                     isAutoRepeat: isRepeat,
                     timestamp: now
                 )
+                return s.unlockMachine.shouldUnlock(at: now)
             }
+            if unlocked {
+                triggerDirectCleanUnlock()
+                return nil
+            }
+
         case .keyUp:
             let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-            state.withLock { s in
-                s.unlockMachine.handleKeyUp(keyCode: keyCode)
-            }
+            state.withLock { $0.unlockMachine.handleKeyUp(keyCode: keyCode) }
+
         default:
             break
         }
 
-        // Swallow every keyboard, media/brightness (type 14), mouse, scroll & gesture event.
         return nil
+    }
+
+    private func triggerDirectCleanUnlock() {
+        let (tap, rl) = state.withLockUnchecked { s -> (CFMachPort?, CFRunLoop?) in
+            s.isRunning = false
+            return (s.tap, s.runLoop)
+        }
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+        }
+        if let rl {
+            CFRunLoopStop(rl)
+        }
+        onCleanModeUnlocked?()
     }
 
     private func handleWindowTilingEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -252,16 +369,12 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
 
         switch type {
         case .flagsChanged:
-            state.withLock { s in
-                s.chordMachine.handleFlagsChanged(modifiers: modifiers)
-            }
+            state.withLock { $0.chordMachine.handleFlagsChanged(modifiers: modifiers) }
             return Unmanaged.passUnretained(event)
 
         case .keyUp:
             let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-            state.withLock { s in
-                s.chordMachine.handleKeyUp(keyCode: keyCode)
-            }
+            state.withLock { $0.chordMachine.handleKeyUp(keyCode: keyCode) }
             return Unmanaged.passUnretained(event)
 
         case .keyDown:
@@ -269,15 +382,13 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
             let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             let now = ProcessInfo.processInfo.systemUptime
 
-            let (action, consumeRepeat, handler) = state.withLock {
-                s -> (WindowAction?, Bool, (@Sendable (WindowAction) -> Void)?) in
-                guard s.mode == .windowTiling else { return (nil, false, nil) }
+            let (action, consumeRepeat) = state.withLock { s -> (WindowAction?, Bool) in
                 if isRepeat {
-                    let shouldSwallow = s.chordMachine.shouldConsumeRepeat(
+                    let swallow = s.chordMachine.shouldConsumeRepeat(
                         keyCode: keyCode,
                         modifiers: modifiers
                     )
-                    return (nil, shouldSwallow, nil)
+                    return (nil, swallow)
                 }
                 let resolved = s.chordMachine.handleKeyDown(
                     keyCode: keyCode,
@@ -285,11 +396,11 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
                     isAutoRepeat: false,
                     timestamp: now
                 )
-                return (resolved, false, s.onWindowAction)
+                return (resolved, false)
             }
 
             if let action {
-                handler?(action)
+                onWindowAction?(action)
                 return nil
             }
             if consumeRepeat {
@@ -310,19 +421,46 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
 
         if CFMachPortIsValid(tap) {
             CGEvent.tapEnable(tap: tap, enable: true)
-            logger.info("CGEventTap re-enabled after timeout")
+            logger.info("TapSession re-enabled after timeout")
         } else {
-            let onFailed = state.withLock { s -> (@Sendable () -> Void)? in
-                s.isRunning = false
-                s.mode = .inactive
-                return s.onTapFailed
-            }
-            logger.error("CGEventTap Mach port became invalid")
-            onFailed?()
+            state.withLock { $0.isRunning = false }
+            logger.error("TapSession Mach port became invalid")
+            onTapFailed?()
         }
     }
 
-    /// Strips hardware noise flags (NumericPad / SecondaryFn set by arrow keys, CapsLock).
+    /// Explicit, strictly bounded event masks — NEVER uses `~0` (which traps internal macOS bits).
+    private static func eventMask(for mode: InputTapEngine.Mode) -> CGEventMask {
+        switch mode {
+        case .inactive:
+            return 0
+        case .windowTiling:
+            return (1 << CGEventType.keyDown.rawValue) |
+                (1 << CGEventType.keyUp.rawValue) |
+                (1 << CGEventType.flagsChanged.rawValue)
+        case .cleanMode:
+            // Explicit user input types only:
+            // - Keyboard: keyDown, keyUp, flagsChanged
+            // - Media / brightness keys: NSSystemDefined (rawValue 14)
+            // - Mouse & trackpad buttons / drags / scroll wheel
+            let sysDefinedBit: CGEventMask = 1 << 14
+            return (1 << CGEventType.keyDown.rawValue) |
+                (1 << CGEventType.keyUp.rawValue) |
+                (1 << CGEventType.flagsChanged.rawValue) |
+                sysDefinedBit |
+                (1 << CGEventType.leftMouseDown.rawValue) |
+                (1 << CGEventType.leftMouseUp.rawValue) |
+                (1 << CGEventType.leftMouseDragged.rawValue) |
+                (1 << CGEventType.rightMouseDown.rawValue) |
+                (1 << CGEventType.rightMouseUp.rawValue) |
+                (1 << CGEventType.rightMouseDragged.rawValue) |
+                (1 << CGEventType.otherMouseDown.rawValue) |
+                (1 << CGEventType.otherMouseUp.rawValue) |
+                (1 << CGEventType.otherMouseDragged.rawValue) |
+                (1 << CGEventType.scrollWheel.rawValue)
+        }
+    }
+
     private static func extractModifiers(from flags: CGEventFlags) -> KeyModifiers {
         var result: KeyModifiers = []
         if flags.contains(.maskControl) { result.insert(.control) }

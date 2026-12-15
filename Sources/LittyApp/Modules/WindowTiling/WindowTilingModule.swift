@@ -18,7 +18,11 @@ final class WindowTilingModule {
 
     private(set) var isActive: Bool = false
 
-    init(inputTapEngine: InputTapEngine, permissionManager: PermissionManager) {
+    init(
+        inputTapEngine: InputTapEngine,
+        permissionManager: PermissionManager,
+        onCleanModeUnlocked: @escaping @MainActor () -> Void
+    ) {
         self.inputTapEngine = inputTapEngine
         self.permissionManager = permissionManager
 
@@ -26,6 +30,11 @@ final class WindowTilingModule {
             onWindowAction: { [weak self] action in
                 Task { @MainActor in
                     self?.windowController.perform(action)
+                }
+            },
+            onCleanModeUnlocked: {
+                Task { @MainActor in
+                    onCleanModeUnlocked()
                 }
             },
             onTapFailed: { [weak self] in

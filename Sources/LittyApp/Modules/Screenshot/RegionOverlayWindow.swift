@@ -16,6 +16,9 @@ final class RegionOverlayController {
 
     private var windows: [OverlayScreenWindow] = []
     private var completion: ((Result) -> Void)?
+    private var localKeyMonitor: Any?
+    private var globalKeyMonitor: Any?
+    private var safetyTimer: Timer?
 
     func present(
         buffers: [FrozenScreenBuffer],
@@ -43,12 +46,50 @@ final class RegionOverlayController {
             windows.append(win)
         }
 
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        // Install BOTH local and global Esc monitors so Escape ALWAYS cancels even if
+        // macOS cooperative activation does not transfer focus to an .accessory overlay.
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.keyCode == 53 {
+                self?.finish(with: .cancelled)
+                return nil
+            }
+            return event
+        }
+        globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.keyCode == 53 {
+                Task { @MainActor in
+                    self?.finish(with: .cancelled)
+                }
+            }
+        }
+
+        // Hard 60-second safety auto-dismiss so an overlay can NEVER stay stuck on screen.
+        let timer = Timer(timeInterval: 60.0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.finish(with: .cancelled)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        safetyTimer = timer
+
+        NSApplication.shared.activate()
         (keyWindow ?? windows.first)?.makeKeyAndOrderFront(nil)
         NSCursor.crosshair.push()
     }
 
     func dismiss() {
+        safetyTimer?.invalidate()
+        safetyTimer = nil
+
+        if let localKeyMonitor {
+            NSEvent.removeMonitor(localKeyMonitor)
+            self.localKeyMonitor = nil
+        }
+        if let globalKeyMonitor {
+            NSEvent.removeMonitor(globalKeyMonitor)
+            self.globalKeyMonitor = nil
+        }
+
         guard !windows.isEmpty else { return }
         NSCursor.pop()
         for win in windows {
@@ -88,7 +129,8 @@ private final class OverlayScreenWindow: NSWindow {
         )
 
         setFrame(buffer.screen.frame, display: true)
-        level = .screenSaver
+        // Stay above normal windows & menu bar, while below macOS critical system dialogs.
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         isOpaque = true
         hasShadow = false

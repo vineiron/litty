@@ -187,7 +187,7 @@ flowchart LR
 
 **Key Invariants:**
 - **Zero-Accessibility Screenshot Hotkeys:** A user who only enables Screenshot never sees an Accessibility prompt!
-- **Dedicated Thread + Teardown Hygiene:** `InputTapEngine` runs on its own `Thread` + `CFRunLoop`, recovers from `.tapDisabledByTimeout`, always passes `Unmanaged.passUnretained(event)` (zero leak), and always calls `CFMachPortInvalidate(tap)` on stop (zero WindowServer mouse lag).
+- **Per-Session Isolated Tap & Zero-Freeze Guarantee:** Every `start()` allocates an isolated `TapSession` owning its own `CFMachPort`, `CFRunLoop`, and `exitSemaphore` (`stop()` waits for clean thread exit so zombie taps are impossible). Clean Mode uses an **explicit user-input event mask only** (never `~0`) and checks its hard deadline + `Esc` unlock directly on the tap thread (independent of `MainActor`).
 - **Smart Quarter Chording (`ArrowChordMachine`):** Holding `Ctrl+Opt` and pressing `Up+Right` either simultaneously *or* chained within ~300ms resolves cleanly to **Top-Right 25%** (same for all 4 corners), while single arrows snap 50% halves and `Enter` toggles Fill / Restore.
 
 ---

@@ -17,7 +17,8 @@ final class CleanOverlayWindow: NSWindow {
         )
 
         setFrame(screen.frame, display: true)
-        level = .screenSaver
+        // Stay above normal apps and menu bar, while staying below critical macOS system dialogs.
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         backgroundColor = .black
         isOpaque = true
