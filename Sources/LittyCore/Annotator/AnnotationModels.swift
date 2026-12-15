@@ -82,12 +82,14 @@ public struct StrokeStyle: Sendable, Equatable {
     public var color: AnnotationColor
     public var lineWidth: CGFloat
 
-    public init(color: AnnotationColor = .red, lineWidth: CGFloat = 3.5) {
+    public init(color: AnnotationColor = .red, lineWidth: CGFloat = 2.0) {
         self.color = color
         self.lineWidth = lineWidth
     }
 
     public static let weightPresets: [CGFloat] = [2.0, 3.5, 6.0, 10.0]
+    /// Logical-point Gaussian blur sigma presets matching S / M / L / XL (scaled by display factor).
+    public static let blurRadiusPresets: [CGFloat] = [4.5, 7.5, 12.0, 18.0]
 }
 
 /// All coordinates are stored in **image pixel space** (origin bottom-left, matching CGImage/CoreGraphics
@@ -139,6 +141,15 @@ public enum AnnotationItem: Sendable, Equatable {
         case let .freehand(pts, st):
             .freehand(points: pts, style: StrokeStyle(color: st.color, lineWidth: width))
         case .blur:
+            self
+        }
+    }
+
+    public func withBlurRadius(_ radius: CGFloat) -> AnnotationItem {
+        switch self {
+        case let .blur(r, _):
+            .blur(rect: r, radius: radius)
+        default:
             self
         }
     }

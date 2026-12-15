@@ -146,7 +146,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             swatchStack.addArrangedSubview(btn)
         }
 
-        // Line weights: S / M / L / XL (sized cleanly so XL never truncates to "...")
+        // Line weights / Blur intensity: S / M / L / XL (defaults to S)
         let weightLabels = ["S", "M", "L", "XL"]
         let weightWidths: [CGFloat] = [26, 28, 26, 34]
         weightControl.segmentCount = weightLabels.count
@@ -156,7 +156,8 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             weightControl.setLabel(label, forSegment: idx)
             weightControl.setWidth(weightWidths[idx], forSegment: idx)
         }
-        weightControl.selectedSegment = 1
+        weightControl.toolTip = "Stroke Weight / Blur Strength ([ or ])"
+        weightControl.selectedSegment = 0
         weightControl.target = self
         weightControl.action = #selector(weightChanged)
 
@@ -263,6 +264,9 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             case "z":
                 handleUndo()
                 return true
+            case "y":
+                handleRedo()
+                return true
             case "w":
                 window?.close()
                 return true
@@ -306,7 +310,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     private func stepWeight(_ delta: Int) {
         let next = min(max(weightControl.selectedSegment + delta, 0), StrokeStyle.weightPresets.count - 1)
         weightControl.selectedSegment = next
-        canvasView.applyLineWidth(StrokeStyle.weightPresets[next])
+        canvasView.applyStrengthPreset(index: next)
     }
 
     @objc private func toolChanged() {
@@ -326,7 +330,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     @objc private func weightChanged() {
         let idx = weightControl.selectedSegment
         guard idx >= 0 && idx < StrokeStyle.weightPresets.count else { return }
-        canvasView.applyLineWidth(StrokeStyle.weightPresets[idx])
+        canvasView.applyStrengthPreset(index: idx)
     }
 
     @objc private func handleUndo() {
@@ -384,6 +388,8 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             if let weightIdx = StrokeStyle.weightPresets.firstIndex(where: { abs($0 - style.lineWidth) < 0.25 }) {
                 weightControl.selectedSegment = weightIdx
             }
+        } else if case let .blur(_, radius) = selected {
+            weightControl.selectedSegment = canvasView.blurPresetIndex(for: radius)
         }
         updateHintForSelection()
     }

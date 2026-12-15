@@ -19,7 +19,8 @@ final class AnnotatorCanvasView: NSView {
     private(set) var document = AnnotationDocument()
     private(set) var selectedIndex: Int?
     var activeTool: AnnotationTool = .select
-    var strokeStyle = StrokeStyle(color: .red, lineWidth: 3.5)
+    var strokeStyle = StrokeStyle(color: .red, lineWidth: StrokeStyle.weightPresets[0])
+    var blurStrengthPresetIndex: Int = 0
     var onDocumentChanged: (() -> Void)?
     var onSelectionChanged: ((AnnotationItem?) -> Void)?
 
@@ -73,16 +74,42 @@ final class AnnotatorCanvasView: NSView {
         }
     }
 
-    func applyLineWidth(_ width: CGFloat) {
+    func applyStrengthPreset(index: Int) {
+        let clamped = min(max(index, 0), StrokeStyle.weightPresets.count - 1)
+        let width = StrokeStyle.weightPresets[clamped]
+        let blurPixels = StrokeStyle.blurRadiusPresets[clamped] * scaleFactor
+
         strokeStyle.lineWidth = width
+        blurStrengthPresetIndex = clamped
+
         if let idx = selectedIndex, document.items.indices.contains(idx) {
-            let updated = document.items[idx].withLineWidth(width)
-            if updated != document.items[idx] {
+            let current = document.items[idx]
+            let updated: AnnotationItem = current.isBlur
+                ? current.withBlurRadius(blurPixels)
+                : current.withLineWidth(width)
+            if updated != current {
                 document.replace(at: idx, with: updated)
+                if updated.isBlur {
+                    rebakeBlurCacheIfNeeded()
+                }
                 needsDisplay = true
                 onDocumentChanged?()
             }
         }
+    }
+
+    func blurPresetIndex(for blurRadiusPixels: CGFloat) -> Int {
+        let logicalRadius = blurRadiusPixels / scaleFactor
+        var bestIdx = 0
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for (idx, preset) in StrokeStyle.blurRadiusPresets.enumerated() {
+            let dist = abs(preset - logicalRadius)
+            if dist < bestDist {
+                bestDist = dist
+                bestIdx = idx
+            }
+        }
+        return bestIdx
     }
 
     func deleteSelection() {
@@ -329,8 +356,8 @@ final class AnnotatorCanvasView: NSView {
         case .blur:
             let rect = AnnotationRenderer.normalizedRect(from: start, to: end)
             if rect.width >= 6.0 && rect.height >= 6.0 {
-                let blurRadius = max(12.0, 14.0 * scaleFactor)
-                document.append(.blur(rect: rect, radius: blurRadius))
+                let logicalSigma = StrokeStyle.blurRadiusPresets[blurStrengthPresetIndex]
+                document.append(.blur(rect: rect, radius: logicalSigma * scaleFactor))
                 rebakeBlurCacheIfNeeded()
             }
         }
