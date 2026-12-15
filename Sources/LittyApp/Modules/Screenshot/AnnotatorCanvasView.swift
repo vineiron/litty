@@ -18,15 +18,7 @@ final class AnnotatorCanvasView: NSView {
 
     private(set) var document = AnnotationDocument()
     private(set) var selectedIndex: Int?
-    var activeTool: AnnotationTool = .select {
-        didSet {
-            if activeTool != .select && selectedIndex != nil {
-                selectedIndex = nil
-                onSelectionChanged?(nil)
-                needsDisplay = true
-            }
-        }
-    }
+    var activeTool: AnnotationTool = .select
     var strokeStyle = StrokeStyle(color: .red, lineWidth: 3.5)
     var onDocumentChanged: (() -> Void)?
     var onSelectionChanged: ((AnnotationItem?) -> Void)?
@@ -209,21 +201,21 @@ final class AnnotatorCanvasView: NSView {
         let viewPt = convert(event.locationInWindow, from: nil)
         let imgPt = viewPointToImagePixel(viewPt)
 
-        if activeTool == .select {
-            // 1. Check handles of the currently selected shape FIRST so corners/endpoints are easy to grab.
-            if let idx = selectedIndex, document.items.indices.contains(idx),
-               let handle = document.items[idx].hitTestHandle(imgPt, tolerance: hitToleranceInImagePixels * 1.2)
-            {
-                dragBeforeSnapshot = document.items
-                dragOriginalItem = document.items[idx]
-                dragAnchor = imgPt
-                activeResizeHandle = handle
-                isDraggingBlur = document.items[idx].isBlur
-                needsDisplay = true
-                return
-            }
+        // Allow grabbing handles of the currently selected shape in ANY tool (e.g. right after drawing!)
+        if let idx = selectedIndex, document.items.indices.contains(idx),
+           let handle = document.items[idx].hitTestHandle(imgPt, tolerance: hitToleranceInImagePixels * 1.2)
+        {
+            dragBeforeSnapshot = document.items
+            dragOriginalItem = document.items[idx]
+            dragAnchor = imgPt
+            activeResizeHandle = handle
+            isDraggingBlur = document.items[idx].isBlur
+            needsDisplay = true
+            return
+        }
 
-            // 2. Otherwise hit-test topmost shape body to select & move.
+        if activeTool == .select {
+            // Hit-test topmost shape body to select & move.
             if let hit = document.hitTestIndex(at: imgPt, tolerance: hitToleranceInImagePixels) {
                 selectedIndex = hit
                 dragBeforeSnapshot = document.items
@@ -248,6 +240,12 @@ final class AnnotatorCanvasView: NSView {
             return
         }
 
+        // Starting a new drawing clears previous selection so the new shape gets clean focus.
+        if selectedIndex != nil {
+            selectedIndex = nil
+            onSelectionChanged?(nil)
+        }
+
         draftStart = imgPt
         draftCurrent = imgPt
         if activeTool == .freehand {
@@ -260,13 +258,7 @@ final class AnnotatorCanvasView: NSView {
         let viewPt = convert(event.locationInWindow, from: nil)
         let imgPt = viewPointToImagePixel(viewPt)
 
-        if activeTool == .select {
-            guard let idx = selectedIndex,
-                  let orig = dragOriginalItem,
-                  let anchor = dragAnchor
-            else {
-                return
-            }
+        if let idx = selectedIndex, let orig = dragOriginalItem, let anchor = dragAnchor {
             if let handle = activeResizeHandle {
                 document.replaceWithoutUndo(at: idx, with: orig.resized(handle: handle, to: imgPt))
             } else {
@@ -294,14 +286,12 @@ final class AnnotatorCanvasView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if activeTool == .select {
-            if let before = dragBeforeSnapshot {
-                document.commitUndoSnapshot(before)
-                if isDraggingBlur {
-                    rebakeBlurCacheIfNeeded()
-                }
-                onDocumentChanged?()
+        if let before = dragBeforeSnapshot {
+            document.commitUndoSnapshot(before)
+            if isDraggingBlur {
+                rebakeBlurCacheIfNeeded()
             }
+            onDocumentChanged?()
             dragBeforeSnapshot = nil
             dragOriginalItem = nil
             dragAnchor = nil
@@ -315,6 +305,7 @@ final class AnnotatorCanvasView: NSView {
         let viewPt = convert(event.locationInWindow, from: nil)
         let end = viewPointToImagePixel(viewPt)
 
+        let countBefore = document.items.count
         switch activeTool {
         case .select:
             break
@@ -347,6 +338,15 @@ final class AnnotatorCanvasView: NSView {
         draftStart = nil
         draftCurrent = nil
         draftFreehandPoints.removeAll(keepingCapacity: false)
+
+        // Auto-select the shape just drawn so the user can immediately recolor, change weight,
+        // resize via handles, or press Delete — while dragging empty space still draws the next shape!
+        if document.items.count > countBefore {
+            let newIndex = document.items.count - 1
+            selectedIndex = newIndex
+            onSelectionChanged?(document.items[newIndex])
+        }
+
         needsDisplay = true
         onDocumentChanged?()
     }

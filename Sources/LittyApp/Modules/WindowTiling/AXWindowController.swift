@@ -62,14 +62,18 @@ final class AXWindowController {
             existingEntry: restoreEntries[key]
         )
 
-        if let updated = resolved.updatedEntry {
+        let targetAXRect = WindowGeometry.cocoaToAX(resolved.targetCocoaFrame, primaryScreenHeight: primaryHeight)
+        applyAXFrame(targetAXRect, to: windowElement, appElement: appElement)
+
+        if var updated = resolved.updatedEntry {
+            // Record the actual frame after AX clamping (handles apps with minimum widths/heights).
+            if let actualAX = readAXFrame(of: windowElement) {
+                updated.lastActualTileFrame = WindowGeometry.axToCocoa(actualAX, primaryScreenHeight: primaryHeight)
+            }
             storeRestoreEntry(updated, for: key)
         } else {
             restoreEntries.removeValue(forKey: key)
         }
-
-        let targetAXRect = WindowGeometry.cocoaToAX(resolved.targetCocoaFrame, primaryScreenHeight: primaryHeight)
-        applyAXFrame(targetAXRect, to: windowElement, appElement: appElement)
     }
 
     // MARK: - AX Queries & Safe Mutation

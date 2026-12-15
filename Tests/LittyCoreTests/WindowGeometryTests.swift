@@ -121,4 +121,21 @@ struct WindowGeometryTests {
         let restoreStep = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: fillStep.targetCocoaFrame, visibleFrame: visible, existingEntry: fillStep.updatedEntry)
         #expect(restoreStep.targetCocoaFrame == manualCustom)
     }
+
+    @Test func `Min-width clamped Left Half still restores original floating frame after Fill`() {
+        let original = CGRect(x: 150, y: 140, width: 1400, height: 860)
+
+        // Snap to Left Half (requested width = 864)
+        let leftStep = WindowRestorePlanner.resolve(action: .leftHalf, currentCocoaFrame: original, visibleFrame: visible, existingEntry: nil)
+        // App enforces a 920pt minimum width, so actual frame after snap is wider than 864pt!
+        let clampedLeft = CGRect(x: 0, y: 70, width: 920, height: 1010)
+
+        // User hits Fill from clampedLeft -> must preserve `original`, NOT overwrite with `clampedLeft`!
+        let fillStep = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: clampedLeft, visibleFrame: visible, existingEntry: leftStep.updatedEntry)
+        #expect(fillStep.targetCocoaFrame == visible)
+
+        // User hits Fill again -> restores `original` floating window!
+        let restoreStep = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: fillStep.targetCocoaFrame, visibleFrame: visible, existingEntry: fillStep.updatedEntry)
+        #expect(restoreStep.targetCocoaFrame == original)
+    }
 }
