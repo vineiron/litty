@@ -74,7 +74,7 @@ For public Developer ID distribution & Apple Notarization, see [`scripts/notariz
 - **`Sources/LittyApp`** — 100% Pure AppKit menu bar app (`NSStatusItem`, `NSPopover`, Metal `CIContext` annotator, Carbon hotkeys, isolated `CGEventTap` thread).
 - **`Sources/LittyHelper`** — Minimal opt-in `SMAppService.daemon` speaking strictly typed Mach XPC (`LittyHelperProtocol`) with zero arbitrary shell/SMC endpoints.
 
-Full research notes, architecture decisions, and the interactive Design System ([`docs/design-system/index.html`](docs/design-system/index.html)) live in [`docs/`](docs/).
+Architecture decisions and the interactive Design System ([`docs/design-system/index.html`](docs/design-system/index.html)) live in [`docs/`](docs/).
 
 ---
 
