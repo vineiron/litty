@@ -19,7 +19,7 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
     enum Mode: Sendable, Equatable {
         case inactive
         case windowTiling
-        case cleanMode(deadlineUptime: TimeInterval)
+        case cleanMode
     }
 
     private struct EngineState {
@@ -202,12 +202,12 @@ private nonisolated final class TapSession: @unchecked Sendable {
             self.logger.info("TapSession started cleanly")
 
             while self.state.withLock({ $0.isRunning }) {
-                // Independent tap-thread failsafe: if Clean Mode deadline expires OR Esc hold completes,
+                // Independent tap-thread unlock check: if Esc hold completes,
                 // self-terminate RIGHT HERE without waiting for MainActor!
-                if case let .cleanMode(deadline) = self.mode {
+                if case .cleanMode = self.mode {
                     let now = ProcessInfo.processInfo.systemUptime
                     let unlocked = self.state.withLock { $0.unlockMachine.shouldUnlock(at: now) }
-                    if now >= deadline || unlocked {
+                    if unlocked {
                         self.logger.notice("TapSession self-unlocking directly from tap thread")
                         self.state.withLock { $0.isRunning = false }
                         self.onCleanModeUnlocked?()
@@ -289,8 +289,8 @@ private nonisolated final class TapSession: @unchecked Sendable {
         switch mode {
         case .inactive:
             return Unmanaged.passUnretained(event)
-        case let .cleanMode(deadline):
-            return handleCleanModeEvent(type: type, event: event, deadline: deadline)
+        case .cleanMode:
+            return handleCleanModeEvent(type: type, event: event)
         case .windowTiling:
             return handleWindowTilingEvent(type: type, event: event)
         }
@@ -298,15 +298,9 @@ private nonisolated final class TapSession: @unchecked Sendable {
 
     private func handleCleanModeEvent(
         type: CGEventType,
-        event: CGEvent,
-        deadline: TimeInterval
+        event: CGEvent
     ) -> Unmanaged<CGEvent>? {
         let now = ProcessInfo.processInfo.systemUptime
-        if now >= deadline {
-            triggerDirectCleanUnlock()
-            return Unmanaged.passUnretained(event)
-        }
-
         let modifiers = Self.extractModifiers(from: event.flags)
 
         switch type {

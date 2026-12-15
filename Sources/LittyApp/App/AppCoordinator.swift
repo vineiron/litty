@@ -84,9 +84,6 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             onToggleWindowTiling: { [weak self] enabled in
                 self?.handleToggleWindowTiling(enabled)
             },
-            onToggleScreenshotHotkeys: { [weak self] enabled in
-                self?.handleToggleScreenshotHotkeys(enabled)
-            },
             onCaptureScreenshot: { [weak self] kind in
                 self?.handleCaptureScreenshot(kind)
             },
@@ -182,6 +179,9 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             settingsWindowController = SettingsWindowController(
                 config: config,
                 permissionManager: permissionManager,
+                onToggleScreenshotHotkeys: { [weak self] enabled in
+                    self?.handleToggleScreenshotHotkeys(enabled)
+                },
                 onUninstallHelper: { [weak self] in
                     self?.hardwareControlModule?.uninstallHelper()
                 },
@@ -193,6 +193,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                 }
             )
         }
+        settingsWindowController?.updateConfig(config)
         settingsWindowController?.showAndRefresh()
     }
 }

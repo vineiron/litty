@@ -1,21 +1,29 @@
 import AppKit
 import LittyCore
 
-/// Pure AppKit Settings window built on `LittyTheme` inset grouped cards
-/// (macOS System Settings aesthetic, zero SwiftUI overhead).
+/// Pure AppKit Settings window (S1 — Native Segmented Tabs: General · Shortcuts · Safety).
+/// Compact, breathable, zero walls of text.
 final class SettingsWindowController: NSWindowController {
     private var config: AppConfig
     private let permissionManager: PermissionManager
+    private let onToggleScreenshotHotkeys: (Bool) -> Void
     private let onUninstallHelper: () -> Void
     private let onConfigChanged: (AppConfig) -> Void
 
+    private let tabControl = NSSegmentedControl()
+    private let tabContainer = NSView()
+    private var tabViews: [NSView] = []
+
+    // General controls
     private let menuBarPopup = NSPopUpButton()
+    private let screenshotHotkeysSwitch = NSSwitch()
     private let launchAtLoginSwitch = NSSwitch()
     private let launchAtLoginHint = NSTextField(labelWithString: "")
 
-    private let axStatusPill = LittyStatusPill(text: "NOT GRANTED", accent: nil)
-    private let screenStatusPill = LittyStatusPill(text: "NOT GRANTED", accent: nil)
-    private let helperStatusPill = LittyStatusPill(text: "NOT GRANTED", accent: nil)
+    // Permission dots & actions
+    private let axDot = NSView()
+    private let screenDot = NSView()
+    private let helperDot = NSView()
     private lazy var uninstallHelperBtn = LittyTactileButton(style: .compactPill(title: "Uninstall")) { [weak self] in
         self?.handleUninstallHelper()
     }
@@ -23,16 +31,18 @@ final class SettingsWindowController: NSWindowController {
     init(
         config: AppConfig,
         permissionManager: PermissionManager,
+        onToggleScreenshotHotkeys: @escaping (Bool) -> Void,
         onUninstallHelper: @escaping () -> Void,
         onConfigChanged: @escaping (AppConfig) -> Void
     ) {
         self.config = config
         self.permissionManager = permissionManager
+        self.onToggleScreenshotHotkeys = onToggleScreenshotHotkeys
         self.onUninstallHelper = onUninstallHelper
         self.onConfigChanged = onConfigChanged
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 615),
+            contentRect: NSRect(x: 0, y: 0, width: 430, height: 356),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -44,7 +54,8 @@ final class SettingsWindowController: NSWindowController {
 
         super.init(window: window)
         buildContent(in: window)
-        refreshPermissions()
+        selectTab(0)
+        refreshState()
     }
 
     @available(*, unavailable)
@@ -52,8 +63,13 @@ final class SettingsWindowController: NSWindowController {
         fatalError("init(coder:) is not used")
     }
 
+    func updateConfig(_ updated: AppConfig) {
+        self.config = updated
+        refreshState()
+    }
+
     func showAndRefresh() {
-        refreshPermissions()
+        refreshState()
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -65,138 +81,133 @@ final class SettingsWindowController: NSWindowController {
         root.blendingMode = .behindWindow
         root.state = .active
 
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 10
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(stack)
+        // Top native segmented tab switcher
+        tabControl.segmentCount = 3
+        tabControl.setLabel("General", forSegment: 0)
+        tabControl.setLabel("Shortcuts", forSegment: 1)
+        tabControl.setLabel("Safety", forSegment: 2)
+        tabControl.trackingMode = .selectOne
+        tabControl.segmentStyle = .rounded
+        tabControl.controlSize = .regular
+        tabControl.selectedSegment = 0
+        tabControl.target = self
+        tabControl.action = #selector(tabChanged)
+        tabControl.translatesAutoresizingMaskIntoConstraints = false
+
+        tabContainer.translatesAutoresizingMaskIntoConstraints = false
+
+        let footerLabel = NSTextField(
+            labelWithString: "\(LittyChannel.currentMainBundle.displayName) v0.1 · Open Source (MIT)"
+        )
+        footerLabel.font = NSFont.systemFont(ofSize: 10.5)
+        footerLabel.textColor = .tertiaryLabelColor
+        footerLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        root.addSubview(tabControl)
+        root.addSubview(tabContainer)
+        root.addSubview(footerLabel)
 
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
-            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 18),
-            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -18),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: root.bottomAnchor, constant: -16),
+            tabControl.topAnchor.constraint(equalTo: root.topAnchor, constant: 12),
+            tabControl.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            tabControl.widthAnchor.constraint(equalToConstant: 264),
+
+            tabContainer.topAnchor.constraint(equalTo: tabControl.bottomAnchor, constant: 14),
+            tabContainer.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 18),
+            tabContainer.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -18),
+            tabContainer.bottomAnchor.constraint(equalTo: footerLabel.topAnchor, constant: -10),
+
+            footerLabel.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+            footerLabel.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
         ])
 
-        let header = buildBrandHeader()
-        let generalHeader = LittySectionHeader(title: "GENERAL & MENU BAR")
-        let generalCard = buildGeneralCard()
-        let permsHeader = LittySectionHeader(title: "PERMISSIONS", trailing: "Requested only when opted in")
-        let permsCard = buildPermissionsCard()
-        let shortcutsHeader = LittySectionHeader(title: "KEYBOARD SHORTCUTS")
-        let shortcutsCard = buildShortcutsCard()
-        let safetyHeader = LittySectionHeader(title: "HARDWARE SAFETY CONTRACT", trailing: "Non-negotiable")
-        let safetyCard = buildSafetyCard()
-
-        for v in [header, generalHeader, generalCard, permsHeader, permsCard, shortcutsHeader, shortcutsCard, safetyHeader, safetyCard] {
-            stack.addArrangedSubview(v)
-            v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        tabViews = [
+            buildGeneralTab(),
+            buildShortcutsTab(),
+            buildSafetyTab(),
+        ]
+        for view in tabViews {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            view.isHidden = true
+            tabContainer.addSubview(view)
+            NSLayoutConstraint.activate([
+                view.topAnchor.constraint(equalTo: tabContainer.topAnchor),
+                view.leadingAnchor.constraint(equalTo: tabContainer.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: tabContainer.trailingAnchor),
+                view.bottomAnchor.constraint(lessThanOrEqualTo: tabContainer.bottomAnchor),
+            ])
         }
-        stack.setCustomSpacing(5, after: generalHeader)
-        stack.setCustomSpacing(5, after: permsHeader)
-        stack.setCustomSpacing(5, after: shortcutsHeader)
-        stack.setCustomSpacing(5, after: safetyHeader)
 
         window.contentView = root
     }
 
-    // MARK: - Grouped Cards
+    // MARK: - Tab 1: General & Permissions
 
-    private func buildBrandHeader() -> NSView {
-        let mark = LittyBrandMarkView(size: 20)
-        let title = NSTextField(labelWithString: LittyChannel.currentMainBundle.displayName)
-        title.font = NSFont.systemFont(ofSize: 16, weight: .semibold)
-        title.textColor = .labelColor
+    private func buildGeneralTab() -> NSView {
+        let wrapper = NSStackView()
+        wrapper.orientation = .vertical
+        wrapper.alignment = .leading
+        wrapper.spacing = 12
 
-        let subtitle = NSTextField(labelWithString: "Raw, lightweight macOS utility · MIT License")
-        subtitle.font = NSFont.systemFont(ofSize: 11)
-        subtitle.textColor = .secondaryLabelColor
-
-        let textStack = NSStackView(views: [title, subtitle])
-        textStack.orientation = .vertical
-        textStack.alignment = .leading
-        textStack.spacing = 1
-
-        let row = NSStackView(views: [mark, textStack])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 10
-        return row
-    }
-
-    private func buildGeneralCard() -> NSView {
-        let card = LittyCardView()
-        let stack = makeCardStack(in: card)
+        // Card 1: App Behavior
+        let appCard = LittyCardView()
+        let appStack = makeCardStack(in: appCard)
 
         for mode in MenuBarDisplayMode.allCases {
             menuBarPopup.addItem(withTitle: mode.label)
             menuBarPopup.lastItem?.representedObject = mode.rawValue
         }
-        if let idx = MenuBarDisplayMode.allCases.firstIndex(of: config.menuBarMode) {
-            menuBarPopup.selectItem(at: idx)
-        }
         menuBarPopup.controlSize = .small
         menuBarPopup.target = self
         menuBarPopup.action = #selector(menuBarModeChanged)
 
-        let modeRow = makeLabeledRow(
-            title: "Menu Bar Display",
-            subtitle: "Icon Only runs at 0% idle CPU",
-            control: menuBarPopup
-        )
+        screenshotHotkeysSwitch.controlSize = .small
+        screenshotHotkeysSwitch.target = self
+        screenshotHotkeysSwitch.action = #selector(screenshotHotkeysChanged)
 
         launchAtLoginSwitch.controlSize = .small
         launchAtLoginSwitch.target = self
         launchAtLoginSwitch.action = #selector(launchAtLoginChanged)
 
-        let loginRow = makeLabeledRow(
-            title: "Launch at Login",
-            subtitle: "Hardware overrides always start OFF",
-            control: launchAtLoginSwitch
-        )
-
         launchAtLoginHint.font = NSFont.systemFont(ofSize: 10.5)
         launchAtLoginHint.isHidden = true
 
-        let sep = LittyHairlineDivider()
-        for v in [modeRow, sep, loginRow, launchAtLoginHint] {
-            stack.addArrangedSubview(v)
-            v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        let row1 = makeSimpleRow("Menu Bar", control: menuBarPopup)
+        let row2 = makeSimpleRow("Screenshot Hotkeys", control: screenshotHotkeysSwitch)
+        let row3 = makeSimpleRow("Launch at Login", control: launchAtLoginSwitch)
+        let sep1 = LittyHairlineDivider()
+        let sep2 = LittyHairlineDivider()
+
+        for v in [row1, sep1, row2, sep2, row3, launchAtLoginHint] {
+            appStack.addArrangedSubview(v)
+            v.widthAnchor.constraint(equalTo: appStack.widthAnchor).isActive = true
         }
-        return card
-    }
 
-    private func buildPermissionsCard() -> NSView {
-        let card = LittyCardView()
-        let stack = makeCardStack(in: card)
+        // Card 2: Permissions
+        let permCard = LittyCardView()
+        let permStack = makeCardStack(in: permCard)
 
-        let axRow = makePermissionRow(
+        let pRow1 = makePermissionRow(
+            dot: axDot,
             title: "Accessibility",
-            subtitle: "Window Tiling & Physical Clean Mode",
-            pill: axStatusPill,
             buttons: [
                 LittyTactileButton(style: .compactPill(title: "Open")) { [weak self] in
                     self?.permissionManager.openAccessibilitySettings()
                 },
             ]
         )
-
-        let screenRow = makePermissionRow(
+        let pRow2 = makePermissionRow(
+            dot: screenDot,
             title: "Screen Recording",
-            subtitle: "Screenshot Capture & Annotator",
-            pill: screenStatusPill,
             buttons: [
                 LittyTactileButton(style: .compactPill(title: "Open")) { [weak self] in
                     self?.permissionManager.openScreenRecordingSettings()
                 },
             ]
         )
-
-        let helperRow = makePermissionRow(
-            title: "Privileged Helper",
-            subtitle: "Battery Limit · Fan Control · Lid-Closed Awake",
-            pill: helperStatusPill,
+        let pRow3 = makePermissionRow(
+            dot: helperDot,
+            title: "Hardware Helper",
             buttons: [
                 uninstallHelperBtn,
                 LittyTactileButton(style: .compactPill(title: "Login Items")) { [weak self] in
@@ -204,27 +215,35 @@ final class SettingsWindowController: NSWindowController {
                 },
             ]
         )
-
-        let sep1 = LittyHairlineDivider()
-        let sep2 = LittyHairlineDivider()
-        for v in [axRow, sep1, screenRow, sep2, helperRow] {
-            stack.addArrangedSubview(v)
-            v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        let pSep1 = LittyHairlineDivider()
+        let pSep2 = LittyHairlineDivider()
+        for v in [pRow1, pSep1, pRow2, pSep2, pRow3] {
+            permStack.addArrangedSubview(v)
+            v.widthAnchor.constraint(equalTo: permStack.widthAnchor).isActive = true
         }
-        return card
+
+        for v in [appCard, permCard] {
+            wrapper.addArrangedSubview(v)
+            v.widthAnchor.constraint(equalTo: wrapper.widthAnchor).isActive = true
+        }
+        return wrapper
     }
 
-    private func buildShortcutsCard() -> NSView {
+    // MARK: - Tab 2: Shortcuts (Native SF Pro)
+
+    private func buildShortcutsTab() -> NSView {
         let card = LittyCardView()
-        let stack = makeCardStack(in: card, spacing: 6)
+        let stack = makeCardStack(in: card, spacing: 7)
 
         let items: [(String, String)] = [
-            ("Window Halves / Quarters", "⌃⌥ ←→↑↓ / ↑← ↓→"),
-            ("Window Fill & Restore", "⌃⌥ ↵"),
-            ("Screenshot Area · Screen · Window", "⌘⇧2 · ⌘⇧1 · ⌘⇧6"),
-            ("Annotator Tools & Weight", "V L A R D B · [ ]"),
-            ("Annotator Copy / Save & Close", "Esc · ⌘S"),
-            ("Clean Mode Unlock / Panic Exit", "Hold Esc 2.5s · ⌘⌥⌃ Esc"),
+            ("Tile Halves / Quarters", "⌃ ⌥ Arrows"),
+            ("Fill & Restore Window", "⌃ ⌥ ↵"),
+            ("Capture Area", "⌘ ⇧ 2"),
+            ("Capture Screen", "⌘ ⇧ 1"),
+            ("Capture Window", "⌘ ⇧ 6"),
+            ("Annotator Tools", "V L A R D B · [ ]"),
+            ("Annotator Copy / Save", "Esc · ⌘ S"),
+            ("Clean Mode Unlock", "Hold Esc · ⌘ ⌥ ⌃ Esc"),
         ]
 
         for (idx, item) in items.enumerated() {
@@ -234,91 +253,138 @@ final class SettingsWindowController: NSWindowController {
                 sep.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             }
             let title = NSTextField(labelWithString: item.0)
-            title.font = NSFont.systemFont(ofSize: 11.5, weight: .regular)
+            title.font = LittyTheme.rowTitleFont
             title.textColor = .labelColor
 
-            let keycap = LittyKeycapView(item.1)
+            let key = NSTextField(labelWithString: item.1)
+            key.font = LittyTheme.shortcutFont
+            key.textColor = .secondaryLabelColor
+            key.alignment = .right
+
             let spacer = NSView()
             spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-            let row = NSStackView(views: [title, spacer, keycap])
+            let row = NSStackView(views: [title, spacer, key])
             row.orientation = .horizontal
             row.alignment = .centerY
             stack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
-
         return card
     }
 
-    private func buildSafetyCard() -> NSView {
-        let card = LittyCardView()
-        let stack = makeCardStack(in: card, spacing: 4)
+    // MARK: - Tab 3: Hardware Safety
 
+    private func buildSafetyTab() -> NSView {
+        let card = LittyCardView()
+        let stack = makeCardStack(in: card, spacing: 10)
         let limits = config.safetyLimits
-        let bullets = [
-            String(
-                format: "Universal dead-man's switch: quitting or crashing reverts ALL active overrides to Apple defaults within %.0fs (%.0fs for Manual Fans).",
-                limits.overrideHeartbeatTimeoutSeconds,
-                limits.fanHeartbeatTimeoutSeconds
+
+        let rules: [(String, String)] = [
+            (
+                "Dead-Man's Switch",
+                String(
+                    format: "Quitting Litty immediately reverts all overrides. If Litty crashes, all overrides revert to Apple defaults within %.0fs (%.0fs for Manual Fans).",
+                    limits.overrideHeartbeatTimeoutSeconds,
+                    limits.fanHeartbeatTimeoutSeconds
+                )
             ),
-            String(
-                format: "Thermal & battery limits: Manual Fans revert at ≥ %.0f °C; Lid-Closed Awake stops at ≤ %d%% (unplugged), ≥ %.0f °C battery, or ≥ %.0f °C SoC.",
-                limits.fanThermalCutoffC,
-                limits.clamshellBatteryFloorPercent,
-                limits.clamshellMaxBatteryTempC,
-                limits.clamshellMaxSoCTempC
+            (
+                "Thermal & Battery Cutoffs",
+                String(
+                    format: "Manual Fans auto-revert at ≥%.0f°C SoC. Lid-Closed Awake stops at ≤%d%% unplugged, ≥%.0f°C battery, or ≥%.0f°C SoC.",
+                    limits.fanThermalCutoffC,
+                    limits.clamshellBatteryFloorPercent,
+                    limits.clamshellMaxBatteryTempC,
+                    limits.clamshellMaxSoCTempC
+                )
             ),
-            "Boot crash recovery: stale sleep overrides are auto-cleared on next boot via ownership marker. Opt-in hardware controls are provided as-is under MIT.",
+            (
+                "Boot Recovery & MIT License",
+                "Stale sleep overrides after a hard power-cut auto-clear on next boot via ownership marker. Hardware controls are opt-in and provided as-is under MIT."
+            ),
         ]
 
-        for line in bullets {
-            let label = NSTextField(wrappingLabelWithString: "• \(line)")
-            label.font = NSFont.systemFont(ofSize: 11)
-            label.textColor = .secondaryLabelColor
-            label.preferredMaxLayoutWidth = 456
-            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            stack.addArrangedSubview(label)
-            label.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        for (idx, rule) in rules.enumerated() {
+            if idx > 0 {
+                let sep = LittyHairlineDivider()
+                stack.addArrangedSubview(sep)
+                sep.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            }
+            let head = NSTextField(labelWithString: rule.0)
+            head.font = LittyTheme.blockTitleFont
+            head.textColor = .labelColor
+
+            let body = NSTextField(wrappingLabelWithString: rule.1)
+            body.font = NSFont.systemFont(ofSize: 11.5)
+            body.textColor = .secondaryLabelColor
+            body.preferredMaxLayoutWidth = 368
+            body.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+            let group = NSStackView(views: [head, body])
+            group.orientation = .vertical
+            group.alignment = .leading
+            group.spacing = 3
+            stack.addArrangedSubview(group)
+            group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            body.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
         }
 
         return card
     }
 
-    // MARK: - State Sync & Actions
+    // MARK: - Actions & State Sync
 
-    private func refreshPermissions() {
+    @objc private func tabChanged() {
+        selectTab(tabControl.selectedSegment)
+    }
+
+    private func selectTab(_ index: Int) {
+        for (i, view) in tabViews.enumerated() {
+            view.isHidden = (i != index)
+        }
+    }
+
+    private func refreshState() {
+        if let idx = MenuBarDisplayMode.allCases.firstIndex(of: config.menuBarMode) {
+            menuBarPopup.selectItem(at: idx)
+        }
+        screenshotHotkeysSwitch.state = config.screenshotEnabled ? .on : .off
         launchAtLoginSwitch.state = permissionManager.isLaunchAtLoginEnabled ? .on : .off
+
         let snap = permissionManager.currentSnapshot()
-        updatePermissionPill(axStatusPill, state: snap.accessibility)
-        updatePermissionPill(screenStatusPill, state: snap.screenRecording)
-        updatePermissionPill(helperStatusPill, state: snap.privilegedHelper)
+        let dark = LittyTheme.isDark(window?.effectiveAppearance)
+        applyDot(axDot, state: snap.accessibility, dark: dark)
+        applyDot(screenDot, state: snap.screenRecording, dark: dark)
+        applyDot(helperDot, state: snap.privilegedHelper, dark: dark)
         uninstallHelperBtn.isHidden = (snap.privilegedHelper == .notGranted)
     }
 
-    private func updatePermissionPill(_ pill: LittyStatusPill, state: PermissionState) {
-        switch state {
-        case .granted:
-            pill.update(text: "GRANTED", accent: .nominal)
-        case .requiresApproval:
-            pill.update(text: "APPROVE", accent: .caution)
-        case .notGranted:
-            pill.update(text: "OFF", accent: nil)
+    private func applyDot(_ dot: NSView, state: PermissionState, dark: Bool) {
+        let color: NSColor = switch state {
+        case .granted: LittyAccent.nominal.color(dark: dark)
+        case .requiresApproval: LittyAccent.caution.color(dark: dark)
+        case .notGranted: NSColor.tertiaryLabelColor.withAlphaComponent(0.55)
         }
+        dot.layer?.backgroundColor = color.cgColor
     }
 
     @objc private func menuBarModeChanged() {
         guard let raw = menuBarPopup.selectedItem?.representedObject as? String,
               let mode = MenuBarDisplayMode(rawValue: raw)
-        else {
-            return
-        }
+        else { return }
         config.menuBarMode = mode
         onConfigChanged(config)
     }
 
+    @objc private func screenshotHotkeysChanged() {
+        let enabled = (screenshotHotkeysSwitch.state == .on)
+        config.screenshotEnabled = enabled
+        onToggleScreenshotHotkeys(enabled)
+    }
+
     @objc private func launchAtLoginChanged() {
-        let desired = launchAtLoginSwitch.state == .on
+        let desired = (launchAtLoginSwitch.state == .on)
         let res = permissionManager.setLaunchAtLogin(desired)
         launchAtLoginSwitch.state = permissionManager.isLaunchAtLoginEnabled ? .on : .off
         if let msg = res.message, !msg.isEmpty {
@@ -333,7 +399,7 @@ final class SettingsWindowController: NSWindowController {
     private func handleUninstallHelper() {
         onUninstallHelper()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            self?.refreshPermissions()
+            self?.refreshState()
         }
     }
 
@@ -347,59 +413,46 @@ final class SettingsWindowController: NSWindowController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 10),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -10),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 11),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 13),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -13),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -11),
         ])
         return stack
     }
 
-    private func makeLabeledRow(title: String, subtitle: String, control: NSView) -> NSView {
-        let t = NSTextField(labelWithString: title)
-        t.font = LittyTheme.rowTitleFont
-        let s = NSTextField(labelWithString: subtitle)
-        s.font = NSFont.systemFont(ofSize: 10.5)
-        s.textColor = .tertiaryLabelColor
-
-        let textStack = NSStackView(views: [t, s])
-        textStack.orientation = .vertical
-        textStack.alignment = .leading
-        textStack.spacing = 1
-
+    private func makeSimpleRow(_ title: String, control: NSView) -> NSView {
+        let label = NSTextField(labelWithString: title)
+        label.font = LittyTheme.rowTitleFont
+        label.textColor = .labelColor
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        let row = NSStackView(views: [textStack, spacer, control])
+        let row = NSStackView(views: [label, spacer, control])
         row.orientation = .horizontal
         row.alignment = .centerY
         return row
     }
 
-    private func makePermissionRow(
-        title: String,
-        subtitle: String,
-        pill: LittyStatusPill,
-        buttons: [NSView]
-    ) -> NSView {
-        let t = NSTextField(labelWithString: title)
-        t.font = LittyTheme.rowTitleFont
-        let s = NSTextField(labelWithString: subtitle)
-        s.font = NSFont.systemFont(ofSize: 10.5)
-        s.textColor = .tertiaryLabelColor
+    private func makePermissionRow(dot: NSView, title: String, buttons: [NSView]) -> NSView {
+        dot.wantsLayer = true
+        dot.layer?.cornerRadius = 3
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 6),
+            dot.heightAnchor.constraint(equalToConstant: 6),
+        ])
 
-        let textStack = NSStackView(views: [t, s])
-        textStack.orientation = .vertical
-        textStack.alignment = .leading
-        textStack.spacing = 1
+        let label = NSTextField(labelWithString: title)
+        label.font = LittyTheme.rowTitleFont
+        label.textColor = .labelColor
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let row = NSStackView(views: [textStack, spacer, pill] + buttons)
+        let row = NSStackView(views: [dot, label, spacer] + buttons)
         row.orientation = .horizontal
         row.alignment = .centerY
-        row.spacing = 6
+        row.spacing = 7
         return row
     }
 }

@@ -4,8 +4,8 @@ import OSLog
 
 /// Coordinates Physical Clean Mode:
 /// - Full keyboard + media-key (`CGEventType(14)`) + trackpad/mouse lock via `InputTapEngine`
-/// - Per-screen pure-black dust overlay with 2-second hold-to-unlock progress ring
-/// - Hard failsafe auto-unlock timeout + balanced cursor hide/unhide + Window Tiling restoration
+/// - Per-screen pure-black dust overlay with centered I-1 hold-to-unlock gauge ring
+/// - Unlocks strictly on deliberate Hold `Esc` (2.5s) or instant panic hatch (`⌘ ⌥ ⌃ Esc`) — no auto-exit timer
 final class CleanModeModule {
     enum ActivationResult: Equatable {
         case active
@@ -20,7 +20,6 @@ final class CleanModeModule {
 
     private var overlayWindows: [CleanOverlayWindow] = []
     private var hudTimer: Timer?
-    private var failsafeDeadline: TimeInterval = 0
     private var cursorHidden: Bool = false
 
     private(set) var isActive: Bool = false
@@ -36,7 +35,7 @@ final class CleanModeModule {
     }
 
     @discardableResult
-    func activate(timeoutSeconds: TimeInterval = 300.0) -> ActivationResult {
+    func activate() -> ActivationResult {
         guard !isActive else { return .active }
 
         guard permissionManager.isAccessibilityGranted else {
@@ -46,13 +45,10 @@ final class CleanModeModule {
             return .missingAccessibilityPermission
         }
 
-        let clampedTimeout = max(30.0, timeoutSeconds)
-        let deadline = ProcessInfo.processInfo.systemUptime + clampedTimeout
-
         // Present overlays BEFORE engaging input lock so AppKit window focus settles cleanly.
         showOverlays()
 
-        guard inputTapEngine.start(mode: .cleanMode(deadlineUptime: deadline)) else {
+        guard inputTapEngine.start(mode: .cleanMode) else {
             logger.error("Failed to start Clean Mode CGEventTap")
             dismissOverlays()
             restorePreviousTapMode()
@@ -60,12 +56,10 @@ final class CleanModeModule {
         }
 
         isActive = true
-        failsafeDeadline = deadline
-
         hideCursorSafely()
         startHUDTimer()
 
-        logger.notice("Physical Clean Mode active (auto-unlock failsafe: \(Int(clampedTimeout))s)")
+        logger.notice("Physical Clean Mode active (Hold Esc 2.5s to unlock)")
         return .active
     }
 
@@ -136,23 +130,14 @@ final class CleanModeModule {
     private func tickHUD() {
         guard isActive else { return }
         let now = ProcessInfo.processInfo.systemUptime
-
-        // Failsafe auto-unlock timeout guarantees user can never get locked out.
-        if now >= failsafeDeadline {
-            logger.notice("Clean Mode auto-unlocked via failsafe timer")
-            deactivate()
-            return
-        }
-
         let progress = inputTapEngine.cleanModeUnlockProgress(at: now)
         if progress >= 1.0 {
             deactivate()
             return
         }
 
-        let remaining = Int(ceil(failsafeDeadline - now))
         for window in overlayWindows {
-            window.update(unlockProgress: progress, remainingSeconds: remaining)
+            window.update(unlockProgress: progress)
         }
     }
 

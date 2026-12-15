@@ -23,7 +23,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         readScreenshotEnabled: @escaping () -> Bool,
         readHardwareControlState: @escaping () -> HardwareControlState?,
         onToggleWindowTiling: @escaping (Bool) -> Void,
-        onToggleScreenshotHotkeys: @escaping (Bool) -> Void,
         onCaptureScreenshot: @escaping (ScreenshotModule.CaptureKind) -> Void,
         onStartCleanMode: @escaping () -> Void,
         onEnableHelper: @escaping () -> Void,
@@ -46,7 +45,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.popover = NSPopover()
         self.dashboardVC = DashboardViewController(
             onToggleWindowTiling: onToggleWindowTiling,
-            onToggleScreenshotHotkeys: onToggleScreenshotHotkeys,
             onCaptureScreenshot: onCaptureScreenshot,
             onStartCleanMode: onStartCleanMode,
             onEnableHelper: onEnableHelper,
@@ -103,7 +101,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func configurePopover() {
-        popover.contentSize = NSSize(width: LittyTheme.popoverWidth, height: 500)
+        popover.contentSize = NSSize(width: LittyTheme.popoverWidth, height: 390)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self

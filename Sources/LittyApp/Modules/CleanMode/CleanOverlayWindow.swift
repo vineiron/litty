@@ -1,7 +1,7 @@
 import AppKit
 
-/// Pure-black borderless overlay covering a single display above normal apps & menu bar.
-/// Makes screen dust and smudges immediately visible while showing a restrained, centered I-1 unlock ring.
+/// Pure-black borderless overlay covering a single display for dust inspection.
+/// Minimal monochrome HUD: centered I-1 gauge ring + "Hold Esc" (zero countdown, zero filler).
 final class CleanOverlayWindow: NSWindow {
     private let hudView: CleanModeHUDView?
 
@@ -17,7 +17,6 @@ final class CleanOverlayWindow: NSWindow {
         )
 
         setFrame(screen.frame, display: true)
-        // Stay above normal apps and menu bar, while staying below critical macOS system dialogs.
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         backgroundColor = .black
@@ -39,18 +38,15 @@ final class CleanOverlayWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
-    func update(unlockProgress: Double, remainingSeconds: Int) {
-        hudView?.update(progress: unlockProgress, remainingSeconds: remainingSeconds)
+    func update(unlockProgress: Double) {
+        hudView?.update(progress: unlockProgress)
     }
 }
 
-/// Pure AppKit / CoreGraphics HUD drawn centered on the pure-black overlay using Litty's I-1 gauge mark.
 private final class CleanModeHUDView: NSView {
     private let ringView = BrandUnlockGaugeView()
-    private let titleLabel = NSTextField(labelWithString: "Clean Mode")
-    private let instructionLabel = NSTextField(labelWithString: "Hold Esc for 2.5s to unlock")
-    private let countdownLabel = NSTextField(labelWithString: "")
-    private let caveatLabel = NSTextField(labelWithString: "⌘⌥⌃ Esc instant exit · Avoid Touch ID / Power")
+    private let instructionLabel = NSTextField(labelWithString: "Hold Esc")
+    private let panicHintLabel = NSTextField(labelWithString: "⌘ ⌥ ⌃ Esc")
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -71,69 +67,40 @@ private final class CleanModeHUDView: NSView {
             ringView.heightAnchor.constraint(equalToConstant: 72),
         ])
 
-        titleLabel.attributedStringValue = LittyTheme.attributed(
-            "Clean Mode",
-            font: .systemFont(ofSize: 17, weight: .semibold),
-            color: NSColor.white.withAlphaComponent(0.45),
-            tracking: -0.25
-        )
-        titleLabel.alignment = .center
-
-        instructionLabel.font = .monospacedSystemFont(ofSize: 12.5, weight: .medium)
+        instructionLabel.font = .systemFont(ofSize: 13.5, weight: .medium)
         instructionLabel.textColor = NSColor.white.withAlphaComponent(0.55)
         instructionLabel.alignment = .center
 
-        countdownLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        countdownLabel.textColor = NSColor.white.withAlphaComponent(0.28)
-        countdownLabel.alignment = .center
+        panicHintLabel.font = LittyTheme.shortcutFont
+        panicHintLabel.textColor = NSColor.white.withAlphaComponent(0.18)
+        panicHintLabel.alignment = .center
+        panicHintLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        caveatLabel.font = .systemFont(ofSize: 10.5, weight: .regular)
-        caveatLabel.textColor = NSColor.white.withAlphaComponent(0.22)
-        caveatLabel.alignment = .center
+        let centerStack = NSStackView(views: [ringView, instructionLabel])
+        centerStack.orientation = .vertical
+        centerStack.alignment = .centerX
+        centerStack.spacing = 16
+        centerStack.translatesAutoresizingMaskIntoConstraints = false
 
-        let stack = NSStackView(views: [
-            ringView,
-            titleLabel,
-            instructionLabel,
-            countdownLabel,
-            caveatLabel,
-        ])
-        stack.orientation = .vertical
-        stack.alignment = .centerX
-        stack.spacing = 7
-        stack.setCustomSpacing(16, after: ringView)
-        stack.setCustomSpacing(16, after: instructionLabel)
-        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(centerStack)
+        addSubview(panicHintLabel)
 
-        addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            centerStack.centerXAnchor.constraint(equalTo: centerXAnchor),
+            centerStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            panicHintLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
+            panicHintLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -28),
         ])
     }
 
-    func update(progress: Double, remainingSeconds: Int) {
+    func update(progress: Double) {
         ringView.progress = progress
-
         let isHolding = progress > 0.001
-        titleLabel.attributedStringValue = LittyTheme.attributed(
-            "Clean Mode",
-            font: .systemFont(ofSize: 17, weight: .semibold),
-            color: NSColor.white.withAlphaComponent(isHolding ? 0.92 : 0.45),
-            tracking: -0.25
-        )
-        instructionLabel.textColor = NSColor.white.withAlphaComponent(isHolding ? 0.95 : 0.55)
-        instructionLabel.stringValue = isHolding
-            ? "Keep holding Esc…"
-            : "Hold Esc for 2.5s to unlock"
-
-        let mins = max(0, remainingSeconds) / 60
-        let secs = max(0, remainingSeconds) % 60
-        countdownLabel.stringValue = String(format: "Auto-unlock in %d:%02d", mins, secs)
+        instructionLabel.textColor = NSColor.white.withAlphaComponent(isHolding ? 0.94 : 0.55)
+        instructionLabel.stringValue = isHolding ? "Keep holding…" : "Hold Esc"
     }
 }
 
-/// Renders Litty's canonical I-1 ("Sharp Classic" Gauge Arc) as a live hold-to-unlock progress gauge.
 private final class BrandUnlockGaugeView: NSView {
     var progress: Double = 0 {
         didSet {

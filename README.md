@@ -15,7 +15,7 @@
 
 ### Workspace Tools (100% Unprivileged)
 - **Window Tiling** — `⌃⌥` halves (`← → ↑ ↓`), simultaneous or chained two-arrow quarters (`↑← ↑→ ↓← ↓→`), and `⌃⌥ ↵` fill/restore that preserves your original floating window size (with centered fallback for already-maximized windows).
-- **Physical Clean Mode** — Locks keyboard, media keys, and trackpad behind a pure-black dust-check overlay. Hold `Esc` for 2.5s to unlock, instant panic escape (`⌘⌥⌃ Esc`), plus a 5-minute automatic failsafe.
+- **Physical Clean Mode** — Locks keyboard, media keys, and trackpad behind a pure-black dust-check overlay. Hold `Esc` for 2.5s to unlock (or `⌘⌥⌃ Esc` for instant exit) — stays locked as long as you need with no surprise auto-timeout.
 - **Screenshot & Fast Annotator** — Zero-Accessibility Carbon hotkeys (`⌘⇧2` Area, `⌘⇧1` Fullscreen, `⌘⇧6` Window) opening a Metal-backed canvas with Select/Move/Resize (`V`), Line (`L`), Arrow (`A`), Rectangle (`R`), Freehand (`D`), adjustable Blur (`B`), undo/redo (`⌘Z` / `⇧⌘Z`), `Esc` to copy Retina PNG & close, and `⌘S` to save & close without touching the clipboard.
 
 ### MacBook Hardware Controls (Opt-In `SMAppService` Root Helper)
