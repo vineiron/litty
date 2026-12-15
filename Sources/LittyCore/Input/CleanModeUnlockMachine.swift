@@ -1,11 +1,11 @@
 import Foundation
 
-/// Pure state machine tracking the deliberate hold-to-unlock gesture (`Ctrl + Opt + Esc` for 2s)
+/// Pure state machine tracking the deliberate hold-to-unlock gesture (`Esc` held alone for 2.5s)
 /// while Physical Clean Mode is active.
 ///
 /// Designed so wiping across the keyboard with a microfiber cloth can never accidentally unlock:
-/// - Requires exact `Ctrl + Opt` modifiers + `Esc` (`keyCode == 53`).
-/// - Pressing any other key, releasing `Esc`, or changing modifiers immediately cancels the hold.
+/// - Requires `Esc` (`keyCode == 53`) with no stray modifiers held.
+/// - Pressing any other key, touching a modifier, or releasing `Esc` immediately cancels the hold.
 public struct CleanModeUnlockMachine: Sendable, Equatable {
     public static let escapeKeyCode: UInt16 = 53
 
@@ -16,9 +16,9 @@ public struct CleanModeUnlockMachine: Sendable, Equatable {
     private var holdStartTime: TimeInterval?
 
     public init(
-        requiredModifiers: KeyModifiers = [.control, .option],
+        requiredModifiers: KeyModifiers = [],
         requiredKeyCode: UInt16 = Self.escapeKeyCode,
-        holdDurationSeconds: TimeInterval = 2.0
+        holdDurationSeconds: TimeInterval = 2.5
     ) {
         self.requiredModifiers = requiredModifiers
         self.requiredKeyCode = requiredKeyCode

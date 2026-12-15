@@ -47,7 +47,7 @@ final class CleanOverlayWindow: NSWindow {
 private final class CleanModeHUDView: NSView {
     private let ringView = UnlockProgressRingView()
     private let titleLabel = NSTextField(labelWithString: "Clean Mode")
-    private let instructionLabel = NSTextField(labelWithString: "Hold ⌃⌥ Esc for 2s to unlock")
+    private let instructionLabel = NSTextField(labelWithString: "Hold Esc for 2.5s to unlock")
     private let countdownLabel = NSTextField(labelWithString: "")
     private let caveatLabel = NSTextField(labelWithString: "Avoid pressing Touch ID / Power button")
 
@@ -115,8 +115,8 @@ private final class CleanModeHUDView: NSView {
         titleLabel.textColor = NSColor.white.withAlphaComponent(activeAlpha)
         instructionLabel.textColor = NSColor.white.withAlphaComponent(isHolding ? 0.95 : 0.55)
         instructionLabel.stringValue = isHolding
-            ? "Keep holding ⌃⌥ Esc…"
-            : "Hold ⌃⌥ Esc for 2s to unlock"
+            ? "Keep holding Esc…"
+            : "Hold Esc for 2.5s to unlock"
 
         let mins = max(0, remainingSeconds) / 60
         let secs = max(0, remainingSeconds) % 60
