@@ -1,0 +1,58 @@
+// swift-tools-version: 6.2
+
+import PackageDescription
+
+let package = Package(
+    name: "Litty",
+    platforms: [
+        .macOS(.v14),
+    ],
+    products: [
+        .executable(name: "Litty", targets: ["LittyApp"]),
+        .library(name: "LittyCore", targets: ["LittyCore"]),
+    ],
+    targets: [
+        .target(
+            name: "CLittyIOKit",
+            path: "Sources/CLittyIOKit",
+            publicHeadersPath: "include",
+            cSettings: [
+                .unsafeFlags(["-Wall", "-Wextra"]),
+            ],
+            linkerSettings: [
+                .linkedFramework("IOKit"),
+                .linkedFramework("CoreFoundation"),
+            ]
+        ),
+        .target(
+            name: "LittyCore",
+            dependencies: ["CLittyIOKit"],
+            path: "Sources/LittyCore",
+            swiftSettings: [
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            ]
+        ),
+        .executableTarget(
+            name: "LittyApp",
+            dependencies: ["LittyCore", "CLittyIOKit"],
+            path: "Sources/LittyApp",
+            swiftSettings: [
+                .defaultIsolation(MainActor.self),
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            ],
+            linkerSettings: [
+                .linkedFramework("AppKit"),
+                .linkedFramework("IOKit"),
+                .linkedFramework("ServiceManagement"),
+            ]
+        ),
+        .testTarget(
+            name: "LittyCoreTests",
+            dependencies: ["LittyCore"],
+            path: "Tests/LittyCoreTests",
+            swiftSettings: [
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            ]
+        ),
+    ]
+)

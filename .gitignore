@@ -1,0 +1,20 @@
+# SwiftPM / Xcode
+.build/
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+DerivedData/
+
+# Bundled artifacts
+dist/
+*.dmg
+*.zip
+
+# macOS
+.DS_Store
+
+# Local agent skills / editor tooling
+.agents/
+.claude/
+skills-lock.json

@@ -1,0 +1,80 @@
+import Foundation
+import Testing
+@testable import LittyCore
+
+@Suite("Hardware Safety Policy")
+struct SafetyPolicyTests {
+    private func sampleBattery(
+        percent: Int = 50,
+        externalConnected: Bool = false,
+        tempC: Double = 32.0
+    ) -> BatterySnapshot {
+        BatterySnapshot(
+            isInstalled: true,
+            isExternalConnected: externalConnected,
+            isCharging: false,
+            chargePercent: percent,
+            rawMaxCapacitymAh: 6982,
+            designCapacitymAh: 8694,
+            cycleCount: 322,
+            designCycleCount: 1000,
+            voltageVolts: 11.04,
+            currentAmps: -1.465,
+            temperatureC: tempC,
+            systemLoadWatts: 15.34
+        )
+    }
+
+    @Test func `Fan override remains safe within thermal and heartbeat bounds`() {
+        let verdict = SafetyEvaluator.evaluateFanOverride(
+            socPeakC: 78.0,
+            secondsSinceLastHeartbeat: 2.0
+        )
+        #expect(verdict == .safe)
+    }
+
+    @Test(arguments: [95.0, 98.5, 105.0])
+    func `Fan override reverts to Auto at or above 95C`(tempC: Double) {
+        let verdict = SafetyEvaluator.evaluateFanOverride(
+            socPeakC: tempC,
+            secondsSinceLastHeartbeat: 1.0
+        )
+        #expect(verdict == .forceRestoreAuto(reason: .thermalCeilingExceeded(tempC: tempC, limitC: 95.0)))
+    }
+
+    @Test func `Fan override reverts to Auto when heartbeat expires`() {
+        let verdict = SafetyEvaluator.evaluateFanOverride(
+            socPeakC: 60.0,
+            secondsSinceLastHeartbeat: 12.5
+        )
+        #expect(verdict == .forceRestoreAuto(reason: .heartbeatExpired(elapsedSeconds: 12.5)))
+    }
+
+    @Test func `Clamshell awake disables when unplugged at or below battery floor`() {
+        let lowBattery = sampleBattery(percent: 20, externalConnected: false, tempC: 33.0)
+        let verdict = SafetyEvaluator.evaluateClamshellAwake(battery: lowBattery, socPeakC: 65.0)
+        #expect(verdict == .disableKeepAwake(reason: .batteryBelowFloor(percent: 20, floorPercent: 20)))
+    }
+
+    @Test func `Clamshell awake stays safe at low battery when plugged into AC`() {
+        let pluggedLow = sampleBattery(percent: 15, externalConnected: true, tempC: 35.0)
+        let verdict = SafetyEvaluator.evaluateClamshellAwake(battery: pluggedLow, socPeakC: 65.0)
+        #expect(verdict == .safe)
+    }
+
+    @Test func `Clamshell awake disables if battery overheats even when plugged in`() {
+        let hotBattery = sampleBattery(percent: 80, externalConnected: true, tempC: 42.5)
+        let verdict = SafetyEvaluator.evaluateClamshellAwake(battery: hotBattery, socPeakC: 70.0)
+        #expect(verdict == .disableKeepAwake(reason: .batteryOverheated(tempC: 42.5, limitC: 42.0)))
+    }
+
+    @Test func `Battery health and signed power math match real hardware probe`() throws {
+        let signedAmps = Double(Int64(bitPattern: 18446744073709550151)) / 1000.0
+        #expect(abs(signedAmps - (-1.465)) < 0.0001)
+
+        let snap = sampleBattery()
+        let health = try #require(snap.healthPercent)
+        #expect(abs(health - 80.308) < 0.01)
+        #expect(snap.batteryPowerWatts < 0)
+    }
+}

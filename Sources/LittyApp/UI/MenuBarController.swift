@@ -1,0 +1,153 @@
+import AppKit
+import LittyCore
+
+final class MenuBarController: NSObject, NSPopoverDelegate {
+    private let statusItem: NSStatusItem
+    private let popover: NSPopover
+    private let dashboardVC: DashboardViewController
+
+    private var config: AppConfig
+    private let readTelemetry: () -> HardwareTelemetry?
+    private let readPermissions: () -> PermissionSnapshot?
+
+    private var pollTimer: Timer?
+
+    init(
+        config: AppConfig,
+        readTelemetry: @escaping () -> HardwareTelemetry?,
+        readPermissions: @escaping () -> PermissionSnapshot?,
+        onOpenSettings: @escaping () -> Void,
+        onQuit: @escaping () -> Void
+    ) {
+        self.config = config
+        self.readTelemetry = readTelemetry
+        self.readPermissions = readPermissions
+
+        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.popover = NSPopover()
+        self.dashboardVC = DashboardViewController(
+            onOpenSettings: onOpenSettings,
+            onQuit: onQuit
+        )
+
+        super.init()
+
+        configureStatusItem()
+        configurePopover()
+        updatePollingState()
+        refreshNow()
+    }
+
+    func applyConfig(_ newConfig: AppConfig) {
+        self.config = newConfig
+        updatePollingState()
+        refreshNow()
+    }
+
+    func shutdown() {
+        stopTimer()
+        if popover.isShown {
+            popover.performClose(nil)
+        }
+        NSStatusBar.system.removeStatusItem(statusItem)
+    }
+
+    private func configureStatusItem() {
+        guard let button = statusItem.button else { return }
+        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+        let image = NSImage(
+            systemSymbolName: "bolt.shield.fill",
+            accessibilityDescription: "Litty"
+        )?.withSymbolConfiguration(symbolConfig)
+        image?.isTemplate = true
+
+        button.image = image
+        button.imagePosition = .imageLeading
+        button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        button.target = self
+        button.action = #selector(togglePopover(_:))
+    }
+
+    private func configurePopover() {
+        popover.contentSize = NSSize(width: 320, height: 420)
+        popover.behavior = .transient
+        popover.animates = true
+        popover.delegate = self
+        popover.contentViewController = dashboardVC
+    }
+
+    @objc private func togglePopover(_ sender: AnyObject?) {
+        guard let button = statusItem.button else { return }
+        if popover.isShown {
+            popover.performClose(sender)
+        } else {
+            refreshNow()
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            updatePollingState()
+        }
+    }
+
+    // MARK: - NSPopoverDelegate
+
+    func popoverDidClose(_ notification: Notification) {
+        updatePollingState()
+    }
+
+    // MARK: - Zero-Idle Polling Management
+
+    private func updatePollingState() {
+        let shouldPoll = popover.isShown || config.menuBarMode != .iconOnly
+        if shouldPoll {
+            startTimerIfNeeded()
+        } else {
+            stopTimer()
+        }
+    }
+
+    private func startTimerIfNeeded() {
+        guard pollTimer == nil else { return }
+        let interval: TimeInterval = popover.isShown ? 1.5 : 4.0
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refreshNow()
+            }
+        }
+        timer.tolerance = 0.25
+        RunLoop.main.add(timer, forMode: .common)
+        self.pollTimer = timer
+    }
+
+    private func stopTimer() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+    }
+
+    private func refreshNow() {
+        guard let snapshot = readTelemetry() else { return }
+        updateStatusBarTitle(from: snapshot)
+        if popover.isShown {
+            dashboardVC.update(telemetry: snapshot, permissions: readPermissions())
+        }
+    }
+
+    private func updateStatusBarTitle(from telemetry: HardwareTelemetry) {
+        guard let button = statusItem.button else { return }
+        switch config.menuBarMode {
+        case .iconOnly:
+            button.title = ""
+        case .batteryPercent:
+            if let pct = telemetry.battery?.chargePercent {
+                button.title = " \(pct)%"
+            } else {
+                button.title = ""
+            }
+        case .socTemp:
+            if let temp = telemetry.thermals.socPeakC ?? telemetry.battery?.temperatureC {
+                button.title = String(format: " %.0f°", temp)
+            } else {
+                button.title = ""
+            }
+        }
+    }
+}

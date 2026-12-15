@@ -1,0 +1,68 @@
+import AppKit
+import ApplicationServices
+import CoreGraphics
+import ServiceManagement
+
+enum PermissionState: Equatable {
+    case granted
+    case notGranted
+    case requiresApproval
+
+    var label: String {
+        switch self {
+        case .granted: "Granted"
+        case .notGranted: "Not Granted"
+        case .requiresApproval: "Needs Approval"
+        }
+    }
+}
+
+struct PermissionSnapshot: Equatable {
+    let accessibility: PermissionState
+    let screenRecording: PermissionState
+    let privilegedHelper: PermissionState
+}
+
+/// Strictly lazy permission checker — never triggers macOS prompts during read-only inspection.
+final class PermissionManager {
+    private static let helperPlistName = "dev.litty.helper.plist"
+
+    func currentSnapshot() -> PermissionSnapshot {
+        let axState: PermissionState = AXIsProcessTrusted() ? .granted : .notGranted
+        let screenState: PermissionState = CGPreflightScreenCaptureAccess() ? .granted : .notGranted
+
+        let helperService = SMAppService.daemon(plistName: Self.helperPlistName)
+        let helperState: PermissionState = switch helperService.status {
+        case .enabled: .granted
+        case .requiresApproval: .requiresApproval
+        case .notRegistered, .notFound: .notGranted
+        @unknown default: .notGranted
+        }
+
+        return PermissionSnapshot(
+            accessibility: axState,
+            screenRecording: screenState,
+            privilegedHelper: helperState
+        )
+    }
+
+    func openAccessibilitySettings() {
+        openPrivacyPane(anchor: "Privacy_Accessibility")
+    }
+
+    func openScreenRecordingSettings() {
+        openPrivacyPane(anchor: "Privacy_ScreenCapture")
+    }
+
+    func openLoginItemsSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func openPrivacyPane(anchor: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
