@@ -216,9 +216,9 @@ final class DashboardViewController: NSViewController {
             // Battery row
             if let b = telemetry.battery {
                 if let health = b.healthPercent {
-                    batterySubLabel.stringValue = String(format: "Health %.1f%% · %d cyc · %@", health, b.cycleCount, telemetry.batteryBackend.shortLabel)
+                    batterySubLabel.stringValue = String(format: "%.1f%% health · %d cyc", health, b.cycleCount)
                 } else {
-                    batterySubLabel.stringValue = "\(b.cycleCount) cyc · \(telemetry.batteryBackend.shortLabel)"
+                    batterySubLabel.stringValue = "\(b.cycleCount) cycles"
                 }
             } else {
                 batterySubLabel.stringValue = "No battery detected"
@@ -248,7 +248,7 @@ final class DashboardViewController: NSViewController {
                 lidDurationPopup.selectItem(at: idx)
             }
             if hw.lidAwakeEnabled {
-                lidSubLabel.stringValue = "Stops ≤20% unplugged · ≥42°C batt"
+                lidSubLabel.stringValue = "Auto-off ≤20% · ≥42°C batt"
                 lidSubLabel.textColor = LittyAccent.caution.color(dark: dark)
             } else {
                 let lidText = telemetry.clamshell?.isLidClosed == true ? "Lid closed" : "Runs agents with lid closed"

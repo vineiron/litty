@@ -67,13 +67,19 @@ final class SMCController {
 
         var allOK = true
         for fan in fans {
-            // Try restoring initial auto byte (e.g. 3 on M1 Pro macOS 26.5), falling back to 0 if rejected.
-            let kr = writeKey(.fanMode(index: fan.index), bytes: [fan.initialAutoModeByte])
-            if kr != kIOReturnSuccess && fan.initialAutoModeByte != 0 {
-                let fallback = writeKey(.fanMode(index: fan.index), bytes: [0])
-                if fallback != kIOReturnSuccess {
+            // Always write `0` first to hand control back to macOS `thermalmonitord` Auto PID!
+            // (On Apple Silicon, `3` is firmware idle/0-RPM — writing `3` directly can leave fans parked at 0 RPM.)
+            let kr = writeKey(.fanMode(index: fan.index), bytes: [0])
+            if kr != kIOReturnSuccess {
+                if fan.initialAutoModeByte != 0 {
+                    let fallback = writeKey(.fanMode(index: fan.index), bytes: [fan.initialAutoModeByte])
+                    if fallback != kIOReturnSuccess {
+                        allOK = false
+                        logger.error("Failed to restore Fan \(fan.index) Auto mode (kr=\(fallback))")
+                    }
+                } else {
                     allOK = false
-                    logger.error("Failed to restore Fan \(fan.index) Auto mode (kr=\(fallback))")
+                    logger.error("Failed to restore Fan \(fan.index) Auto mode (kr=\(kr))")
                 }
             }
         }
