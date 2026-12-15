@@ -50,7 +50,11 @@ final class ScreenshotModule {
         logger.notice("Screenshot hotkeys active (⌘⇧2 Area · ⌘⇧1 Screen · ⌘⇧6 Window)")
     }
 
-    func triggerCapture(_ kind: CaptureKind, delayMilliseconds: UInt64 = 120) {
+    func triggerCapture(
+        _ kind: CaptureKind,
+        delayMilliseconds: UInt64 = 120,
+        excludeOwnApp: Bool = false
+    ) {
         guard !isCapturing else { return }
 
         guard permissionManager.isScreenRecordingGranted else {
@@ -66,7 +70,7 @@ final class ScreenshotModule {
             if delayMilliseconds > 0 {
                 try? await Task.sleep(nanoseconds: delayMilliseconds * 1_000_000)
             }
-            await self.runCapture(kind)
+            await self.runCapture(kind, excludeOwnApp: excludeOwnApp)
         }
     }
 
@@ -80,18 +84,18 @@ final class ScreenshotModule {
 
     // MARK: - Capture Pipelines
 
-    private func runCapture(_ kind: CaptureKind) async {
+    private func runCapture(_ kind: CaptureKind, excludeOwnApp: Bool) async {
         do {
             switch kind {
             case .fullscreen:
-                let captured = try await captureService.captureActiveDisplay()
+                let captured = try await captureService.captureActiveDisplay(excludeOwnApp: excludeOwnApp)
                 isCapturing = false
                 if let captured {
                     openEditor(with: captured)
                 }
 
             case .area:
-                let (buffers, _) = try await captureService.captureFrozenScreensAndWindows()
+                let (buffers, _) = try await captureService.captureFrozenScreensAndWindows(excludeOwnApp: excludeOwnApp)
                 guard !buffers.isEmpty else {
                     isCapturing = false
                     return
@@ -105,7 +109,7 @@ final class ScreenshotModule {
                 }
 
             case .window:
-                let (buffers, windows) = try await captureService.captureFrozenScreensAndWindows()
+                let (buffers, windows) = try await captureService.captureFrozenScreensAndWindows(excludeOwnApp: excludeOwnApp)
                 guard !buffers.isEmpty else {
                     isCapturing = false
                     return
@@ -114,6 +118,14 @@ final class ScreenshotModule {
                     guard let self else { return }
                     switch result {
                     case let .pickedWindow(picked):
+                        // Transient popovers dismiss when the picker activates, so crop directly from the frozen Retina buffer!
+                        if picked.isTransientPopover,
+                           let cropped = self.captureService.cropFromFrozenBuffers(cocoaRect: picked.cocoaFrame, buffers: buffers)
+                        {
+                            self.isCapturing = false
+                            self.openEditor(with: cropped)
+                            return
+                        }
                         Task { @MainActor [weak self] in
                             guard let self else { return }
                             defer { self.isCapturing = false }
@@ -121,7 +133,12 @@ final class ScreenshotModule {
                                 let captured = try await self.captureService.captureWindow(picked.scWindow)
                                 self.openEditor(with: captured)
                             } catch {
-                                self.logger.error("Window capture failed: \(error.localizedDescription)")
+                                // Fallback to frozen Retina buffer if the target window closed mid-pick.
+                                if let fallback = self.captureService.cropFromFrozenBuffers(cocoaRect: picked.cocoaFrame, buffers: buffers) {
+                                    self.openEditor(with: fallback)
+                                } else {
+                                    self.logger.error("Window capture failed: \(error.localizedDescription)")
+                                }
                             }
                         }
                     case .cropped, .cancelled:

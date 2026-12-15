@@ -169,7 +169,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
     private func handleCaptureScreenshot(_ kind: ScreenshotModule.CaptureKind) {
         menuBarController?.closePopover()
-        screenshotModule?.triggerCapture(kind, delayMilliseconds: 140)
+        screenshotModule?.triggerCapture(kind, delayMilliseconds: 140, excludeOwnApp: true)
     }
 
     private func handleStartCleanMode() {

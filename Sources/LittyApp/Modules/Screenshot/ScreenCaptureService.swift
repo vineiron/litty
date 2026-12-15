@@ -20,6 +20,8 @@ struct PickableWindow {
     /// Window frame converted to AppKit Cocoa screen coordinates (bottom-left origin).
     let cocoaFrame: CGRect
     let title: String
+    /// True for transient popover/menu surfaces that may close once the picker overlay activates.
+    let isTransientPopover: Bool
 }
 
 /// Pure ScreenCaptureKit (`SCScreenshotManager`, macOS 14+) capture engine.
@@ -27,7 +29,7 @@ struct PickableWindow {
 final class ScreenCaptureService {
     private let logger = Logger(subsystem: "dev.litty.app", category: "capture")
 
-    func captureActiveDisplay() async throws -> CapturedImage? {
+    func captureActiveDisplay(excludeOwnApp: Bool = false) async throws -> CapturedImage? {
         let content = try await SCShareableContent.excludingDesktopWindows(
             false,
             onScreenWindowsOnly: true
@@ -40,9 +42,14 @@ final class ScreenCaptureService {
             return nil
         }
 
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        let ownWindows = content.windows.filter { $0.owningApplication?.processID == ownPID }
-        let filter = SCContentFilter(display: scDisplay, excludingWindows: ownWindows)
+        let excluded: [SCWindow]
+        if excludeOwnApp {
+            let ownPID = ProcessInfo.processInfo.processIdentifier
+            excluded = content.windows.filter { $0.owningApplication?.processID == ownPID }
+        } else {
+            excluded = []
+        }
+        let filter = SCContentFilter(display: scDisplay, excludingWindows: excluded)
 
         let scale = screen.backingScaleFactor
         let config = SCStreamConfiguration()
@@ -60,13 +67,15 @@ final class ScreenCaptureService {
     }
 
     /// Captures all connected screens simultaneously for freeze-frame area or window selection.
-    func captureFrozenScreensAndWindows() async throws -> (screens: [FrozenScreenBuffer], windows: [PickableWindow]) {
+    func captureFrozenScreensAndWindows(excludeOwnApp: Bool = false) async throws -> (screens: [FrozenScreenBuffer], windows: [PickableWindow]) {
         let content = try await SCShareableContent.excludingDesktopWindows(
             false,
             onScreenWindowsOnly: true
         )
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        let ownWindows = content.windows.filter { $0.owningApplication?.processID == ownPID }
+        let excluded: [SCWindow] = excludeOwnApp
+            ? content.windows.filter { $0.owningApplication?.processID == ownPID }
+            : []
 
         var buffers: [FrozenScreenBuffer] = []
         for screen in NSScreen.screens {
@@ -76,7 +85,7 @@ final class ScreenCaptureService {
                 continue
             }
 
-            let filter = SCContentFilter(display: scDisplay, excludingWindows: ownWindows)
+            let filter = SCContentFilter(display: scDisplay, excludingWindows: excluded)
             let scale = screen.backingScaleFactor
             let config = SCStreamConfiguration()
             config.width = Int((screen.frame.width * scale).rounded())
@@ -95,14 +104,19 @@ final class ScreenCaptureService {
 
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         let pickable: [PickableWindow] = content.windows.compactMap { win in
-            guard win.isOnScreen,
-                  win.windowLayer == 0,
-                  win.owningApplication?.processID != ownPID,
-                  win.frame.width >= 40,
-                  win.frame.height >= 40
-            else {
+            guard win.isOnScreen else { return nil }
+
+            let isOwn = (win.owningApplication?.processID == ownPID)
+            if excludeOwnApp && isOwn { return nil }
+
+            // Allow normal layer-0 windows (including Litty Settings) AND visible popovers (>= 160x160,
+            // which cleanly excludes 24pt menu bar status items).
+            let isNormalWindow = (win.windowLayer == 0 && win.frame.width >= 40 && win.frame.height >= 40)
+            let isOwnPopover = (isOwn && win.windowLayer != 0 && win.frame.width >= 160 && win.frame.height >= 160)
+            guard isNormalWindow || isOwnPopover else {
                 return nil
             }
+
             // SCWindow.frame uses top-left origin (Quartz); convert to Cocoa bottom-left.
             let cocoaY = primaryHeight - (win.frame.origin.y + win.frame.size.height)
             let cocoaFrame = CGRect(
@@ -112,11 +126,40 @@ final class ScreenCaptureService {
                 height: win.frame.size.height
             )
             let appName = win.owningApplication?.applicationName ?? "Window"
-            let label = (win.title?.isEmpty == false) ? "\(appName) — \(win.title!)" : appName
-            return PickableWindow(scWindow: win, cocoaFrame: cocoaFrame, title: label)
+            let label = isOwnPopover
+                ? "\(appName) Popover"
+                : ((win.title?.isEmpty == false) ? "\(appName) — \(win.title!)" : appName)
+            return PickableWindow(
+                scWindow: win,
+                cocoaFrame: cocoaFrame,
+                title: label,
+                isTransientPopover: isOwnPopover
+            )
         }
 
         return (buffers, pickable)
+    }
+
+    /// Crops a Cocoa screen-space rectangle directly from its matching frozen Retina screen buffer.
+    /// Used as a crisp, zero-failure capture path for transient popovers that close when picker focus changes.
+    func cropFromFrozenBuffers(cocoaRect: CGRect, buffers: [FrozenScreenBuffer]) -> CapturedImage? {
+        guard let buffer = buffers.first(where: { $0.screen.frame.intersects(cocoaRect) }) else {
+            return nil
+        }
+        let clipped = cocoaRect.intersection(buffer.screen.frame)
+        guard !clipped.isEmpty else { return nil }
+
+        let scale = buffer.scaleFactor
+        let localX = clipped.origin.x - buffer.screen.frame.origin.x
+        let localTopY = buffer.screen.frame.maxY - clipped.maxY
+        let pixelRect = CGRect(
+            x: (localX * scale).rounded(),
+            y: (localTopY * scale).rounded(),
+            width: (clipped.width * scale).rounded(),
+            height: (clipped.height * scale).rounded()
+        )
+        guard let cropped = buffer.image.cropping(to: pixelRect) else { return nil }
+        return CapturedImage(cgImage: cropped, scaleFactor: scale)
     }
 
     func captureWindow(_ window: SCWindow) async throws -> CapturedImage {
