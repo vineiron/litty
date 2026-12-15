@@ -221,7 +221,7 @@ flowchart LR
 ---
 
 ### 3.6 Privileged Hardware Core (`LittyHelper` — `2A + 3C`)
-- Embedded at `Contents/Resources/LittyHelper` with `Contents/Library/LaunchDaemons/dev.litty.helper.plist` (`BundleProgram: Resources/LittyHelper`), registered via `SMAppService.daemon` **only on opt-in**.
+- Embedded at `Contents/Resources/LittyHelper` with `Contents/Library/LaunchDaemons/dev.litty.helper.plist` (`BundleProgram: Contents/Resources/LittyHelper`), registered via `SMAppService.daemon` **only on opt-in**.
 - `NSXPCListenerDelegate` enforces `newConnection.setCodeSigningRequirement(...)` matching Litty's exact Bundle ID + Team ID (and future bundled signed CLI `dev.litty.cli`).
 - **Strictly Typed XPC Surface (`LittyHelperProtocol`):** No arbitrary shell/key execution — only bounded typed intents (`setLidClosedAwake`, `setFanManual`, `restoreAutoFans`, `setBatteryChargingInhibit`, `heartbeat`, `getStatus`).
 - **Unified `SafetyWatchdog` Inside `LittyHelper`:**
