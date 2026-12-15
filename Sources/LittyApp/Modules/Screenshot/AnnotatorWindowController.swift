@@ -131,7 +131,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             toolControl.setLabel(tool.toolbarTitle, forSegment: idx)
             toolControl.setToolTip("\(tool.label) (\(tool.shortcutLetter) or \(tool.shortcutDigit))", forSegment: idx)
         }
-        toolControl.selectedSegment = tools.firstIndex(of: canvasView.activeTool) ?? 2
+        toolControl.selectedSegment = tools.firstIndex(of: canvasView.activeTool) ?? 0
         toolControl.target = self
         toolControl.action = #selector(toolChanged)
 
@@ -146,14 +146,15 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             swatchStack.addArrangedSubview(btn)
         }
 
-        // Line weights: S / M / L / XL
+        // Line weights: S / M / L / XL (sized cleanly so XL never truncates to "...")
         let weightLabels = ["S", "M", "L", "XL"]
+        let weightWidths: [CGFloat] = [26, 28, 26, 34]
         weightControl.segmentCount = weightLabels.count
         weightControl.trackingMode = .selectOne
         weightControl.controlSize = .small
         for (idx, label) in weightLabels.enumerated() {
             weightControl.setLabel(label, forSegment: idx)
-            weightControl.setWidth(24, forSegment: idx)
+            weightControl.setWidth(weightWidths[idx], forSegment: idx)
         }
         weightControl.selectedSegment = 1
         weightControl.target = self
@@ -395,7 +396,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
 
     private func updateHintForSelection() {
         if canvasView.selectedIndex != nil {
-            statusBadge.stringValue = "Drag to move · Color/Weight · ⌫ Del"
+            statusBadge.stringValue = "Drag: move · Handles: resize · ⌫ Del"
             statusBadge.textColor = .secondaryLabelColor
         } else {
             statusBadge.stringValue = "Esc: Copy & Close · ⌘S: Save & Close"

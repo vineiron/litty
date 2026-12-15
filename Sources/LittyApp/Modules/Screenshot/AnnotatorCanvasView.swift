@@ -18,7 +18,7 @@ final class AnnotatorCanvasView: NSView {
 
     private(set) var document = AnnotationDocument()
     private(set) var selectedIndex: Int?
-    var activeTool: AnnotationTool = .arrow {
+    var activeTool: AnnotationTool = .select {
         didSet {
             if activeTool != .select && selectedIndex != nil {
                 selectedIndex = nil
@@ -36,10 +36,11 @@ final class AnnotatorCanvasView: NSView {
     private var draftCurrent: CGPoint?
     private var draftFreehandPoints: [CGPoint] = []
 
-    // Live in-progress move state for Select tool
+    // Live in-progress move / resize state for Select tool
     private var dragBeforeSnapshot: [AnnotationItem]?
     private var dragOriginalItem: AnnotationItem?
     private var dragAnchor: CGPoint?
+    private var activeResizeHandle: AnnotationItem.Handle?
     private var isDraggingBlur: Bool = false
 
     init(captured: CapturedImage) {
@@ -209,11 +210,26 @@ final class AnnotatorCanvasView: NSView {
         let imgPt = viewPointToImagePixel(viewPt)
 
         if activeTool == .select {
+            // 1. Check handles of the currently selected shape FIRST so corners/endpoints are easy to grab.
+            if let idx = selectedIndex, document.items.indices.contains(idx),
+               let handle = document.items[idx].hitTestHandle(imgPt, tolerance: hitToleranceInImagePixels * 1.2)
+            {
+                dragBeforeSnapshot = document.items
+                dragOriginalItem = document.items[idx]
+                dragAnchor = imgPt
+                activeResizeHandle = handle
+                isDraggingBlur = document.items[idx].isBlur
+                needsDisplay = true
+                return
+            }
+
+            // 2. Otherwise hit-test topmost shape body to select & move.
             if let hit = document.hitTestIndex(at: imgPt, tolerance: hitToleranceInImagePixels) {
                 selectedIndex = hit
                 dragBeforeSnapshot = document.items
                 dragOriginalItem = document.items[hit]
                 dragAnchor = imgPt
+                activeResizeHandle = nil
                 isDraggingBlur = document.items[hit].isBlur
                 if let style = document.items[hit].style {
                     strokeStyle = style
@@ -224,6 +240,7 @@ final class AnnotatorCanvasView: NSView {
                 dragBeforeSnapshot = nil
                 dragOriginalItem = nil
                 dragAnchor = nil
+                activeResizeHandle = nil
                 isDraggingBlur = false
                 onSelectionChanged?(nil)
             }
@@ -250,9 +267,13 @@ final class AnnotatorCanvasView: NSView {
             else {
                 return
             }
-            let dx = imgPt.x - anchor.x
-            let dy = imgPt.y - anchor.y
-            document.replaceWithoutUndo(at: idx, with: orig.translated(dx: dx, dy: dy))
+            if let handle = activeResizeHandle {
+                document.replaceWithoutUndo(at: idx, with: orig.resized(handle: handle, to: imgPt))
+            } else {
+                let dx = imgPt.x - anchor.x
+                let dy = imgPt.y - anchor.y
+                document.replaceWithoutUndo(at: idx, with: orig.translated(dx: dx, dy: dy))
+            }
             needsDisplay = true
             return
         }
@@ -284,6 +305,7 @@ final class AnnotatorCanvasView: NSView {
             dragBeforeSnapshot = nil
             dragOriginalItem = nil
             dragAnchor = nil
+            activeResizeHandle = nil
             isDraggingBlur = false
             needsDisplay = true
             return
@@ -398,17 +420,22 @@ final class AnnotatorCanvasView: NSView {
             }
         }
 
-        // Selection bounding box (on-screen only, never exported)
+        // Selection outline & interactive resize/endpoint handles (on-screen only, never exported)
         if let selected = selectedItem {
-            let pad = max(8.0, 6.0 * scaleFactor)
-            let box = selected.boundingBox.insetBy(dx: -pad, dy: -pad)
-            drawDashedBox(
-                box,
-                fillAlpha: selected.isBlur && isDraggingBlur ? 0.16 : 0.0,
-                strokeColor: .systemBlue,
-                in: ctx
-            )
-            drawSelectionHandles(for: box, in: ctx)
+            if case .line = selected {
+                // Lines & arrows show crisp endpoint handles directly on start/end (no distracting box)
+            } else if case .arrow = selected {
+                // Endpoint handles drawn below
+            } else {
+                let box = selected.boundingBox
+                drawDashedBox(
+                    box,
+                    fillAlpha: selected.isBlur && isDraggingBlur ? 0.16 : 0.0,
+                    strokeColor: .systemBlue,
+                    in: ctx
+                )
+            }
+            drawSelectionHandles(for: selected.handles().map(\.point), in: ctx)
         }
 
         ctx.restoreGState()
@@ -432,19 +459,13 @@ final class AnnotatorCanvasView: NSView {
         ctx.restoreGState()
     }
 
-    private func drawSelectionHandles(for box: CGRect, in ctx: CGContext) {
-        let size = 6.0 * scaleFactor
-        let corners = [
-            CGPoint(x: box.minX, y: box.minY),
-            CGPoint(x: box.maxX, y: box.minY),
-            CGPoint(x: box.minX, y: box.maxY),
-            CGPoint(x: box.maxX, y: box.maxY),
-        ]
+    private func drawSelectionHandles(for points: [CGPoint], in ctx: CGContext) {
+        let size = 7.5 * scaleFactor
         ctx.saveGState()
         ctx.setFillColor(NSColor.white.cgColor)
         ctx.setStrokeColor(NSColor.systemBlue.cgColor)
-        ctx.setLineWidth(1.4 * scaleFactor)
-        for pt in corners {
+        ctx.setLineWidth(1.6 * scaleFactor)
+        for pt in points {
             let handle = CGRect(x: pt.x - size / 2, y: pt.y - size / 2, width: size, height: size)
             ctx.fillEllipse(in: handle)
             ctx.strokeEllipse(in: handle)

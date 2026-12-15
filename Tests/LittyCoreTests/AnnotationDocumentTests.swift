@@ -90,6 +90,30 @@ struct AnnotationDocumentTests {
         #expect(doc.items.count == 1)
     }
 
+    @Test func `Handles resize rectangles, re-aim arrows, and scale freehand strokes`() {
+        let style = StrokeStyle(color: .red, lineWidth: 3.5)
+
+        // 1. Arrow endpoint drag re-aims tip precisely
+        let arrow = AnnotationItem.arrow(start: CGPoint(x: 10, y: 10), end: CGPoint(x: 100, y: 100), style: style)
+        #expect(arrow.hitTestHandle(CGPoint(x: 100, y: 100)) == .end)
+        let reaimed = arrow.resized(handle: .end, to: CGPoint(x: 200, y: 50))
+        #expect(reaimed == .arrow(start: CGPoint(x: 10, y: 10), end: CGPoint(x: 200, y: 50), style: style))
+
+        // 2. Rectangle corner drag resizes from opposite anchor
+        let rect = AnnotationItem.rectangle(rect: CGRect(x: 20, y: 30, width: 100, height: 60), style: style)
+        #expect(rect.hitTestHandle(CGPoint(x: 120, y: 90)) == .topRight)
+        let expanded = rect.resized(handle: .topRight, to: CGPoint(x: 220, y: 150))
+        #expect(expanded.boundingBox == CGRect(x: 20, y: 30, width: 200, height: 120))
+
+        // 3. Freehand corner drag scales points proportionally
+        let free = AnnotationItem.freehand(
+            points: [CGPoint(x: 0, y: 0), CGPoint(x: 50, y: 50), CGPoint(x: 100, y: 100)],
+            style: style
+        )
+        let scaled = free.resized(handle: .topRight, to: CGPoint(x: 200, y: 200))
+        #expect(scaled.boundingBox == CGRect(x: 0, y: 0, width: 200, height: 200))
+    }
+
     @Test func `Normalized rect handles reversed drag directions`() {
         let rect = AnnotationRenderer.normalizedRect(
             from: CGPoint(x: 200, y: 150),

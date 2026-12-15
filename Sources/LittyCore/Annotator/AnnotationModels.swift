@@ -159,6 +159,106 @@ public enum AnnotationItem: Sendable, Equatable {
         }
     }
 
+    public enum Handle: Equatable, Sendable {
+        case start
+        case end
+        case bottomLeft
+        case bottomRight
+        case topLeft
+        case topRight
+    }
+
+    /// Returns interactive resize/reshape handle positions in image pixel coordinates.
+    public func handles() -> [(handle: Handle, point: CGPoint)] {
+        switch self {
+        case let .line(s, e, _), let .arrow(s, e, _):
+            return [(.start, s), (.end, e)]
+        case let .rectangle(r, _), let .blur(r, _):
+            let std = r.standardized
+            return [
+                (.bottomLeft, CGPoint(x: std.minX, y: std.minY)),
+                (.bottomRight, CGPoint(x: std.maxX, y: std.minY)),
+                (.topLeft, CGPoint(x: std.minX, y: std.maxY)),
+                (.topRight, CGPoint(x: std.maxX, y: std.maxY)),
+            ]
+        case .freehand:
+            let box = boundingBox
+            return [
+                (.bottomLeft, CGPoint(x: box.minX, y: box.minY)),
+                (.bottomRight, CGPoint(x: box.maxX, y: box.minY)),
+                (.topLeft, CGPoint(x: box.minX, y: box.maxY)),
+                (.topRight, CGPoint(x: box.maxX, y: box.maxY)),
+            ]
+        }
+    }
+
+    public func hitTestHandle(_ point: CGPoint, tolerance: CGFloat = 14.0) -> Handle? {
+        for entry in handles() {
+            if hypot(point.x - entry.point.x, point.y - entry.point.y) <= tolerance {
+                return entry.handle
+            }
+        }
+        return nil
+    }
+
+    /// Returns a resized/reshaped copy when dragging `handle` to `targetPoint` (in image pixel coordinates).
+    public func resized(handle: Handle, to targetPoint: CGPoint) -> AnnotationItem {
+        switch self {
+        case let .line(s, e, st):
+            switch handle {
+            case .start: return .line(start: targetPoint, end: e, style: st)
+            case .end: return .line(start: s, end: targetPoint, style: st)
+            default: return self
+            }
+
+        case let .arrow(s, e, st):
+            switch handle {
+            case .start: return .arrow(start: targetPoint, end: e, style: st)
+            case .end: return .arrow(start: s, end: targetPoint, style: st)
+            default: return self
+            }
+
+        case let .rectangle(r, st):
+            let newRect = Self.resizeRect(r.standardized, handle: handle, to: targetPoint)
+            return .rectangle(rect: newRect, style: st)
+
+        case let .blur(r, radius):
+            let newRect = Self.resizeRect(r.standardized, handle: handle, to: targetPoint)
+            return .blur(rect: newRect, radius: radius)
+
+        case let .freehand(pts, st):
+            let oldBox = boundingBox
+            guard oldBox.width >= 1, oldBox.height >= 1 else { return self }
+            let newBox = Self.resizeRect(oldBox, handle: handle, to: targetPoint)
+            guard newBox.width >= 4, newBox.height >= 4 else { return self }
+            let scaled = pts.map { pt -> CGPoint in
+                let nx = (pt.x - oldBox.minX) / oldBox.width
+                let ny = (pt.y - oldBox.minY) / oldBox.height
+                return CGPoint(
+                    x: newBox.minX + nx * newBox.width,
+                    y: newBox.minY + ny * newBox.height
+                )
+            }
+            return .freehand(points: scaled, style: st)
+        }
+    }
+
+    private static func resizeRect(_ rect: CGRect, handle: Handle, to target: CGPoint) -> CGRect {
+        let anchor: CGPoint = switch handle {
+        case .bottomLeft: CGPoint(x: rect.maxX, y: rect.maxY)
+        case .bottomRight: CGPoint(x: rect.minX, y: rect.maxY)
+        case .topLeft: CGPoint(x: rect.maxX, y: rect.minY)
+        case .topRight: CGPoint(x: rect.minX, y: rect.minY)
+        case .start, .end: rect.origin
+        }
+        let minSize: CGFloat = 6.0
+        let x = min(anchor.x, target.x)
+        let y = min(anchor.y, target.y)
+        let w = max(minSize, abs(target.x - anchor.x))
+        let h = max(minSize, abs(target.y - anchor.y))
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
     /// Axis-aligned bounding box in image pixel coordinates.
     public var boundingBox: CGRect {
         switch self {
