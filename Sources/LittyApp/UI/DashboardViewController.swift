@@ -134,6 +134,7 @@ final class DashboardViewController: NSViewController {
             mainStack.topAnchor.constraint(equalTo: root.topAnchor, constant: LittyTheme.outerPadding),
             mainStack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: LittyTheme.outerPadding),
             mainStack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -LittyTheme.outerPadding),
+            mainStack.widthAnchor.constraint(equalToConstant: LittyTheme.popoverWidth - LittyTheme.outerPadding * 2),
             mainStack.bottomAnchor.constraint(lessThanOrEqualTo: root.bottomAnchor, constant: -LittyTheme.outerPadding),
         ])
 
@@ -278,10 +279,15 @@ final class DashboardViewController: NSViewController {
             return
         }
         let capped = (hardwareControl?.batteryLimitEnabled == true)
+        let limitPct = hardwareControl?.batteryLimitPercent ?? 80
         let watts = battery.batteryPowerWatts
         let shortState: String
         if capped {
-            shortState = String(format: "%+.1fW · Cap", watts)
+            if battery.isCharging && battery.chargePercent < limitPct {
+                shortState = String(format: "%+.1fW · ≤%d%%", watts, limitPct)
+            } else {
+                shortState = String(format: "%.1fW · Cap", abs(watts))
+            }
         } else if battery.isCharging {
             shortState = String(format: "%+.1fW · Chg", watts)
         } else if battery.isExternalConnected {
@@ -499,14 +505,21 @@ final class DashboardViewController: NSViewController {
             outer.bottomAnchor.constraint(equalTo: hardwareCard.bottomAnchor, constant: -LittyTheme.cardPadding),
         ])
 
+        let innerCardTextWidth = LittyTheme.popoverWidth - (LittyTheme.outerPadding + LittyTheme.cardPadding) * 2
+
         // A. Opt-in Helper View (shown before Helper is enabled)
         helperOptInStack.orientation = .vertical
         helperOptInStack.alignment = .leading
         helperOptInStack.spacing = 6
 
         helperBannerTitle.font = LittyTheme.rowTitleFont
+        helperBannerTitle.lineBreakMode = .byTruncatingTail
+        helperBannerTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
         helperBannerSub.font = NSFont.systemFont(ofSize: 10.5)
         helperBannerSub.textColor = .secondaryLabelColor
+        helperBannerSub.preferredMaxLayoutWidth = innerCardTextWidth
+        helperBannerSub.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let optSpacer = NSView()
         optSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -529,10 +542,13 @@ final class DashboardViewController: NSViewController {
         capTitle.font = LittyTheme.rowTitleFont
         batterySubLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
         batterySubLabel.textColor = .tertiaryLabelColor
+        batterySubLabel.lineBreakMode = .byTruncatingTail
+        batterySubLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let capText = NSStackView(views: [capTitle, batterySubLabel])
         capText.orientation = .vertical
         capText.alignment = .leading
         capText.spacing = 1
+        capText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         batteryLimitPopup.controlSize = .small
         for pct in Self.batteryLimitChoices {
@@ -607,10 +623,13 @@ final class DashboardViewController: NSViewController {
         lidTitle.font = LittyTheme.rowTitleFont
         lidSubLabel.font = NSFont.systemFont(ofSize: 10, weight: .regular)
         lidSubLabel.textColor = .tertiaryLabelColor
+        lidSubLabel.lineBreakMode = .byTruncatingTail
+        lidSubLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let lidText = NSStackView(views: [lidTitle, lidSubLabel])
         lidText.orientation = .vertical
         lidText.alignment = .leading
         lidText.spacing = 1
+        lidText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         lidDurationPopup.controlSize = .small
         for item in Self.lidDurationChoices {
@@ -637,10 +656,12 @@ final class DashboardViewController: NSViewController {
         }
         hardwareControlsStack.isHidden = true
 
-        // Feedback message (quietly shown only when non-empty)
+        // Feedback message (strictly constrained to inner card width so it NEVER stretches popover!)
         helperStatusMessageLabel.font = NSFont.systemFont(ofSize: 10.5)
         helperStatusMessageLabel.textColor = .secondaryLabelColor
         helperStatusMessageLabel.maximumNumberOfLines = 2
+        helperStatusMessageLabel.preferredMaxLayoutWidth = innerCardTextWidth
+        helperStatusMessageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         helperStatusMessageLabel.isHidden = true
 
         for v in [helperOptInStack, hardwareControlsStack, helperStatusMessageLabel] {

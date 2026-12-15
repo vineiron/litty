@@ -56,7 +56,7 @@ final class SettingsWindowController: NSWindowController {
         refreshPermissions()
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        NSApp.activate()
     }
 
     private func buildContent(in window: NSWindow) {
@@ -276,6 +276,8 @@ final class SettingsWindowController: NSWindowController {
             let label = NSTextField(wrappingLabelWithString: "• \(line)")
             label.font = NSFont.systemFont(ofSize: 11)
             label.textColor = .secondaryLabelColor
+            label.preferredMaxLayoutWidth = 456
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             stack.addArrangedSubview(label)
             label.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }

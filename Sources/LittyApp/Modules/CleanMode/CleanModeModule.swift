@@ -119,7 +119,7 @@ final class CleanModeModule {
             }
             overlayWindows.append(overlay)
         }
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        NSApp.activate()
     }
 
     private func startHUDTimer() {

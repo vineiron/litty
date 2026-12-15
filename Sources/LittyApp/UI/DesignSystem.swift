@@ -349,10 +349,12 @@ final class LittyMetricTile: NSView {
         valueLabel.font = LittyTheme.metricHeroFont
         valueLabel.textColor = .labelColor
         valueLabel.lineBreakMode = .byTruncatingTail
+        valueLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         subLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
         subLabel.textColor = .secondaryLabelColor
         subLabel.lineBreakMode = .byTruncatingTail
+        subLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -486,8 +488,12 @@ final class LittyTactileButton: NSView {
             titleLabel.font = NSFont.systemFont(ofSize: 11, weight: .medium)
             titleLabel.textColor = .labelColor
             titleLabel.alignment = .center
+            titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+            titleLabel.setContentHuggingPriority(.required, for: .horizontal)
             titleLabel.translatesAutoresizingMaskIntoConstraints = false
             addSubview(titleLabel)
+            setContentCompressionResistancePriority(.required, for: .horizontal)
+            setContentHuggingPriority(.required, for: .horizontal)
 
             NSLayoutConstraint.activate([
                 heightAnchor.constraint(equalToConstant: 23),
