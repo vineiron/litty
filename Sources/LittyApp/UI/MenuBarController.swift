@@ -118,14 +118,20 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         if popover.isShown {
             popover.performClose(sender)
         } else {
-            refreshNow()
+            NSApp.activate()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            NSApplication.shared.activate(ignoringOtherApps: true)
+            popover.contentViewController?.view.window?.makeKey()
+            refreshNow()
             updatePollingState()
         }
     }
 
     // MARK: - NSPopoverDelegate
+
+    func popoverDidShow(_ notification: Notification) {
+        NSApp.activate()
+        popover.contentViewController?.view.window?.makeKey()
+    }
 
     func popoverDidClose(_ notification: Notification) {
         updatePollingState()
