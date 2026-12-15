@@ -106,14 +106,13 @@ All views are lightweight `NSView` subclasses backed by CoreGraphics / `CALayer`
    - `Capture Area` (`⌘ ⇧ 2`)
    - `Capture Screen` (`⌘ ⇧ 1`)
    - `Capture Text` (`⌃ ⌥ ⌘ O` — Apple Vision OCR -> clipboard + floating frosted toast)
-5. **Workspace Utilities Group (separated by hairline):**
-   - `Clean Mode` (`Lock`)
-   - `Window Tiling` (`⌃ ⌥` + switch, or `Grant AX` pill if Accessibility is missing)
-6. **Minimal Footer:** Left-aligned `Settings…` and right-aligned `Quit Litty`.
+5. **Clean Mode Row (separated by hairline):** `Clean Mode` (`Lock`).
+6. **Window Tiling Row (separated by hairline):** `Window Tiling` (`⌃ ⌥` + switch, or `Grant AX` pill if Accessibility is missing).
+7. **Minimal Footer:** Left-aligned `Settings…` and right-aligned `Quit Litty`.
 
 ### B. Settings Window — S1: Native Segmented Tabs (`430 × 356 pt`)
 1. **General:** `Menu Bar` display style, `Capture Hotkeys` switch, `Launch at Login` switch + Permissions card (`Accessibility`, `Screen Recording`, `Hardware Helper`).
-2. **Shortcuts:** Clean 8-row reference card in crisp `11.5 pt SF Pro` (`⌃ ⌥ Arrows`, `⌃ ⌥ ↵`, `⌘ ⇧ 2`, `⌘ ⇧ 1`, `⌃ ⌥ ⌘ O`, `V L A R D B · [ ]`, `Esc · ⌘ S`, `Hold Esc · ⌘ ⌥ ⌃ Esc`).
+2. **Shortcuts:** Clean 8-row reference card in crisp `11.5 pt SF Pro` (`⌃ ⌥ Arrows`, `⌃ ⌥ ↵`, `⌘ ⇧ 2`, `⌘ ⇧ 1`, `⌃ ⌥ ⌘ O`, `V L A R D B · [ ]`, `Esc · ⌘ S`, `Hold Esc (2.5s)`).
 3. **Safety:** Concise `Dead-Man's Switch`, `Thermal & Battery Cutoffs`, and `Boot Recovery & MIT License` blocks populated from `SafetyLimits`.
 
 ### C. Screenshot Annotator & OCR Toast
@@ -122,5 +121,5 @@ All views are lightweight `NSView` subclasses backed by CoreGraphics / `CALayer`
 
 ### D. Physical Clean Mode Overlay (`CleanOverlayWindow.swift`)
 - Pure `#000000` dust-inspection surface spanning all connected displays.
-- Centered **I-1** gauge ring (`76 × 76 pt`) filling smoothly over `2.5 s` while holding `Esc` (`Hold Esc` + quiet whisper `⌘ ⌥ ⌃ Esc` at bottom edge).
-- **No auto-exit timer:** stays locked until you deliberately hold `Esc` (or press `⌘ ⌥ ⌃ Esc`).
+- Centered calm, panic-proof monochrome HUD: **I-1** gauge ring (`72 × 72 pt`), `Clean Mode`, `Keyboard & trackpad locked`, and `Hold Esc for 2.5s to unlock` (which illuminates and updates to `Unlocking…` while holding `Esc`).
+- Backed by a silent 5-minute safety failsafe enforced directly on the `CGEventTap` thread — zero stressful countdown on screen.

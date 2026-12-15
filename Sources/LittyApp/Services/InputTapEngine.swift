@@ -19,7 +19,7 @@ nonisolated final class InputTapEngine: @unchecked Sendable {
     enum Mode: Sendable, Equatable {
         case inactive
         case windowTiling
-        case cleanMode
+        case cleanMode(maxDurationSeconds: TimeInterval)
     }
 
     private struct EngineState {
@@ -201,14 +201,22 @@ private nonisolated final class TapSession: @unchecked Sendable {
             readySemaphore.signal()
             self.logger.info("TapSession started cleanly")
 
+            let cleanDeadline: TimeInterval?
+            if case let .cleanMode(maxDuration) = self.mode {
+                cleanDeadline = ProcessInfo.processInfo.systemUptime + maxDuration
+            } else {
+                cleanDeadline = nil
+            }
+
             while self.state.withLock({ $0.isRunning }) {
-                // Independent tap-thread unlock check: if Esc hold completes,
-                // self-terminate RIGHT HERE without waiting for MainActor!
+                // Independent tap-thread unlock check: if Esc hold completes OR the 5-minute safety
+                // deadline expires, self-terminate RIGHT HERE without waiting for MainActor!
                 if case .cleanMode = self.mode {
                     let now = ProcessInfo.processInfo.systemUptime
                     let unlocked = self.state.withLock { $0.unlockMachine.shouldUnlock(at: now) }
-                    if unlocked {
-                        self.logger.notice("TapSession self-unlocking directly from tap thread")
+                    let expired = cleanDeadline.map { now >= $0 } ?? false
+                    if unlocked || expired {
+                        self.logger.notice("TapSession self-unlocking directly from tap thread (expired=\(expired))")
                         self.state.withLock { $0.isRunning = false }
                         self.onCleanModeUnlocked?()
                         break
@@ -310,14 +318,6 @@ private nonisolated final class TapSession: @unchecked Sendable {
         case .keyDown:
             let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
             let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-
-            // Instant panic-escape hatch: Cmd + Opt + Ctrl + Esc unlocks immediately with zero delay.
-            if keyCode == CleanModeUnlockMachine.escapeKeyCode &&
-                modifiers == [.command, .option, .control]
-            {
-                triggerDirectCleanUnlock()
-                return nil
-            }
 
             let unlocked = state.withLock { s -> Bool in
                 s.unlockMachine.handleKeyDown(

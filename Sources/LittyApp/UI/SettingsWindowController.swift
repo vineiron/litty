@@ -243,7 +243,7 @@ final class SettingsWindowController: NSWindowController {
             ("Capture Text (OCR)", "⌃ ⌥ ⌘ O"),
             ("Annotator Tools", "V L A R D B · [ ]"),
             ("Annotator Copy / Save", "Esc · ⌘ S"),
-            ("Clean Mode Unlock", "Hold Esc · ⌘ ⌥ ⌃ Esc"),
+            ("Clean Mode Unlock", "Hold Esc (2.5s)"),
         ]
 
         for (idx, item) in items.enumerated() {

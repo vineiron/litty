@@ -1084,22 +1084,30 @@
       cursor: pointer;
     }
 
-    .clean-label {
+    .clean-title {
       margin-top: 16px;
-      font-size: 13px;
-      font-weight: 500;
-      color: rgba(255, 255, 255, 0.42);
+      font-size: 16px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.62);
       transition: color 120ms ease-out;
     }
 
-    .clean-stage.holding .clean-label { color: rgba(255, 255, 255, 0.92); }
-
-    .clean-whisper {
-      position: absolute;
-      bottom: 16px;
-      font-size: 11px;
-      color: rgba(255, 255, 255, 0.22);
+    .clean-status {
+      margin-top: 3px;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.32);
     }
+
+    .clean-label {
+      margin-top: 18px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.46);
+      transition: color 120ms ease-out;
+    }
+
+    .clean-stage.holding .clean-title { color: rgba(255, 255, 255, 0.90); }
+    .clean-stage.holding .clean-label { color: rgba(255, 255, 255, 0.95); }
 
     .annotator-mock {
       border-radius: 16px;
@@ -1389,15 +1397,20 @@
 
             <div class="pop-divider"></div>
 
-            <!-- Workspace Utilities Group -->
+            <!-- Clean Mode Row -->
             <div class="menu-actions">
-              <button class="menu-row-btn" type="button" data-action="Start Clean Mode (Hold Esc to unlock)">
+              <button class="menu-row-btn" type="button" data-action="Start Clean Mode (Hold Esc 2.5s to unlock)">
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2l1.4 3.6L13 7l-3.6 1.4L8 12l-1.4-3.6L3 7l3.6-1.4L8 2z"/></svg>
                 <span>Clean Mode</span>
                 <span class="pop-spacer"></span>
                 <span class="sf-shortcut">Lock</span>
               </button>
+            </div>
 
+            <div class="pop-divider"></div>
+
+            <!-- Window Tiling Row -->
+            <div class="menu-actions">
               <div class="tiling-row active" id="tilingRow">
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M8 2.5v11M2 8h12"/></svg>
                 <span class="row-title-reg">Window Tiling</span>
@@ -1524,7 +1537,7 @@
               <div class="pop-divider"></div>
               <div class="s-row"><span>Annotator Copy / Save</span><span class="sf-shortcut">Esc · ⌘ S</span></div>
               <div class="pop-divider"></div>
-              <div class="s-row"><span>Clean Mode Unlock</span><span class="sf-shortcut">Hold Esc · ⌘ ⌥ ⌃ Esc</span></div>
+              <div class="s-row"><span>Clean Mode Unlock</span><span class="sf-shortcut">Hold Esc (2.5s)</span></div>
             </div>
           </div>
 
@@ -1568,20 +1581,21 @@
         <span class="sec-eyebrow">03 · Full-Screen &amp; Canvas Surfaces</span>
         <h2 class="sec-title">Clean Mode Unlock Ring &amp; Annotator HUD</h2>
         <p class="sec-desc">
-          Press and hold the black Clean Mode canvas (or hold <strong>Esc</strong>) for 2.5 seconds — no surprise auto-exit timer. Click tools or actions on the Annotator HUD to test feedback.
+          Press and hold the black Clean Mode canvas (or hold <strong>Esc</strong>) for 2.5 seconds — backed by a silent 5-minute safety failsafe. Click tools or actions on the Annotator HUD to test feedback.
         </p>
       </div>
 
       <div class="overlay-grid">
         <!-- Clean Mode Lab -->
         <div class="clean-stage" id="cleanStage" title="Press & hold (or hold Esc) for 2.5s">
-          <svg width="76" height="76" viewBox="0 0 100 100" fill="none">
+          <svg width="72" height="72" viewBox="0 0 100 100" fill="none">
             <path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="rgba(255,255,255,0.22)" stroke-width="16.5" stroke-linecap="butt"/>
             <path id="cleanArc" d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="#FFFFFF" stroke-width="16.5" stroke-linecap="butt" stroke-dasharray="180" stroke-dashoffset="180"/>
             <circle id="cleanDot" cx="76.5" cy="23.5" r="10.75" fill="rgba(255,255,255,0.45)"/>
           </svg>
-          <div class="clean-label" id="cleanLabel">Hold Esc</div>
-          <div class="clean-whisper">⌘ ⌥ ⌃ Esc</div>
+          <div class="clean-title">Clean Mode</div>
+          <div class="clean-status">Keyboard &amp; trackpad locked</div>
+          <div class="clean-label" id="cleanLabel">Hold Esc for 2.5s to unlock</div>
         </div>
 
         <!-- Annotator HUD -->
@@ -1938,7 +1952,7 @@
     function startHold() {
       if (rafId) return;
       cleanStage.classList.add('holding');
-      cleanLabel.textContent = 'Hold Esc';
+      cleanLabel.textContent = 'Unlocking…';
       holdStart = performance.now();
       rafId = requestAnimationFrame(tickHold);
     }
@@ -1949,7 +1963,7 @@
       cleanStage.classList.remove('holding');
       cleanArc.setAttribute('stroke-dashoffset', '180');
       cleanDot.setAttribute('fill', 'rgba(255,255,255,0.45)');
-      cleanLabel.textContent = 'Hold Esc';
+      cleanLabel.textContent = 'Hold Esc for 2.5s to unlock';
     }
 
     cleanStage.addEventListener('pointerdown', startHold);

@@ -1,7 +1,7 @@
 import AppKit
 
 /// Pure-black borderless overlay covering a single display for dust inspection.
-/// Minimal monochrome HUD: centered I-1 gauge ring + "Hold Esc" (zero countdown, zero filler).
+/// Calm, panic-proof monochrome HUD: I-1 progress ring + Clean Mode title + locked state + Hold Esc instruction.
 final class CleanOverlayWindow: NSWindow {
     private let hudView: CleanModeHUDView?
 
@@ -45,8 +45,9 @@ final class CleanOverlayWindow: NSWindow {
 
 private final class CleanModeHUDView: NSView {
     private let ringView = BrandUnlockGaugeView()
-    private let instructionLabel = NSTextField(labelWithString: "Hold Esc")
-    private let panicHintLabel = NSTextField(labelWithString: "⌘ ⌥ ⌃ Esc")
+    private let titleLabel = NSTextField(labelWithString: "Clean Mode")
+    private let statusLabel = NSTextField(labelWithString: "Keyboard & trackpad locked")
+    private let instructionLabel = NSTextField(labelWithString: "Hold Esc for 2.5s to unlock")
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -67,37 +68,45 @@ private final class CleanModeHUDView: NSView {
             ringView.heightAnchor.constraint(equalToConstant: 72),
         ])
 
-        instructionLabel.font = .systemFont(ofSize: 13.5, weight: .medium)
-        instructionLabel.textColor = NSColor.white.withAlphaComponent(0.55)
+        titleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
+        titleLabel.textColor = NSColor.white.withAlphaComponent(0.62)
+        titleLabel.alignment = .center
+
+        statusLabel.font = .systemFont(ofSize: 12, weight: .regular)
+        statusLabel.textColor = NSColor.white.withAlphaComponent(0.32)
+        statusLabel.alignment = .center
+
+        instructionLabel.font = .systemFont(ofSize: 12.5, weight: .medium)
+        instructionLabel.textColor = NSColor.white.withAlphaComponent(0.46)
         instructionLabel.alignment = .center
 
-        panicHintLabel.font = LittyTheme.shortcutFont
-        panicHintLabel.textColor = NSColor.white.withAlphaComponent(0.18)
-        panicHintLabel.alignment = .center
-        panicHintLabel.translatesAutoresizingMaskIntoConstraints = false
+        let titleGroup = NSStackView(views: [titleLabel, statusLabel])
+        titleGroup.orientation = .vertical
+        titleGroup.alignment = .centerX
+        titleGroup.spacing = 4
 
-        let centerStack = NSStackView(views: [ringView, instructionLabel])
+        let centerStack = NSStackView(views: [ringView, titleGroup, instructionLabel])
         centerStack.orientation = .vertical
         centerStack.alignment = .centerX
-        centerStack.spacing = 16
+        centerStack.spacing = 18
+        centerStack.setCustomSpacing(16, after: ringView)
+        centerStack.setCustomSpacing(20, after: titleGroup)
         centerStack.translatesAutoresizingMaskIntoConstraints = false
 
         addSubview(centerStack)
-        addSubview(panicHintLabel)
 
         NSLayoutConstraint.activate([
             centerStack.centerXAnchor.constraint(equalTo: centerXAnchor),
             centerStack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            panicHintLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
-            panicHintLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -28),
         ])
     }
 
     func update(progress: Double) {
         ringView.progress = progress
         let isHolding = progress > 0.001
-        instructionLabel.textColor = NSColor.white.withAlphaComponent(isHolding ? 0.94 : 0.55)
-        instructionLabel.stringValue = isHolding ? "Keep holding…" : "Hold Esc"
+        titleLabel.textColor = NSColor.white.withAlphaComponent(isHolding ? 0.90 : 0.62)
+        instructionLabel.textColor = NSColor.white.withAlphaComponent(isHolding ? 0.95 : 0.46)
+        instructionLabel.stringValue = isHolding ? "Unlocking…" : "Hold Esc for 2.5s to unlock"
     }
 }
 

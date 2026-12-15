@@ -163,8 +163,10 @@ final class DashboardViewController: NSViewController {
         let sep3 = LittyHairlineDivider()
         let captureGroup = buildCaptureGroup()
         let sep4 = LittyHairlineDivider()
-        let utilitiesGroup = buildUtilitiesGroup()
+        let cleanGroup = buildCleanModeGroup()
         let sep5 = LittyHairlineDivider()
+        let tilingGroup = buildWindowTilingGroup()
+        let sep6 = LittyHairlineDivider()
         let footerRow = buildFooterRow()
 
         let orderedViews: [NSView] = [
@@ -172,7 +174,8 @@ final class DashboardViewController: NSViewController {
             fansBlock, sep2,
             powerBlock, sep3,
             captureGroup, sep4,
-            utilitiesGroup, sep5,
+            cleanGroup, sep5,
+            tilingGroup, sep6,
             footerRow,
         ]
         for v in orderedViews {
@@ -184,8 +187,10 @@ final class DashboardViewController: NSViewController {
         mainStack.setCustomSpacing(6, after: sep3)
         mainStack.setCustomSpacing(6, after: captureGroup)
         mainStack.setCustomSpacing(6, after: sep4)
-        mainStack.setCustomSpacing(6, after: utilitiesGroup)
+        mainStack.setCustomSpacing(6, after: cleanGroup)
         mainStack.setCustomSpacing(6, after: sep5)
+        mainStack.setCustomSpacing(6, after: tilingGroup)
+        mainStack.setCustomSpacing(6, after: sep6)
 
         self.view = root
     }
@@ -518,12 +523,11 @@ final class DashboardViewController: NSViewController {
         return stack
     }
 
-    private func buildUtilitiesGroup() -> NSView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 2
+    private func buildCleanModeGroup() -> NSView {
+        cleanRow
+    }
 
+    private func buildWindowTilingGroup() -> NSView {
         let tileCfg = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
         tilingIconView.image = NSImage(systemSymbolName: "rectangle.split.2x2", accessibilityDescription: "Window Tiling")?
             .withSymbolConfiguration(tileCfg)
@@ -564,12 +568,7 @@ final class DashboardViewController: NSViewController {
             tileInner.trailingAnchor.constraint(equalTo: tileContainer.trailingAnchor, constant: -4),
             tileInner.centerYAnchor.constraint(equalTo: tileContainer.centerYAnchor),
         ])
-
-        for v in [cleanRow, tileContainer] {
-            stack.addArrangedSubview(v)
-            v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-        return stack
+        return tileContainer
     }
 
     private func buildFooterRow() -> NSView {

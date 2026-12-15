@@ -5,8 +5,9 @@ import OSLog
 /// Coordinates Physical Clean Mode:
 /// - Full keyboard + media-key (`CGEventType(14)`) + trackpad/mouse lock via `InputTapEngine`
 /// - Per-screen pure-black dust overlay with centered I-1 hold-to-unlock gauge ring
-/// - Unlocks strictly on deliberate Hold `Esc` (2.5s) or instant panic hatch (`⌘ ⌥ ⌃ Esc`) — no auto-exit timer
+/// - Unlocks on deliberate Hold `Esc` (2.5s), backed by a silent 5-minute safety auto-unlock failsafe
 final class CleanModeModule {
+    static let silentFailsafeSeconds: TimeInterval = 300.0
     enum ActivationResult: Equatable {
         case active
         case missingAccessibilityPermission
@@ -48,7 +49,7 @@ final class CleanModeModule {
         // Present overlays BEFORE engaging input lock so AppKit window focus settles cleanly.
         showOverlays()
 
-        guard inputTapEngine.start(mode: .cleanMode) else {
+        guard inputTapEngine.start(mode: .cleanMode(maxDurationSeconds: Self.silentFailsafeSeconds)) else {
             logger.error("Failed to start Clean Mode CGEventTap")
             dismissOverlays()
             restorePreviousTapMode()
