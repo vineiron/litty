@@ -22,7 +22,7 @@ final class SettingsWindowController: NSWindowController {
         self.onConfigChanged = onConfigChanged
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 460, height: 340),
+            contentRect: NSRect(x: 0, y: 0, width: 470, height: 420),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -104,6 +104,18 @@ final class SettingsWindowController: NSWindowController {
             stack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
+
+        stack.addArrangedSubview(makeSeparator())
+
+        // Window Tiling Shortcuts Reference
+        stack.addArrangedSubview(makeHeader("Window Tiling Shortcuts (Ctrl + Option)"))
+        let shortcutsNote = NSTextField(
+            wrappingLabelWithString: "• ⌃⌥ ← / → / ↑ / ↓  —  Snap window to 50% Left / Right / Top / Bottom\n• ⌃⌥ ↑← / ↑→ / ↓← / ↓→  —  Snap to 25% Quarter (press together or chain within 300ms)\n• ⌃⌥ ↵ (Enter)  —  Fill screen, or press again to restore previous frame"
+        )
+        shortcutsNote.font = .systemFont(ofSize: 11.5)
+        shortcutsNote.textColor = .secondaryLabelColor
+        stack.addArrangedSubview(shortcutsNote)
+        shortcutsNote.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
         stack.addArrangedSubview(makeSeparator())
 

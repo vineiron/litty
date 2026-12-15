@@ -3,8 +3,15 @@ import LittyCore
 
 /// Pure AppKit compact menu bar popover dashboard. Zero SwiftUI runtime overhead.
 final class DashboardViewController: NSViewController {
+    private let onToggleWindowTiling: (Bool) -> Void
+    private let onOpenAccessibilitySettings: () -> Void
     private let onOpenSettings: () -> Void
     private let onQuit: () -> Void
+
+    // Module controls
+    private let windowTilingSwitch = NSSwitch()
+    private let windowTilingHintLabel = makeSecondaryLabel()
+    private let grantAXButton = NSButton(title: "Grant AX", target: nil, action: nil)
 
     // Battery labels
     private let batteryPctLabel = makeMetricLabel(size: 22, weight: .semibold)
@@ -26,7 +33,14 @@ final class DashboardViewController: NSViewController {
     // Permissions summary
     private let permissionSummaryLabel = makeSecondaryLabel()
 
-    init(onOpenSettings: @escaping () -> Void, onQuit: @escaping () -> Void) {
+    init(
+        onToggleWindowTiling: @escaping (Bool) -> Void,
+        onOpenAccessibilitySettings: @escaping () -> Void,
+        onOpenSettings: @escaping () -> Void,
+        onQuit: @escaping () -> Void
+    ) {
+        self.onToggleWindowTiling = onToggleWindowTiling
+        self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
         self.onOpenSettings = onOpenSettings
         self.onQuit = onQuit
         super.init(nibName: nil, bundle: nil)
@@ -38,7 +52,7 @@ final class DashboardViewController: NSViewController {
     }
 
     override func loadView() {
-        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 320, height: 420))
+        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 320, height: 470))
         root.material = .popover
         root.blendingMode = .behindWindow
         root.state = .active
@@ -59,6 +73,8 @@ final class DashboardViewController: NSViewController {
 
         mainStack.addArrangedSubview(buildHeaderRow())
         mainStack.addArrangedSubview(makeDivider())
+        mainStack.addArrangedSubview(buildModulesSection())
+        mainStack.addArrangedSubview(makeDivider())
         mainStack.addArrangedSubview(buildBatterySection())
         mainStack.addArrangedSubview(makeDivider())
         mainStack.addArrangedSubview(buildThermalFanSection())
@@ -74,7 +90,26 @@ final class DashboardViewController: NSViewController {
         self.view = root
     }
 
-    func update(telemetry: HardwareTelemetry, permissions: PermissionSnapshot?) {
+    func update(
+        telemetry: HardwareTelemetry,
+        permissions: PermissionSnapshot?,
+        windowTilingEnabled: Bool,
+        windowTilingActive: Bool
+    ) {
+        windowTilingSwitch.state = windowTilingEnabled ? .on : .off
+        if windowTilingActive {
+            windowTilingHintLabel.stringValue = "⌃⌥ Arrows / Corners / ↵"
+            windowTilingHintLabel.textColor = .secondaryLabelColor
+            grantAXButton.isHidden = true
+        } else if windowTilingEnabled {
+            windowTilingHintLabel.stringValue = "Needs Accessibility permission"
+            windowTilingHintLabel.textColor = .systemOrange
+            grantAXButton.isHidden = false
+        } else {
+            windowTilingHintLabel.stringValue = "Off · ⌃⌥ Arrows / ↵"
+            windowTilingHintLabel.textColor = .tertiaryLabelColor
+            grantAXButton.isHidden = true
+        }
         if let battery = telemetry.battery {
             batteryPctLabel.stringValue = "\(battery.chargePercent)%"
             batteryStatusLabel.stringValue = battery.statusText
@@ -128,7 +163,7 @@ final class DashboardViewController: NSViewController {
         let title = NSTextField(labelWithString: "Litty")
         title.font = .systemFont(ofSize: 15, weight: .semibold)
 
-        let badge = NSTextField(labelWithString: "v0.1 · M0")
+        let badge = NSTextField(labelWithString: "v0.1 · M1")
         badge.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
         badge.textColor = .secondaryLabelColor
 
@@ -153,6 +188,45 @@ final class DashboardViewController: NSViewController {
         row.orientation = .horizontal
         row.alignment = .centerY
         return row
+    }
+
+    private func buildModulesSection() -> NSView {
+        let section = NSStackView()
+        section.orientation = .vertical
+        section.alignment = .leading
+        section.spacing = 6
+
+        section.addArrangedSubview(makeSectionTitle("MODULES"))
+
+        let title = NSTextField(labelWithString: "Window Tiling")
+        title.font = .systemFont(ofSize: 12.5, weight: .medium)
+
+        let textStack = NSStackView(views: [title, windowTilingHintLabel])
+        textStack.orientation = .vertical
+        textStack.alignment = .leading
+        textStack.spacing = 1
+
+        windowTilingSwitch.controlSize = .small
+        windowTilingSwitch.target = self
+        windowTilingSwitch.action = #selector(handleWindowTilingToggle)
+
+        grantAXButton.bezelStyle = .rounded
+        grantAXButton.controlSize = .mini
+        grantAXButton.target = self
+        grantAXButton.action = #selector(handleGrantAccessibility)
+        grantAXButton.isHidden = true
+
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let row = NSStackView(views: [textStack, spacer, grantAXButton, windowTilingSwitch])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 6
+
+        section.addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: section.widthAnchor).isActive = true
+        return section
     }
 
     private func buildBatterySection() -> NSView {
@@ -269,6 +343,14 @@ final class DashboardViewController: NSViewController {
     }
 
     // MARK: - Actions
+
+    @objc private func handleWindowTilingToggle() {
+        onToggleWindowTiling(windowTilingSwitch.state == .on)
+    }
+
+    @objc private func handleGrantAccessibility() {
+        onOpenAccessibilitySettings()
+    }
 
     @objc private func handleOpenSettings() {
         onOpenSettings()

@@ -9,6 +9,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var config: AppConfig
     private let readTelemetry: () -> HardwareTelemetry?
     private let readPermissions: () -> PermissionSnapshot?
+    private let readWindowTilingState: () -> (enabledInConfig: Bool, isTapActive: Bool)
 
     private var pollTimer: Timer?
 
@@ -16,16 +17,22 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         config: AppConfig,
         readTelemetry: @escaping () -> HardwareTelemetry?,
         readPermissions: @escaping () -> PermissionSnapshot?,
+        readWindowTilingState: @escaping () -> (enabledInConfig: Bool, isTapActive: Bool),
+        onToggleWindowTiling: @escaping (Bool) -> Void,
+        onOpenAccessibilitySettings: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.config = config
         self.readTelemetry = readTelemetry
         self.readPermissions = readPermissions
+        self.readWindowTilingState = readWindowTilingState
 
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.popover = NSPopover()
         self.dashboardVC = DashboardViewController(
+            onToggleWindowTiling: onToggleWindowTiling,
+            onOpenAccessibilitySettings: onOpenAccessibilitySettings,
             onOpenSettings: onOpenSettings,
             onQuit: onQuit
         )
@@ -69,7 +76,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func configurePopover() {
-        popover.contentSize = NSSize(width: 320, height: 420)
+        popover.contentSize = NSSize(width: 320, height: 470)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
@@ -127,7 +134,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         guard let snapshot = readTelemetry() else { return }
         updateStatusBarTitle(from: snapshot)
         if popover.isShown {
-            dashboardVC.update(telemetry: snapshot, permissions: readPermissions())
+            let tilingState = readWindowTilingState()
+            dashboardVC.update(
+                telemetry: snapshot,
+                permissions: readPermissions(),
+                windowTilingEnabled: tilingState.enabledInConfig,
+                windowTilingActive: tilingState.isTapActive
+            )
         }
     }
 

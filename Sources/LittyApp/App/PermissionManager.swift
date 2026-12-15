@@ -27,6 +27,18 @@ struct PermissionSnapshot: Equatable {
 final class PermissionManager {
     private static let helperPlistName = "dev.litty.helper.plist"
 
+    var isAccessibilityGranted: Bool {
+        AXIsProcessTrusted()
+    }
+
+    /// Explicitly triggers the system Accessibility trust prompt and opens System Settings.
+    /// Called ONLY when the user opts into Window Tiling or Clean Mode.
+    func requestAccessibilityPrompt() {
+        let key = "AXTrustedCheckOptionPrompt" as CFString
+        let options = [key: kCFBooleanTrue!] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+    }
+
     func currentSnapshot() -> PermissionSnapshot {
         let axState: PermissionState = AXIsProcessTrusted() ? .granted : .notGranted
         let screenState: PermissionState = CGPreflightScreenCaptureAccess() ? .granted : .notGranted
