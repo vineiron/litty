@@ -21,6 +21,7 @@ final class DashboardViewController: NSViewController {
     var onPreferredHeightChanged: ((CGFloat) -> Void)?
 
     private var latestFans: [FanSnapshot] = []
+    private var isDraggingFanSlider: Bool = false
     private let mainStack = NSStackView()
     private var lastReportedHeight: CGFloat = 0
 
@@ -234,8 +235,10 @@ final class DashboardViewController: NSViewController {
             if hasFans {
                 fanModeControl.selectedSegment = hw.fanManualEnabled ? 1 : 0
                 fanSliderRow.isHidden = !hw.fanManualEnabled
-                fanSlider.doubleValue = hw.fanManualPercent
-                fanSliderLabel.stringValue = "\(Int(hw.fanManualPercent))%"
+                if !isDraggingFanSlider {
+                    fanSlider.doubleValue = hw.fanManualPercent
+                    fanSliderLabel.stringValue = "\(Int(hw.fanManualPercent))%"
+                }
                 fanSliderLabel.textColor = LittyAccent.control.color(dark: dark)
             }
 
@@ -556,11 +559,11 @@ final class DashboardViewController: NSViewController {
             batteryLimitPopup.lastItem?.tag = pct
         }
         batteryLimitPopup.target = self
-        batteryLimitPopup.action = #selector(handleBatteryLimitChanged)
+        batteryLimitPopup.action = #selector(handleBatteryLimitPopupChanged)
 
         batteryLimitSwitch.controlSize = .small
         batteryLimitSwitch.target = self
-        batteryLimitSwitch.action = #selector(handleBatteryLimitChanged)
+        batteryLimitSwitch.action = #selector(handleBatteryLimitSwitchChanged)
 
         let capSpacer = NSView()
         capSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -596,7 +599,7 @@ final class DashboardViewController: NSViewController {
         fanSlider.minValue = 0
         fanSlider.maxValue = 100
         fanSlider.doubleValue = 40
-        fanSlider.isContinuous = false
+        fanSlider.isContinuous = true
         fanSlider.controlSize = .small
         fanSlider.target = self
         fanSlider.action = #selector(handleFanSliderChanged)
@@ -637,11 +640,11 @@ final class DashboardViewController: NSViewController {
             lidDurationPopup.lastItem?.tag = item.seconds
         }
         lidDurationPopup.target = self
-        lidDurationPopup.action = #selector(handleLidAwakeChanged)
+        lidDurationPopup.action = #selector(handleLidDurationPopupChanged)
 
         lidAwakeSwitch.controlSize = .small
         lidAwakeSwitch.target = self
-        lidAwakeSwitch.action = #selector(handleLidAwakeChanged)
+        lidAwakeSwitch.action = #selector(handleLidAwakeSwitchChanged)
 
         let lidSpacer = NSView()
         lidSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -711,12 +714,18 @@ final class DashboardViewController: NSViewController {
         onToggleScreenshotHotkeys(screenshotHotkeysSwitch.state == .on)
     }
 
-    @objc private func handleBatteryLimitChanged() {
+    @objc private func handleBatteryLimitSwitchChanged() {
+        let limit = batteryLimitPopup.selectedItem?.tag ?? 80
+        onToggleBatteryLimit(batteryLimitSwitch.state == .on, limit)
+    }
+
+    @objc private func handleBatteryLimitPopupChanged() {
         let limit = batteryLimitPopup.selectedItem?.tag ?? 80
         onToggleBatteryLimit(batteryLimitSwitch.state == .on, limit)
     }
 
     @objc private func handleFanModeChanged() {
+        isDraggingFanSlider = false
         if fanModeControl.selectedSegment == 0 {
             onSetFansAuto()
         } else {
@@ -726,10 +735,24 @@ final class DashboardViewController: NSViewController {
 
     @objc private func handleFanSliderChanged() {
         guard fanModeControl.selectedSegment == 1 else { return }
-        onSetFansManual(fanSlider.doubleValue, latestFans)
+        let pct = fanSlider.doubleValue.rounded()
+        fanSliderLabel.stringValue = "\(Int(pct))%"
+
+        let eventType = NSApp.currentEvent?.type
+        if eventType == .leftMouseDown || eventType == .leftMouseDragged {
+            isDraggingFanSlider = true
+            return
+        }
+        isDraggingFanSlider = false
+        onSetFansManual(pct, latestFans)
     }
 
-    @objc private func handleLidAwakeChanged() {
+    @objc private func handleLidAwakeSwitchChanged() {
+        let duration = lidDurationPopup.selectedItem?.tag ?? 7200
+        onToggleLidAwake(lidAwakeSwitch.state == .on, duration)
+    }
+
+    @objc private func handleLidDurationPopupChanged() {
         let duration = lidDurationPopup.selectedItem?.tag ?? 7200
         onToggleLidAwake(lidAwakeSwitch.state == .on, duration)
     }

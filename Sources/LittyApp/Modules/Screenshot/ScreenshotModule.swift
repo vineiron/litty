@@ -75,7 +75,7 @@ final class ScreenshotModule {
     }
 
     func shutdown() {
-        carbonHotkeys.unregisterAll()
+        carbonHotkeys.unregisterAll(removeHandler: true)
         overlayController.dismiss()
         activeEditor?.close()
         activeEditor = nil

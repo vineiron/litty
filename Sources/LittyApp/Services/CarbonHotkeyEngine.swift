@@ -19,11 +19,11 @@ final class CarbonHotkeyEngine {
     private var callbacks: [UInt32: () -> Void] = [:]
 
     init() {
-        installHandler()
+        installHandlerIfNeeded()
     }
 
     deinit {
-        // Explicit unregisterAll() should be called during app shutdown on MainActor.
+        // Explicit shutdown() should be called during app termination on MainActor.
     }
 
     func register(
@@ -32,6 +32,8 @@ final class CarbonHotkeyEngine {
         carbonModifiers: UInt32,
         handler: @escaping () -> Void
     ) {
+        // Guarantee the Carbon event handler is installed even after disable -> re-enable cycles.
+        installHandlerIfNeeded()
         unregister(id: id)
 
         let hotKeyID = EventHotKeyID(signature: Self.signature, id: id.rawValue)
@@ -61,20 +63,23 @@ final class CarbonHotkeyEngine {
         callbacks.removeValue(forKey: id.rawValue)
     }
 
-    func unregisterAll() {
+    /// Unregisters all hotkeys while keeping the engine cleanly re-usable for future `register()` calls.
+    func unregisterAll(removeHandler: Bool = false) {
         for (_, ref) in hotKeyRefs {
             UnregisterEventHotKey(ref)
         }
         hotKeyRefs.removeAll()
         callbacks.removeAll()
 
-        if let handler = eventHandlerRef {
+        if removeHandler, let handler = eventHandlerRef {
             RemoveEventHandler(handler)
             eventHandlerRef = nil
         }
     }
 
-    private func installHandler() {
+    private func installHandlerIfNeeded() {
+        guard eventHandlerRef == nil else { return }
+
         var eventType = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
             eventKind: UInt32(kEventHotKeyPressed)

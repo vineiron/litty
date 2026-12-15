@@ -105,7 +105,12 @@ final class HardwareControlModule {
     // MARK: - Lid-Closed Keep-Awake
 
     func setLidClosedAwake(enabled: Bool, durationSeconds: Int) {
+        let wasEnabled = state.lidAwakeEnabled
         state.lidAwakeDurationSeconds = durationSeconds
+        if !enabled && !wasEnabled {
+            onStateChanged?()
+            return
+        }
         state.lidAwakeEnabled = enabled
         if enabled {
             xpcClient.setHeartbeatActive(true)
@@ -167,7 +172,12 @@ final class HardwareControlModule {
 
     func setBatteryChargeLimit(enabled: Bool, limitPercent: Int) {
         let clamped = min(max(limitPercent, 50), 95)
+        let wasEnabled = state.batteryLimitEnabled
         state.batteryLimitPercent = clamped
+        if !enabled && !wasEnabled {
+            onStateChanged?()
+            return
+        }
         state.batteryLimitEnabled = enabled
         if enabled {
             xpcClient.setHeartbeatActive(true)

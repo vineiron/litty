@@ -537,6 +537,17 @@ final class LittyTactileButton: NSView {
         trackingArea = area
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil {
+            isHovered = false
+            isPressed = false
+            layer?.removeAnimation(forKey: "littyPress")
+            layer?.transform = CATransform3DIdentity
+            updateColors()
+        }
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         updateColors()
