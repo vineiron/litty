@@ -1,5 +1,7 @@
 # Litty Design System (v1.0)
 
+> **Interactive Showcase:** Open [`docs/design-system/index.html`](design-system/index.html) in any browser to inspect live Dark/Light tokens, test interactive Pure AppKit equivalents, try the 2.5s Clean Mode unlock ring, and play with the live Popover Playground (zero build step, zero dependencies).
+
 > **North Star:** *Precision instrument, never noisy toy.*  
 > Litty sits in the macOS menu bar beside system controls and runs on 100% Pure AppKit (~1 MB binary, 0% idle CPU). Every visual, typographic, and motion decision serves four outcomes: **instant clarity (< 0.5s glance)**, **tactile trust**, **zero visual jitter**, and **unmistakable hardware safety**.
 
