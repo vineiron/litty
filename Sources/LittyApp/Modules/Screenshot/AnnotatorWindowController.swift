@@ -61,6 +61,11 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         canvasView.onSelectionChanged = { [weak self] selected in
             self?.syncToolbarToSelection(selected)
         }
+        canvasView.onToolChanged = { [weak self] tool in
+            guard let self, let idx = AnnotationTool.allCases.firstIndex(of: tool) else { return }
+            self.toolControl.selectedSegment = idx
+            self.updateHintForSelection()
+        }
         refreshToolbarState()
     }
 

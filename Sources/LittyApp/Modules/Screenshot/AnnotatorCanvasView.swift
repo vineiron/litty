@@ -23,6 +23,7 @@ final class AnnotatorCanvasView: NSView {
     var blurStrengthPresetIndex: Int = 0
     var onDocumentChanged: (() -> Void)?
     var onSelectionChanged: ((AnnotationItem?) -> Void)?
+    var onToolChanged: ((AnnotationTool) -> Void)?
 
     // Live in-progress drawing state (image pixel coordinates)
     private var draftStart: CGPoint?
@@ -366,11 +367,13 @@ final class AnnotatorCanvasView: NSView {
         draftCurrent = nil
         draftFreehandPoints.removeAll(keepingCapacity: false)
 
-        // Auto-select the shape just drawn so the user can immediately recolor, change weight,
-        // resize via handles, or press Delete — while dragging empty space still draws the next shape!
+        // Auto-select the newly drawn shape AND switch back to the Select tool so the user can
+        // immediately move, resize, recolor, re-weight, or delete it without switching tools manually.
         if document.items.count > countBefore {
             let newIndex = document.items.count - 1
             selectedIndex = newIndex
+            activeTool = .select
+            onToolChanged?(.select)
             onSelectionChanged?(document.items[newIndex])
         }
 

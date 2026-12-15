@@ -89,7 +89,7 @@ public struct StrokeStyle: Sendable, Equatable {
 
     public static let weightPresets: [CGFloat] = [2.0, 3.5, 6.0, 10.0]
     /// Logical-point Gaussian blur sigma presets matching S / M / L / XL (scaled by display factor).
-    public static let blurRadiusPresets: [CGFloat] = [4.5, 7.5, 12.0, 18.0]
+    public static let blurRadiusPresets: [CGFloat] = [2.0, 3.5, 6.0, 10.0]
 }
 
 /// All coordinates are stored in **image pixel space** (origin bottom-left, matching CGImage/CoreGraphics
