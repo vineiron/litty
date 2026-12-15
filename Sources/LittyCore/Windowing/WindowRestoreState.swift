@@ -57,8 +57,14 @@ public enum WindowRestorePlanner {
 
         // Step 2: Compute target frame while preserving originalFloatingFrame across tiled states.
         if action == .toggleFill {
-            if isCurrentlyFull, let saved = entry {
-                return (saved.originalFloatingFrame, nil)
+            if isCurrentlyFull {
+                if let saved = entry {
+                    return (saved.originalFloatingFrame, nil)
+                } else {
+                    // Window opened already filled with no prior floating history -> un-fill to centered 75% frame.
+                    let centered = WindowGeometry.defaultCenteredFloatingFrame(in: visibleFrame)
+                    return (centered, nil)
+                }
             } else {
                 if var active = entry {
                     active.lastRequestedTileFrame = fullFrame

@@ -40,6 +40,16 @@ public enum WindowGeometry {
         }
     }
 
+    /// Fallback floating frame (75% × 75%, centered) used when toggling un-fill on a window
+    /// that opened already maximized and has no previously recorded floating frame.
+    public static func defaultCenteredFloatingFrame(in visibleFrame: CGRect) -> CGRect {
+        let w = (visibleFrame.width * 0.75).rounded(.down)
+        let h = (visibleFrame.height * 0.75).rounded(.down)
+        let x = (visibleFrame.origin.x + (visibleFrame.width - w) / 2.0).rounded(.down)
+        let y = (visibleFrame.origin.y + (visibleFrame.height - h) / 2.0).rounded(.down)
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
     /// Converts a Cocoa bottom-left rect to an Accessibility top-left rect.
     public static func cocoaToAX(_ cocoaRect: CGRect, primaryScreenHeight: CGFloat) -> CGRect {
         CGRect(

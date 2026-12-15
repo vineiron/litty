@@ -138,4 +138,25 @@ struct WindowGeometryTests {
         let restoreStep = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: fillStep.targetCocoaFrame, visibleFrame: visible, existingEntry: fillStep.updatedEntry)
         #expect(restoreStep.targetCocoaFrame == original)
     }
+
+    @Test func `Already-filled window with no history un-fills to centered 75% floating frame`() {
+        let step1 = WindowRestorePlanner.resolve(
+            action: .toggleFill,
+            currentCocoaFrame: visible,
+            visibleFrame: visible,
+            existingEntry: nil
+        )
+        let expectedCentered = WindowGeometry.defaultCenteredFloatingFrame(in: visible)
+        #expect(step1.targetCocoaFrame == expectedCentered)
+        #expect(step1.updatedEntry == nil)
+
+        // Pressing Fill again re-fills and remembers that centered frame
+        let step2 = WindowRestorePlanner.resolve(
+            action: .toggleFill,
+            currentCocoaFrame: expectedCentered,
+            visibleFrame: visible,
+            existingEntry: step1.updatedEntry
+        )
+        #expect(step2.targetCocoaFrame == visible)
+    }
 }
