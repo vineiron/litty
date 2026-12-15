@@ -9,6 +9,7 @@ let package = Package(
     ],
     products: [
         .executable(name: "Litty", targets: ["LittyApp"]),
+        .executable(name: "LittyHelper", targets: ["LittyHelper"]),
         .library(name: "LittyCore", targets: ["LittyCore"]),
     ],
     targets: [
@@ -30,6 +31,19 @@ let package = Package(
             path: "Sources/LittyCore",
             swiftSettings: [
                 .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            ]
+        ),
+        .executableTarget(
+            name: "LittyHelper",
+            dependencies: ["LittyCore", "CLittyIOKit"],
+            path: "Sources/LittyHelper",
+            swiftSettings: [
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            ],
+            linkerSettings: [
+                .linkedFramework("Foundation"),
+                .linkedFramework("IOKit"),
+                .linkedFramework("Security"),
             ]
         ),
         .executableTarget(

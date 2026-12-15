@@ -5,20 +5,24 @@ import LittyCore
 final class SettingsWindowController: NSWindowController {
     private var config: AppConfig
     private let permissionManager: PermissionManager
+    private let onUninstallHelper: () -> Void
     private let onConfigChanged: (AppConfig) -> Void
 
     private let menuBarPopup = NSPopUpButton()
     private let axStatusLabel = NSTextField(labelWithString: "—")
     private let screenStatusLabel = NSTextField(labelWithString: "—")
     private let helperStatusLabel = NSTextField(labelWithString: "—")
+    private let uninstallHelperBtn = NSButton(title: "Uninstall", target: nil, action: nil)
 
     init(
         config: AppConfig,
         permissionManager: PermissionManager,
+        onUninstallHelper: @escaping () -> Void,
         onConfigChanged: @escaping (AppConfig) -> Void
     ) {
         self.config = config
         self.permissionManager = permissionManager
+        self.onUninstallHelper = onUninstallHelper
         self.onConfigChanged = onConfigChanged
 
         let window = NSWindow(
@@ -95,10 +99,9 @@ final class SettingsWindowController: NSWindowController {
             statusLabel: screenStatusLabel,
             action: #selector(openScreenRecording)
         )
-        let helperRow = makePermissionRow(
+        let helperRow = makeHelperPermissionRow(
             title: "Privileged Helper (Battery / Fans / Lid-Closed)",
-            statusLabel: helperStatusLabel,
-            action: #selector(openLoginItems)
+            statusLabel: helperStatusLabel
         )
         for row in [axRow, screenRow, helperRow] {
             stack.addArrangedSubview(row)
@@ -145,6 +148,7 @@ final class SettingsWindowController: NSWindowController {
         styleStatus(axStatusLabel, state: snap.accessibility)
         styleStatus(screenStatusLabel, state: snap.screenRecording)
         styleStatus(helperStatusLabel, state: snap.privilegedHelper)
+        uninstallHelperBtn.isHidden = (snap.privilegedHelper == .notGranted)
     }
 
     private func styleStatus(_ label: NSTextField, state: PermissionState) {
@@ -179,6 +183,13 @@ final class SettingsWindowController: NSWindowController {
         permissionManager.openLoginItemsSettings()
     }
 
+    @objc private func handleUninstallHelper() {
+        onUninstallHelper()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            self?.refreshPermissions()
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeHeader(_ text: String) -> NSTextField {
@@ -195,6 +206,29 @@ final class SettingsWindowController: NSWindowController {
         let row = NSStackView(views: [label, spacer, control])
         row.orientation = .horizontal
         row.alignment = .centerY
+        return row
+    }
+
+    private func makeHelperPermissionRow(title: String, statusLabel: NSTextField) -> NSView {
+        let titleLabel = NSTextField(labelWithString: title)
+        titleLabel.font = .systemFont(ofSize: 11.5)
+
+        uninstallHelperBtn.bezelStyle = .rounded
+        uninstallHelperBtn.controlSize = .small
+        uninstallHelperBtn.target = self
+        uninstallHelperBtn.action = #selector(handleUninstallHelper)
+
+        let openBtn = NSButton(title: "Login Items", target: self, action: #selector(openLoginItems))
+        openBtn.bezelStyle = .rounded
+        openBtn.controlSize = .small
+
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let row = NSStackView(views: [titleLabel, spacer, statusLabel, uninstallHelperBtn, openBtn])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 6
         return row
     }
 

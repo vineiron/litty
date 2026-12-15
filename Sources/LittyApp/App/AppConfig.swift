@@ -20,6 +20,8 @@ struct AppConfig: Sendable, Equatable {
     var windowTilingEnabled: Bool
     var cleanModeEnabled: Bool
     var screenshotEnabled: Bool
+    var batteryLimitPercent: Int
+    var lidAwakeDurationSeconds: Int
     var safetyLimits: SafetyLimits
 
     static let defaultsKeyPrefix = "dev.litty.config."
@@ -28,11 +30,19 @@ struct AppConfig: Sendable, Equatable {
         let modeRaw = defaults.string(forKey: defaultsKeyPrefix + "menuBarMode") ?? MenuBarDisplayMode.iconOnly.rawValue
         let mode = MenuBarDisplayMode(rawValue: modeRaw) ?? .iconOnly
 
+        let savedLimit = defaults.integer(forKey: defaultsKeyPrefix + "batteryLimitPercent")
+        let limit = (savedLimit >= 50 && savedLimit <= 95) ? savedLimit : 80
+
+        let hasDuration = defaults.object(forKey: defaultsKeyPrefix + "lidAwakeDurationSeconds") != nil
+        let duration = hasDuration ? defaults.integer(forKey: defaultsKeyPrefix + "lidAwakeDurationSeconds") : 7200
+
         return AppConfig(
             menuBarMode: mode,
             windowTilingEnabled: defaults.bool(forKey: defaultsKeyPrefix + "windowTilingEnabled"),
             cleanModeEnabled: defaults.bool(forKey: defaultsKeyPrefix + "cleanModeEnabled"),
             screenshotEnabled: defaults.bool(forKey: defaultsKeyPrefix + "screenshotEnabled"),
+            batteryLimitPercent: limit,
+            lidAwakeDurationSeconds: duration,
             safetyLimits: .default
         )
     }
@@ -42,5 +52,7 @@ struct AppConfig: Sendable, Equatable {
         defaults.set(windowTilingEnabled, forKey: Self.defaultsKeyPrefix + "windowTilingEnabled")
         defaults.set(cleanModeEnabled, forKey: Self.defaultsKeyPrefix + "cleanModeEnabled")
         defaults.set(screenshotEnabled, forKey: Self.defaultsKeyPrefix + "screenshotEnabled")
+        defaults.set(batteryLimitPercent, forKey: Self.defaultsKeyPrefix + "batteryLimitPercent")
+        defaults.set(lidAwakeDurationSeconds, forKey: Self.defaultsKeyPrefix + "lidAwakeDurationSeconds")
     }
 }

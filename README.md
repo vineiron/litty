@@ -13,7 +13,7 @@
 - **M1 (Done):** Window Tiling (`Ctrl+Opt` halves, simultaneous/chained quarters, `Enter` fill/restore)
 - **M2 (Done):** Physical Clean Mode (lock keyboard, media keys, trackpad + pure-black dust-check overlay + hold `Esc` 2.5s to unlock)
 - **M3 (Done):** Screenshot & Fast Annotator (zero-Accessibility Carbon hotkeys, `ScreenCaptureKit` freeze overlay, Metal blur + Line/Arrow/Draw, `Esc` Retina PNG clipboard copy, `Cmd+S` save)
-- **M4:** Opt-In Privileged Hardware Core (`SMAppService` + signed XPC) — Lid-Closed Keep-Awake, Fan Control, Battery Charge Limit
+- **M4 (Done):** Opt-In Privileged Hardware Core (`LittyHelper` via `SMAppService` + signed XPC + `SafetyWatchdog`) — Lid-Closed Keep-Awake, Fan Control, Battery Charge Limit
 
 ## Build & Run
 

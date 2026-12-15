@@ -11,6 +11,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let readPermissions: () -> PermissionSnapshot?
     private let readWindowTilingState: () -> (enabledInConfig: Bool, isTapActive: Bool)
     private let readScreenshotEnabled: () -> Bool
+    private let readHardwareControlState: () -> HardwareControlState?
 
     private var pollTimer: Timer?
 
@@ -20,10 +21,16 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         readPermissions: @escaping () -> PermissionSnapshot?,
         readWindowTilingState: @escaping () -> (enabledInConfig: Bool, isTapActive: Bool),
         readScreenshotEnabled: @escaping () -> Bool,
+        readHardwareControlState: @escaping () -> HardwareControlState?,
         onToggleWindowTiling: @escaping (Bool) -> Void,
         onToggleScreenshotHotkeys: @escaping (Bool) -> Void,
         onCaptureScreenshot: @escaping (ScreenshotModule.CaptureKind) -> Void,
         onStartCleanMode: @escaping () -> Void,
+        onEnableHelper: @escaping () -> Void,
+        onToggleBatteryLimit: @escaping (Bool, Int) -> Void,
+        onSetFansAuto: @escaping () -> Void,
+        onSetFansManual: @escaping (Double, [FanSnapshot]) -> Void,
+        onToggleLidAwake: @escaping (Bool, Int) -> Void,
         onOpenAccessibilitySettings: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
         onQuit: @escaping () -> Void
@@ -33,6 +40,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.readPermissions = readPermissions
         self.readWindowTilingState = readWindowTilingState
         self.readScreenshotEnabled = readScreenshotEnabled
+        self.readHardwareControlState = readHardwareControlState
 
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.popover = NSPopover()
@@ -41,6 +49,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             onToggleScreenshotHotkeys: onToggleScreenshotHotkeys,
             onCaptureScreenshot: onCaptureScreenshot,
             onStartCleanMode: onStartCleanMode,
+            onEnableHelper: onEnableHelper,
+            onToggleBatteryLimit: onToggleBatteryLimit,
+            onSetFansAuto: onSetFansAuto,
+            onSetFansManual: onSetFansManual,
+            onToggleLidAwake: onToggleLidAwake,
             onOpenAccessibilitySettings: onOpenAccessibilitySettings,
             onOpenSettings: onOpenSettings,
             onQuit: onQuit
@@ -91,7 +104,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func configurePopover() {
-        popover.contentSize = NSSize(width: 326, height: 575)
+        popover.contentSize = NSSize(width: 336, height: 675)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
@@ -145,7 +158,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         pollTimer = nil
     }
 
-    private func refreshNow() {
+    func refreshNow() {
         guard let snapshot = readTelemetry() else { return }
         updateStatusBarTitle(from: snapshot)
         if popover.isShown {
@@ -155,7 +168,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 permissions: readPermissions(),
                 windowTilingEnabled: tilingState.enabledInConfig,
                 windowTilingActive: tilingState.isTapActive,
-                screenshotHotkeysEnabled: readScreenshotEnabled()
+                screenshotHotkeysEnabled: readScreenshotEnabled(),
+                hardwareControl: readHardwareControlState()
             )
         }
     }

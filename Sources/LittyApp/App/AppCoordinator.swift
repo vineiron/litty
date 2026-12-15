@@ -7,16 +7,18 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private let telemetryReader = HardwareTelemetryReader()
     private let permissionManager = PermissionManager()
     private let inputTapEngine = InputTapEngine()
+    private let helperXPCClient = HelperXPCClient()
     private var windowTilingModule: WindowTilingModule?
     private var cleanModeModule: CleanModeModule?
     private var screenshotModule: ScreenshotModule?
+    private var hardwareControlModule: HardwareControlModule?
     private var config = AppConfig.load()
 
     private var menuBarController: MenuBarController?
     private var settingsWindowController: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        logger.notice("Litty starting (M3 — Pure AppKit + Tiling + Clean Mode + Screenshot)")
+        logger.notice("Litty starting (M4 — Full 6-Module Suite)")
 
         let tiling = WindowTilingModule(
             inputTapEngine: inputTapEngine,
@@ -42,7 +44,17 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         let screenshot = ScreenshotModule(permissionManager: permissionManager)
         self.screenshotModule = screenshot
 
-        // Restore saved modules silently (never prompt on launch).
+        let hwControl = HardwareControlModule(
+            xpcClient: helperXPCClient,
+            permissionManager: permissionManager,
+            config: config
+        )
+        hwControl.onStateChanged = { [weak self] in
+            self?.menuBarController?.refreshNow()
+        }
+        self.hardwareControlModule = hwControl
+
+        // Restore saved user-space modules silently (never prompt on launch).
         if config.windowTilingEnabled {
             _ = tiling.setEnabled(true, promptIfNeeded: false)
         }
@@ -64,6 +76,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             readScreenshotEnabled: { [weak self] in
                 self?.config.screenshotEnabled ?? false
             },
+            readHardwareControlState: { [weak self] in
+                self?.hardwareControlModule?.refreshHelperStatus()
+                return self?.hardwareControlModule?.state
+            },
             onToggleWindowTiling: { [weak self] enabled in
                 self?.handleToggleWindowTiling(enabled)
             },
@@ -75,6 +91,27 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             },
             onStartCleanMode: { [weak self] in
                 self?.handleStartCleanMode()
+            },
+            onEnableHelper: { [weak self] in
+                self?.hardwareControlModule?.enableHelper()
+            },
+            onToggleBatteryLimit: { [weak self] enabled, limit in
+                guard let self else { return }
+                self.config.batteryLimitPercent = limit
+                self.config.save()
+                self.hardwareControlModule?.setBatteryChargeLimit(enabled: enabled, limitPercent: limit)
+            },
+            onSetFansAuto: { [weak self] in
+                self?.hardwareControlModule?.setFansAuto()
+            },
+            onSetFansManual: { [weak self] percent, fans in
+                self?.hardwareControlModule?.setFansManual(percent: percent, fans: fans)
+            },
+            onToggleLidAwake: { [weak self] enabled, durationSeconds in
+                guard let self else { return }
+                self.config.lidAwakeDurationSeconds = durationSeconds
+                self.config.save()
+                self.hardwareControlModule?.setLidClosedAwake(enabled: enabled, durationSeconds: durationSeconds)
             },
             onOpenAccessibilitySettings: { [weak self] in
                 self?.permissionManager.openAccessibilitySettings()
@@ -94,6 +131,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         cleanModeModule?.shutdown()
         screenshotModule?.shutdown()
         windowTilingModule?.shutdown()
+        hardwareControlModule?.shutdown()
         menuBarController?.shutdown()
     }
 
@@ -143,6 +181,9 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             settingsWindowController = SettingsWindowController(
                 config: config,
                 permissionManager: permissionManager,
+                onUninstallHelper: { [weak self] in
+                    self?.hardwareControlModule?.uninstallHelper()
+                },
                 onConfigChanged: { [weak self] updated in
                     guard let self else { return }
                     self.config = updated
