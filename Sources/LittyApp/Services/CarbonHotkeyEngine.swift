@@ -8,7 +8,7 @@ final class CarbonHotkeyEngine {
     enum HotkeyID: UInt32, CaseIterable {
         case captureFullscreen = 1
         case captureArea = 2
-        case captureWindow = 3
+        case captureOCR = 3
     }
 
     private static let signature: OSType = 0x4C54_5459 // 'LTTY'

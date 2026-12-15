@@ -198,6 +198,19 @@ enum LittyTheme {
         image.accessibilityDescription = accessibilityDescription
         return image
     }
+
+    static func makeBrandTintedImage(pointSize: CGFloat, color: NSColor, accessibilityDescription: String) -> NSImage {
+        let size = NSSize(width: pointSize, height: pointSize)
+        let image = NSImage(size: size, flipped: true) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            let box = rect.insetBy(dx: pointSize * 0.07, dy: pointSize * 0.07)
+            drawBrandMark(in: ctx, rect: box, color: color.cgColor)
+            return true
+        }
+        image.isTemplate = false
+        image.accessibilityDescription = accessibilityDescription
+        return image
+    }
 }
 
 // MARK: - Brand Mark View
@@ -225,18 +238,26 @@ final class LittyBrandMarkView: NSView {
     }
 }
 
-// MARK: - Visual Battery Charge Bar (with Cap Marker)
+// MARK: - Interactive Visual Battery Cap Bar
 
-/// Sleek 6pt visual battery bar showing current charge and a crisp vertical cap tick when Charge Limit is active.
+/// Direct-manipulation visual battery gauge (`16 pt` hit target, `7 pt` bar).
+/// Drag anywhere along the bar to snap Charge Limit in 5% steps (60%–90%) and commit on release.
 final class LittyBatteryBarView: NSView {
+    var onPreviewLimit: ((Int) -> Void)?
+    var onCommitLimit: ((Int) -> Void)?
+
     private var chargeFraction: CGFloat = 0
-    private var limitFraction: CGFloat = 0.8
+    private var limitPercent: Int = 80
     private var isLimitActive: Bool = false
+    private var isInteractive: Bool = false
+    private(set) var isDragging: Bool = false
+    private var isHovered: Bool = false
+    private var trackingArea: NSTrackingArea?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         translatesAutoresizingMaskIntoConstraints = false
-        heightAnchor.constraint(equalToConstant: 10).isActive = true
+        heightAnchor.constraint(equalToConstant: 16).isActive = true
     }
 
     @available(*, unavailable)
@@ -246,17 +267,82 @@ final class LittyBatteryBarView: NSView {
 
     override var isOpaque: Bool { false }
 
-    func update(chargePercent: Int?, limitPercent: Int, isLimitActive: Bool) {
+    func update(chargePercent: Int?, limitPercent: Int, isLimitActive: Bool, interactive: Bool) {
+        self.isInteractive = interactive
+        guard !isDragging else { return }
         let nextCharge = chargePercent.map { CGFloat(min(max($0, 0), 100)) / 100.0 } ?? 0
-        let nextLimit = CGFloat(min(max(limitPercent, 50), 95)) / 100.0
+        let nextLimit = min(max(limitPercent, 60), 90)
         if abs(nextCharge - chargeFraction) > 0.001
-            || abs(nextLimit - limitFraction) > 0.001
+            || nextLimit != self.limitPercent
             || self.isLimitActive != isLimitActive
         {
             self.chargeFraction = nextCharge
-            self.limitFraction = nextLimit
+            self.limitPercent = nextLimit
             self.isLimitActive = isLimitActive
             needsDisplay = true
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingArea { removeTrackingArea(existing) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil {
+            isHovered = false
+            isDragging = false
+            needsDisplay = true
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        if isInteractive { NSCursor.resizeLeftRight.set() }
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        if !isDragging { NSCursor.arrow.set() }
+        needsDisplay = true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isInteractive else { return }
+        isDragging = true
+        isLimitActive = true
+        updateDrag(from: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard isDragging else { return }
+        updateDrag(from: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard isDragging else { return }
+        updateDrag(from: event)
+        isDragging = false
+        if !isHovered { NSCursor.arrow.set() }
+        needsDisplay = true
+        onCommitLimit?(limitPercent)
+    }
+
+    private func updateDrag(from event: NSEvent) {
+        let loc = convert(event.locationInWindow, from: nil)
+        let rawPct = (Double(loc.x) / max(1.0, Double(bounds.width))) * 100.0
+        let snapped = Int((rawPct / 5.0).rounded()) * 5
+        let clamped = min(max(snapped, 60), 90)
+        if clamped != limitPercent || !isLimitActive {
+            limitPercent = clamped
+            isLimitActive = true
+            needsDisplay = true
+            onPreviewLimit?(clamped)
         }
     }
 
@@ -264,7 +350,7 @@ final class LittyBatteryBarView: NSView {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let dark = LittyTheme.isDark(effectiveAppearance)
 
-        let barH: CGFloat = 6
+        let barH: CGFloat = 7
         let barRect = CGRect(x: 0, y: (bounds.height - barH) / 2, width: bounds.width, height: barH)
         let radius = barH / 2
 
@@ -291,14 +377,144 @@ final class LittyBatteryBarView: NSView {
             ctx.fillPath()
         }
 
-        // Crisp vertical cap marker when Charge Limit is enabled
-        if isLimitActive {
-            let tickX = barRect.minX + barRect.width * limitFraction
-            let tickRect = CGRect(x: tickX - 1.25, y: 0, width: 2.5, height: bounds.height)
-            let tickColor = dark ? NSColor.white : NSColor(white: 0.12, alpha: 1)
-            ctx.addPath(CGPath(roundedRect: tickRect, cornerWidth: 1.25, cornerHeight: 1.25, transform: nil))
+        // Draggable vertical cap handle (visible when limit is active OR subtly previewed on hover)
+        if isLimitActive || (isInteractive && isHovered) {
+            let limitFrac = CGFloat(limitPercent) / 100.0
+            let tickW: CGFloat = (isDragging || isHovered) ? 4.0 : 3.0
+            let tickH: CGFloat = (isDragging || isHovered) ? 14.0 : 12.0
+            let tickX = min(max(tickW / 2, barRect.minX + barRect.width * limitFrac), bounds.width - tickW / 2)
+            let tickRect = CGRect(x: tickX - tickW / 2, y: (bounds.height - tickH) / 2, width: tickW, height: tickH)
+            let alpha: CGFloat = isLimitActive ? 1.0 : 0.45
+            let tickColor = (dark ? NSColor.white : NSColor(white: 0.12, alpha: 1)).withAlphaComponent(alpha)
+            ctx.addPath(CGPath(roundedRect: tickRect, cornerWidth: tickW / 2, cornerHeight: tickW / 2, transform: nil))
             ctx.setFillColor(tickColor.cgColor)
             ctx.fillPath()
+        }
+    }
+}
+
+// MARK: - Minimal Native Duration Pill (Popup Menu without chunky NSPopUpButton chrome)
+
+final class LittyDurationPillButton: NSView {
+    struct Option {
+        let title: String
+        let value: Int
+    }
+
+    private let options: [Option]
+    private let onSelect: (Int) -> Void
+    private var selectedValue: Int
+
+    private let titleLabel = NSTextField(labelWithString: "")
+    private let chevronView = NSImageView()
+    private var trackingArea: NSTrackingArea?
+    private var isHovered: Bool = false
+
+    init(options: [Option], initialValue: Int, onSelect: @escaping (Int) -> Void) {
+        self.options = options
+        self.selectedValue = initialValue
+        self.onSelect = onSelect
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = LittyTheme.pillRadius
+        layer?.cornerCurve = .continuous
+        translatesAutoresizingMaskIntoConstraints = false
+
+        titleLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
+        titleLabel.textColor = .secondaryLabelColor
+
+        let cfg = NSImage.SymbolConfiguration(pointSize: 8.5, weight: .semibold)
+        chevronView.image = NSImage(systemSymbolName: "chevron.up.chevron.down", accessibilityDescription: "Choose duration")?
+            .withSymbolConfiguration(cfg)
+        chevronView.contentTintColor = .tertiaryLabelColor
+        chevronView.translatesAutoresizingMaskIntoConstraints = false
+
+        let row = NSStackView(views: [titleLabel, chevronView])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 3
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 21),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            row.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+
+        select(value: initialValue)
+        updateColors()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    func select(value: Int) {
+        selectedValue = value
+        if let match = options.first(where: { $0.value == value }) {
+            titleLabel.stringValue = match.title
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingArea { removeTrackingArea(existing) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil {
+            isHovered = false
+            updateColors()
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        updateColors()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        updateColors()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let menu = NSMenu()
+        for option in options {
+            let item = NSMenuItem(title: option.title, action: #selector(menuItemPicked(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = option.value
+            item.state = (option.value == selectedValue) ? .on : .off
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: self)
+    }
+
+    @objc private func menuItemPicked(_ sender: NSMenuItem) {
+        select(value: sender.tag)
+        onSelect(sender.tag)
+    }
+
+    private func updateColors() {
+        let dark = LittyTheme.isDark(effectiveAppearance)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = isHovered
+                ? LittyTheme.surfaceCardHover(dark: dark).cgColor
+                : NSColor.clear.cgColor
+            titleLabel.textColor = isHovered ? .labelColor : .secondaryLabelColor
+            chevronView.contentTintColor = isHovered ? .secondaryLabelColor : .tertiaryLabelColor
         }
     }
 }

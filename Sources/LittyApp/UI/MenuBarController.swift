@@ -13,7 +13,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let readScreenshotEnabled: () -> Bool
     private let readHardwareControlState: () -> HardwareControlState?
 
+    private let defaultBrandImage: NSImage
+    private let lidAwakeBrandImage: NSImage
+    private var isLidAwakeIconActive: Bool = false
+
     private var pollTimer: Timer?
+    private var outsideClickMonitor: Any?
+    private var resignActiveObserver: NSObjectProtocol?
 
     init(
         config: AppConfig,
@@ -40,6 +46,17 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.readWindowTilingState = readWindowTilingState
         self.readScreenshotEnabled = readScreenshotEnabled
         self.readHardwareControlState = readHardwareControlState
+
+        let channelName = LittyChannel.currentMainBundle.displayName
+        self.defaultBrandImage = LittyTheme.makeBrandTemplateImage(
+            pointSize: 17,
+            accessibilityDescription: channelName
+        )
+        self.lidAwakeBrandImage = LittyTheme.makeBrandTintedImage(
+            pointSize: 17,
+            color: NSColor(red: 1.0, green: 0.624, blue: 0.039, alpha: 1.0),
+            accessibilityDescription: "\(channelName) — Lid-Closed Awake Active"
+        )
 
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.popover = NSPopover()
@@ -79,6 +96,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     func shutdown() {
         stopTimer()
+        removeDismissMonitors()
         if popover.isShown {
             popover.performClose(nil)
         }
@@ -87,13 +105,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
-        let channel = LittyChannel.currentMainBundle
-        let image = LittyTheme.makeBrandTemplateImage(
-            pointSize: 17,
-            accessibilityDescription: channel.displayName
-        )
-
-        button.image = image
+        button.image = defaultBrandImage
         button.imagePosition = .imageLeading
         button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         button.target = self
@@ -101,7 +113,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func configurePopover() {
-        popover.contentSize = NSSize(width: LittyTheme.popoverWidth, height: 390)
+        popover.contentSize = NSSize(width: LittyTheme.popoverWidth, height: 376)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
@@ -124,15 +136,46 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         }
     }
 
-    // MARK: - NSPopoverDelegate
+    // MARK: - NSPopoverDelegate & Reliable Auto-Dismiss
 
     func popoverDidShow(_ notification: Notification) {
         NSApp.activate()
         popover.contentViewController?.view.window?.makeKey()
+        installDismissMonitors()
     }
 
     func popoverDidClose(_ notification: Notification) {
+        removeDismissMonitors()
         updatePollingState()
+    }
+
+    private func installDismissMonitors() {
+        removeDismissMonitors()
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            Task { @MainActor in
+                self?.closePopover()
+            }
+        }
+        resignActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.closePopover()
+            }
+        }
+    }
+
+    private func removeDismissMonitors() {
+        if let monitor = outsideClickMonitor {
+            NSEvent.removeMonitor(monitor)
+            outsideClickMonitor = nil
+        }
+        if let observer = resignActiveObserver {
+            NotificationCenter.default.removeObserver(observer)
+            resignActiveObserver = nil
+        }
     }
 
     // MARK: - Zero-Idle Polling Management
@@ -165,6 +208,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func refreshNow() {
+        let hwState = readHardwareControlState()
+        updateStatusBarIcon(lidAwakeActive: hwState?.lidAwakeEnabled == true)
+
         guard let snapshot = readTelemetry() else { return }
         updateStatusBarTitle(from: snapshot)
         if popover.isShown {
@@ -175,9 +221,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 windowTilingEnabled: tilingState.enabledInConfig,
                 windowTilingActive: tilingState.isTapActive,
                 screenshotHotkeysEnabled: readScreenshotEnabled(),
-                hardwareControl: readHardwareControlState()
+                hardwareControl: hwState
             )
         }
+    }
+
+    private func updateStatusBarIcon(lidAwakeActive: Bool) {
+        guard lidAwakeActive != isLidAwakeIconActive else { return }
+        isLidAwakeIconActive = lidAwakeActive
+        statusItem.button?.image = lidAwakeActive ? lidAwakeBrandImage : defaultBrandImage
     }
 
     private func updateStatusBarTitle(from telemetry: HardwareTelemetry) {

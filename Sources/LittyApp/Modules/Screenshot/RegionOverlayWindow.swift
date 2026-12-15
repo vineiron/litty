@@ -1,16 +1,15 @@
 import AppKit
 import LittyCore
 
-/// Interactive freeze-screen overlay supporting both Area Selection and Window Picking.
+/// Interactive freeze-screen overlay for Area Screenshot and Text OCR selection.
 final class RegionOverlayController {
     enum Mode {
         case areaSelection
-        case windowPicker(windows: [PickableWindow])
+        case ocrSelection
     }
 
     enum Result {
-        case cropped(CapturedImage)
-        case pickedWindow(PickableWindow)
+        case cropped(image: CapturedImage, screen: NSScreen)
         case cancelled
     }
 
@@ -129,7 +128,6 @@ private final class OverlayScreenWindow: NSWindow {
         )
 
         setFrame(buffer.screen.frame, display: true)
-        // Stay above normal windows & menu bar, while below macOS critical system dialogs.
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         isOpaque = true
@@ -143,7 +141,7 @@ private final class OverlayScreenWindow: NSWindow {
     override var canBecomeMain: Bool { true }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { // Escape cancels selection
+        if event.keyCode == 53 {
             overlayView.cancel()
         }
     }
@@ -156,8 +154,6 @@ private final class OverlaySelectionView: NSView {
 
     private var dragStart: CGPoint?
     private var dragCurrent: CGPoint?
-    private var hoveredWindow: PickableWindow?
-    private var trackingArea: NSTrackingArea?
 
     init(
         buffer: FrozenScreenBuffer,
@@ -178,21 +174,6 @@ private final class OverlaySelectionView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let existing = trackingArea {
-            removeTrackingArea(existing)
-        }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseMoved, .activeAlways, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        trackingArea = area
-    }
-
     func cancel() {
         onComplete(.cancelled)
     }
@@ -201,43 +182,21 @@ private final class OverlaySelectionView: NSView {
         cancel()
     }
 
-    override func mouseMoved(with event: NSEvent) {
-        guard case let .windowPicker(windows) = mode else { return }
-        let globalPoint = CGPoint(
-            x: buffer.screen.frame.origin.x + event.locationInWindow.x,
-            y: buffer.screen.frame.origin.y + event.locationInWindow.y
-        )
-        let match = windows.first(where: { $0.cocoaFrame.contains(globalPoint) })
-        if match?.scWindow.windowID != hoveredWindow?.scWindow.windowID {
-            hoveredWindow = match
-            needsDisplay = true
-        }
-    }
-
     override func mouseDown(with event: NSEvent) {
-        switch mode {
-        case .areaSelection:
-            let pt = convert(event.locationInWindow, from: nil)
-            dragStart = pt
-            dragCurrent = pt
-            needsDisplay = true
-        case .windowPicker:
-            if let hoveredWindow {
-                onComplete(.pickedWindow(hoveredWindow))
-            } else {
-                cancel()
-            }
-        }
+        let pt = convert(event.locationInWindow, from: nil)
+        dragStart = pt
+        dragCurrent = pt
+        needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard case .areaSelection = mode, dragStart != nil else { return }
+        guard dragStart != nil else { return }
         dragCurrent = convert(event.locationInWindow, from: nil)
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard case .areaSelection = mode, let start = dragStart else { return }
+        guard let start = dragStart else { return }
         let end = convert(event.locationInWindow, from: nil)
         let rect = AnnotationRenderer.normalizedRect(from: start, to: end)
         dragStart = nil
@@ -264,7 +223,7 @@ private final class OverlaySelectionView: NSView {
             return
         }
 
-        onComplete(.cropped(CapturedImage(cgImage: cropped, scaleFactor: scale)))
+        onComplete(.cropped(image: CapturedImage(cgImage: cropped, scaleFactor: scale), screen: buffer.screen))
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -277,58 +236,37 @@ private final class OverlaySelectionView: NSView {
         ctx.setFillColor(NSColor.black.withAlphaComponent(0.36).cgColor)
         ctx.fill(bounds)
 
-        switch mode {
-        case .areaSelection:
-            guard let start = dragStart, let current = dragCurrent else {
-                drawTopHint("Drag to select area · Esc to cancel", in: ctx)
-                return
-            }
-            let selection = AnnotationRenderer.normalizedRect(from: start, to: current)
-            guard selection.width > 1, selection.height > 1 else { return }
+        guard let start = dragStart, let current = dragCurrent else {
+            let hint = (mode == .ocrSelection)
+                ? "Drag over text to copy · Esc to cancel"
+                : "Drag to select area · Esc to cancel"
+            drawTopHint(hint, in: ctx)
+            return
+        }
 
-            // Re-draw crisp un-dimmed frozen image inside selection cutout
-            ctx.saveGState()
-            ctx.clip(to: selection)
-            ctx.draw(buffer.image, in: bounds)
-            ctx.restoreGState()
+        let selection = AnnotationRenderer.normalizedRect(from: start, to: current)
+        guard selection.width > 1, selection.height > 1 else { return }
 
-            // Crisp 1-pixel border
-            let pixelWidth = 1.0 / max(1.0, buffer.scaleFactor)
+        // Re-draw crisp un-dimmed frozen image inside selection cutout
+        ctx.saveGState()
+        ctx.clip(to: selection)
+        ctx.draw(buffer.image, in: bounds)
+        ctx.restoreGState()
+
+        // Crisp 1-pixel border (control blue tint for OCR, crisp white for Screenshot)
+        let pixelWidth = 1.0 / max(1.0, buffer.scaleFactor)
+        if mode == .ocrSelection {
+            ctx.setStrokeColor(NSColor(red: 0.039, green: 0.518, blue: 1.0, alpha: 0.95).cgColor)
+            ctx.setLineWidth(1.5)
+            ctx.stroke(selection.insetBy(dx: 0.75, dy: 0.75))
+            drawSizeBadge("OCR", near: selection)
+        } else {
             ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.95).cgColor)
             ctx.setLineWidth(pixelWidth)
             ctx.stroke(selection.insetBy(dx: pixelWidth / 2.0, dy: pixelWidth / 2.0))
-
-            // Live pixel dimension pill
             let pxW = Int((selection.width * buffer.scaleFactor).rounded())
             let pxH = Int((selection.height * buffer.scaleFactor).rounded())
             drawSizeBadge("\(pxW) × \(pxH)", near: selection)
-
-        case .windowPicker:
-            guard let hovered = hoveredWindow else {
-                drawTopHint("Click a window to capture · Esc to cancel", in: ctx)
-                return
-            }
-            let localRect = CGRect(
-                x: hovered.cocoaFrame.origin.x - buffer.screen.frame.origin.x,
-                y: hovered.cocoaFrame.origin.y - buffer.screen.frame.origin.y,
-                width: hovered.cocoaFrame.width,
-                height: hovered.cocoaFrame.height
-            ).intersection(bounds)
-
-            guard !localRect.isNull else { return }
-
-            ctx.saveGState()
-            ctx.clip(to: localRect)
-            ctx.draw(buffer.image, in: bounds)
-            ctx.restoreGState()
-
-            ctx.setFillColor(NSColor.systemBlue.withAlphaComponent(0.14).cgColor)
-            ctx.fill(localRect)
-            ctx.setStrokeColor(NSColor.systemBlue.withAlphaComponent(0.95).cgColor)
-            ctx.setLineWidth(2.0)
-            ctx.stroke(localRect.insetBy(dx: 1, dy: 1))
-
-            drawTopHint(hovered.title, in: ctx)
         }
     }
 

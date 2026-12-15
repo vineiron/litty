@@ -173,7 +173,7 @@ final class SettingsWindowController: NSWindowController {
         launchAtLoginHint.isHidden = true
 
         let row1 = makeSimpleRow("Menu Bar", control: menuBarPopup)
-        let row2 = makeSimpleRow("Screenshot Hotkeys", control: screenshotHotkeysSwitch)
+        let row2 = makeSimpleRow("Capture Hotkeys", control: screenshotHotkeysSwitch)
         let row3 = makeSimpleRow("Launch at Login", control: launchAtLoginSwitch)
         let sep1 = LittyHairlineDivider()
         let sep2 = LittyHairlineDivider()
@@ -240,7 +240,7 @@ final class SettingsWindowController: NSWindowController {
             ("Fill & Restore Window", "⌃ ⌥ ↵"),
             ("Capture Area", "⌘ ⇧ 2"),
             ("Capture Screen", "⌘ ⇧ 1"),
-            ("Capture Window", "⌘ ⇧ 6"),
+            ("Capture Text (OCR)", "⌃ ⌥ ⌘ O"),
             ("Annotator Tools", "V L A R D B · [ ]"),
             ("Annotator Copy / Save", "Esc · ⌘ S"),
             ("Clean Mode Unlock", "Hold Esc · ⌘ ⌥ ⌃ Esc"),

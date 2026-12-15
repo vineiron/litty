@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Litty Design System — v2.0 (Pure Apple Native)</title>
+  <title>Litty Design System — v2.1 (Pure Apple Native)</title>
   <style>
     /* =========================================================================
        LITTY DESIGN SYSTEM v2.0 — TOKENS (1:1 Parity with DesignSystem.swift)
@@ -484,18 +484,20 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    /* Visual Battery Bar with Cap Tick (LittyBatteryBarView) */
+    /* Visual Battery Bar with Draggable Cap Handle (LittyBatteryBarView) */
     .battery-bar-wrap {
       position: relative;
-      height: 10px;
+      height: 16px;
       width: 100%;
       display: flex;
       align-items: center;
+      cursor: ew-resize;
+      touch-action: none;
     }
 
     .battery-track {
       width: 100%;
-      height: 6px;
+      height: 7px;
       border-radius: 99px;
       background: var(--track-bg);
       overflow: hidden;
@@ -513,13 +515,59 @@
 
     .battery-cap-tick {
       position: absolute;
-      top: 0;
-      width: 2.5px;
-      height: 10px;
+      top: 50%;
+      width: 3.5px;
+      height: 13px;
       border-radius: 2px;
       background: var(--tick-color);
-      transform: translateX(-50%);
-      transition: left var(--dur-state) var(--ease-out), opacity var(--dur-state) var(--ease-out);
+      transform: translate(-50%, -50%);
+      transition: opacity var(--dur-state) var(--ease-out), width 110ms var(--ease-out), height 110ms var(--ease-out);
+      pointer-events: none;
+    }
+
+    .battery-bar-wrap:hover .battery-cap-tick {
+      width: 4px;
+      height: 14px;
+    }
+
+    .menubar-strip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 99px;
+      background: color-mix(in srgb, var(--popover-bg) 88%, transparent);
+      border: 1px solid var(--hairline);
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+
+    .menubar-strip svg {
+      transition: color var(--dur-state) var(--ease-out);
+      color: var(--ink-1);
+    }
+
+    .menubar-strip.awake svg { color: var(--accent-caution); }
+
+    .dur-pill {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-2);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      height: 21px;
+      padding: 0 7px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+    }
+
+    .dur-pill:hover {
+      background: var(--surface-card-hover);
+      color: var(--ink-1);
     }
 
     /* Control Center Capsule Slider (LittyCapsuleSlider) */
@@ -1176,7 +1224,7 @@
         <circle cx="76.5" cy="23.5" r="10.75" fill="currentColor"/>
       </svg>
       <span>Litty Design System</span>
-      <span class="version-chip">v2.0 · Pure Apple Native</span>
+      <span class="version-chip">v2.1 · Pure Apple Native</span>
     </a>
 
     <nav class="topbar-nav">
@@ -1199,10 +1247,10 @@
       <div>
         <h1>Feels like Apple shipped it inside macOS.</h1>
         <p>
-          Design System v2.0 defines every token, instrument, and surface in <strong>Litty</strong> —
+          Design System v2.1 defines every token, instrument, and surface in <strong>Litty</strong> —
           matching <code>DesignSystem.swift</code>, <code>DashboardViewController.swift</code>,
-          <code>SettingsWindowController.swift</code>, <code>CleanOverlayWindow.swift</code>, and
-          <code>AnnotatorWindowController.swift</code> 1:1.
+          <code>MenuBarController.swift</code>, <code>SettingsWindowController.swift</code>,
+          <code>CleanOverlayWindow.swift</code>, and <code>AnnotatorWindowController.swift</code> 1:1.
         </p>
         <div class="hero-pills">
           <span class="meta-pill">100% Pure AppKit</span>
@@ -1241,48 +1289,44 @@
 
       <div class="playground-grid">
         <div class="stage-panel">
+          <div class="menubar-strip" id="menubarStrip" title="Live Menu Bar Icon State (full amber when Lid-Closed Awake is ON)">
+            <svg width="16" height="16" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+              <path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="currentColor" stroke-width="16.5" stroke-linecap="butt"/>
+              <circle cx="76.5" cy="23.5" r="10.75" fill="currentColor"/>
+            </svg>
+            <span id="menubarStateText">Menu Bar · Monochrome</span>
+          </div>
+
           <div class="litty-popover" id="livePopover">
-            <!-- Battery Block -->
-            <div class="pop-block">
+            <!-- Battery Block (2 lines: header + draggable cap bar) -->
+            <div class="pop-block" style="gap:6px;">
               <div class="pop-row">
                 <span class="block-title">Battery</span>
-                <span class="info-btn" id="batInfo" data-tip="Charging · 80.5% health · 323 cycles&#10;Battery temp: 33.4 °C · Load: 21.8 W&#10;SMC Backend: Apple Silicon CHTE">ⓘ</span>
+                <span class="info-btn" id="batInfo" data-tip="Charging · 80.5% health · 323 cycles&#10;Battery temp: 33.4 °C · Load: 21.8 W&#10;SMC Backend: Apple Silicon CHTE&#10;Drag bar to set Charge Limit (60–90%).">ⓘ</span>
                 <span class="pop-spacer"></span>
                 <span class="mono-val" id="batReadout">63% · +66.5W</span>
+                <button class="mac-switch" id="batLimitSwitch" role="switch" aria-checked="false" aria-label="Toggle Charge Limit"></button>
               </div>
 
-              <div class="battery-bar-wrap">
+              <div class="battery-bar-wrap" id="batBarWrap" title="Drag to set Charge Limit (60%–90% in 5% steps)">
                 <div class="battery-track">
                   <div class="battery-fill" id="batFill" style="width: 63%"></div>
                 </div>
                 <div class="battery-cap-tick" id="batTick" style="left: 80%; opacity: 0;"></div>
               </div>
-
-              <div class="pop-row" id="batLimitRow">
-                <span class="row-sub-label">Charge Limit</span>
-                <span class="pop-spacer"></span>
-                <select class="mini-select" id="batLimitSelect" aria-label="Battery Limit Percentage">
-                  <option value="60">60%</option>
-                  <option value="70">70%</option>
-                  <option value="75">75%</option>
-                  <option value="80" selected>80%</option>
-                  <option value="85">85%</option>
-                  <option value="90">90%</option>
-                </select>
-                <button class="mac-switch" id="batLimitSwitch" role="switch" aria-checked="false" aria-label="Toggle Charge Limit"></button>
-              </div>
             </div>
 
             <div class="pop-divider"></div>
 
-            <!-- Fans Block -->
+            <!-- Fans Block (Auto + Max + Control Center Capsule) -->
             <div class="pop-block">
-              <div class="pop-row">
+              <div class="pop-row" style="gap:5px;">
                 <span class="block-title">Fans</span>
-                <span class="mono-val muted" id="tempReadout">77°</span>
-                <span class="info-btn" id="fanInfo" data-tip="CPU Peak: 77.0 °C · GPU Peak: 67.0 °C&#10;Fan 1: 0 RPM (1200–5800) · Auto&#10;Manual fans auto-revert at ≥95°C or 10s crash.">ⓘ</span>
+                <span class="mono-val muted" id="tempReadout">71°</span>
+                <span class="info-btn" id="fanInfo" data-tip="CPU Peak: 71.0 °C · GPU Peak: 62.0 °C&#10;Fan 1: 1600 RPM (1200–5800) · Auto&#10;Manual fans auto-revert at ≥95°C or 10s crash.">ⓘ</span>
                 <span class="pop-spacer"></span>
                 <button class="accent-pill-btn active" id="fanAutoBtn" type="button">Auto</button>
+                <button class="accent-pill-btn" id="fanMaxBtn" type="button">Max</button>
               </div>
 
               <div class="capsule-slider" id="fanSlider" title="Drag to set manual fan speed">
@@ -1305,12 +1349,7 @@
                 <span class="row-title-med">Lid-Closed Awake</span>
                 <span class="info-btn" id="lidInfo" data-tip="Keeps Mac awake with lid closed.&#10;Auto-off at ≤20% unplugged, ≥42°C battery, or ≥95°C SoC.&#10;Reverts immediately on quit or within 15s if Litty crashes.">ⓘ</span>
                 <span class="pop-spacer"></span>
-                <select class="mini-select" id="lidSelect" aria-label="Lid-Closed Awake Duration">
-                  <option value="1h">1h</option>
-                  <option value="2h" selected>2h</option>
-                  <option value="4h">4h</option>
-                  <option value="∞">∞</option>
-                </select>
+                <button class="dur-pill" id="lidDurPill" type="button" title="Click to cycle duration (1h · 2h · 4h · ∞)">∞ ▾</button>
                 <button class="mac-switch" id="lidSwitch" role="switch" aria-checked="false" aria-label="Toggle Lid-Closed Awake"></button>
               </div>
 
@@ -1320,13 +1359,11 @@
                 <span class="pop-spacer"></span>
                 <button class="compact-pill-btn" id="enableHelperBtn" type="button">Enable</button>
               </div>
-
-              <div class="pop-feedback" id="popFeedback" style="display:none;"></div>
             </div>
 
             <div class="pop-divider"></div>
 
-            <!-- Native Menu Action Rows -->
+            <!-- Capture Group -->
             <div class="menu-actions">
               <button class="menu-row-btn" type="button" data-action="Capture Area (⌘ ⇧ 2)">
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2v10h10M2 4h10v10"/></svg>
@@ -1342,13 +1379,18 @@
                 <span class="sf-shortcut" data-hotkey="shot">⌘ ⇧ 1</span>
               </button>
 
-              <button class="menu-row-btn" type="button" data-action="Capture Window (⌘ ⇧ 6)">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 5.5h12"/></svg>
-                <span>Capture Window</span>
+              <button class="menu-row-btn" type="button" data-action="Capture Text · Apple Vision OCR (⌃ ⌥ ⌘ O)">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5V3.5A1.5 1.5 0 0 1 3.5 2H5M11 2h1.5A1.5 1.5 0 0 1 14 3.5V5M14 11v1.5a1.5 1.5 0 0 1-1.5 1.5H11M5 14H3.5A1.5 1.5 0 0 1 2 12.5V11M5 6h6M5 8.5h6M5 11h4"/></svg>
+                <span>Capture Text</span>
                 <span class="pop-spacer"></span>
-                <span class="sf-shortcut" data-hotkey="shot">⌘ ⇧ 6</span>
+                <span class="sf-shortcut" data-hotkey="shot">⌃ ⌥ ⌘ O</span>
               </button>
+            </div>
 
+            <div class="pop-divider"></div>
+
+            <!-- Workspace Utilities Group -->
+            <div class="menu-actions">
               <button class="menu-row-btn" type="button" data-action="Start Clean Mode (Hold Esc to unlock)">
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2l1.4 3.6L13 7l-3.6 1.4L8 12l-1.4-3.6L3 7l3.6-1.4L8 2z"/></svg>
                 <span>Clean Mode</span>
@@ -1435,7 +1477,7 @@
               </div>
               <div class="pop-divider"></div>
               <div class="s-row">
-                <span>Screenshot Hotkeys</span>
+                <span>Capture Hotkeys</span>
                 <button class="mac-switch" role="switch" aria-checked="true" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked')==='true'?'false':'true')"></button>
               </div>
               <div class="pop-divider"></div>
@@ -1476,7 +1518,7 @@
               <div class="pop-divider"></div>
               <div class="s-row"><span>Capture Screen</span><span class="sf-shortcut">⌘ ⇧ 1</span></div>
               <div class="pop-divider"></div>
-              <div class="s-row"><span>Capture Window</span><span class="sf-shortcut">⌘ ⇧ 6</span></div>
+              <div class="s-row"><span>Capture Text (OCR)</span><span class="sf-shortcut">⌃ ⌥ ⌘ O</span></div>
               <div class="pop-divider"></div>
               <div class="s-row"><span>Annotator Tools</span><span class="sf-shortcut">V L A R D B · [ ]</span></div>
               <div class="pop-divider"></div>
@@ -1662,10 +1704,11 @@
       motionBtn.setAttribute('aria-pressed', String(next));
     });
 
-    // Live Option 3 Popover State
+    // Live Option 3 Popover State (v2.1)
+    const lidDurations = ['1h', '2h', '4h', '∞'];
     const state = {
       charge: 63,
-      temp: 77,
+      temp: 71,
       helperEnabled: true,
       hotkeysEnabled: true,
       batLimitOn: false,
@@ -1673,7 +1716,7 @@
       fanManual: false,
       fanPct: 0,
       lidOn: false,
-      lidDur: '2h',
+      lidDurIdx: 3,
       tilingOn: true,
     };
 
@@ -1681,15 +1724,22 @@
     const log = (msg) => { el('simLog').textContent = msg; };
 
     function renderPopover() {
+      // Menu bar live indicator
+      el('menubarStrip').classList.toggle('awake', state.lidOn);
+      el('menubarStateText').textContent = state.lidOn ? 'Menu Bar · Full Amber (Awake)' : 'Menu Bar · Monochrome';
+
       // Battery
-      el('batLimitRow').style.display = state.helperEnabled ? 'flex' : 'none';
+      el('batLimitSwitch').style.display = state.helperEnabled ? 'inline-block' : 'none';
       el('batLimitSwitch').setAttribute('aria-checked', String(state.batLimitOn));
+      el('batBarWrap').style.cursor = state.helperEnabled ? 'ew-resize' : 'default';
       el('batFill').style.width = `${state.charge}%`;
       el('batFill').className = 'battery-fill' + (state.batLimitOn ? ' nominal' : (state.charge <= 20 ? ' caution' : ''));
       el('batTick').style.left = `${state.batLimitPct}%`;
       el('batTick').style.opacity = state.batLimitOn ? '1' : '0';
 
-      const power = state.batLimitOn && state.charge >= state.batLimitPct ? `Cap ${state.batLimitPct}%` : '+66.5W';
+      const power = state.batLimitOn
+        ? (state.charge >= state.batLimitPct ? `Cap ${state.batLimitPct}%` : `≤${state.batLimitPct}%`)
+        : '+66.5W';
       el('batReadout').textContent = `${state.charge}% · ${power}`;
       el('batReadout').className = 'mono-val' + (state.batLimitOn ? ' nominal' : (state.charge <= 20 ? ' caution' : ''));
 
@@ -1697,13 +1747,15 @@
       el('tempReadout').textContent = `${state.temp}°`;
       el('tempReadout').className = 'mono-val ' + (state.temp >= 90 ? 'danger' : state.temp >= 80 ? 'caution' : 'muted');
       el('fanAutoBtn').style.display = state.helperEnabled ? 'inline-flex' : 'none';
+      el('fanMaxBtn').style.display = state.helperEnabled ? 'inline-flex' : 'none';
       el('fanAutoBtn').classList.toggle('active', !state.fanManual);
+      el('fanMaxBtn').classList.toggle('active', state.fanManual && state.fanPct >= 99);
 
       const slider = el('fanSlider');
       slider.classList.toggle('manual', state.fanManual);
       slider.classList.toggle('high-fill', state.fanManual && state.fanPct > 78);
 
-      const autoPct = state.temp >= 82 ? Math.min(100, (state.temp - 76) * 5) : 0;
+      const autoPct = state.temp >= 70 ? Math.min(100, (state.temp - 62) * 3) : 0;
       const shownPct = state.fanManual ? state.fanPct : autoPct;
       el('fanFill').style.width = shownPct > 2 || state.fanManual ? `max(24px, ${shownPct}%)` : '0%';
       const rpm = Math.round(shownPct > 0 ? 1200 + (shownPct / 100) * 4600 : 0);
@@ -1715,6 +1767,7 @@
       // Lid Awake vs Helper Opt-in
       el('lidRow').style.display = state.helperEnabled ? 'flex' : 'none';
       el('helperOptRow').style.display = state.helperEnabled ? 'none' : 'flex';
+      el('lidDurPill').textContent = `${lidDurations[state.lidDurIdx]} ▾`;
       el('lidSwitch').setAttribute('aria-checked', String(state.lidOn));
       el('lidIcon').classList.toggle('caution', state.lidOn);
       el('lidInfo').classList.toggle('caution', state.lidOn);
@@ -1731,16 +1784,43 @@
       log(state.batLimitOn ? `Charge Limit ON (${state.batLimitPct}%)` : 'Charge Limit OFF');
     });
 
-    el('batLimitSelect').addEventListener('change', (e) => {
-      state.batLimitPct = Number(e.target.value);
+    // Interactive Battery Cap Bar 5% snap drag (60%–90%)
+    const batBarWrap = el('batBarWrap');
+    let draggingBat = false;
+    function updateBatFromPointer(e) {
+      if (!state.helperEnabled) return;
+      const rect = batBarWrap.getBoundingClientRect();
+      const rawPct = ((e.clientX - rect.left) / rect.width) * 100;
+      const snapped = Math.min(Math.max(Math.round(rawPct / 5) * 5, 60), 90);
+      state.batLimitOn = true;
+      state.batLimitPct = snapped;
       renderPopover();
-      log(`Charge Limit set to ${state.batLimitPct}%`);
+    }
+    batBarWrap.addEventListener('pointerdown', (e) => {
+      if (!state.helperEnabled) { log('Enable Hardware Helper to drag Charge Limit'); return; }
+      draggingBat = true;
+      batBarWrap.setPointerCapture(e.pointerId);
+      updateBatFromPointer(e);
+    });
+    batBarWrap.addEventListener('pointermove', (e) => { if (draggingBat) updateBatFromPointer(e); });
+    batBarWrap.addEventListener('pointerup', (e) => {
+      if (!draggingBat) return;
+      draggingBat = false;
+      updateBatFromPointer(e);
+      log(`Battery Charge Limit committed: ${state.batLimitPct}%`);
     });
 
     el('fanAutoBtn').addEventListener('click', () => {
       state.fanManual = false;
       renderPopover();
       log('Fans restored to macOS Auto (F0Md = 0)');
+    });
+
+    el('fanMaxBtn').addEventListener('click', () => {
+      state.fanManual = true;
+      state.fanPct = 100;
+      renderPopover();
+      log('Fans set to Max (100%)');
     });
 
     // Capsule Slider 1:1 Pointer Drag
@@ -1771,12 +1851,13 @@
     el('lidSwitch').addEventListener('click', () => {
       state.lidOn = !state.lidOn;
       renderPopover();
-      log(state.lidOn ? `Lid-Closed Awake ON (${state.lidDur}) — backpack cutoffs armed` : 'Lid-Closed Awake OFF');
+      log(state.lidOn ? `Lid-Closed Awake ON (${lidDurations[state.lidDurIdx]}) — menu bar icon full amber` : 'Lid-Closed Awake OFF — menu bar monochrome');
     });
 
-    el('lidSelect').addEventListener('change', (e) => {
-      state.lidDur = e.target.value;
-      if (state.lidOn) log(`Lid-Closed Awake updated to ${state.lidDur}`);
+    el('lidDurPill').addEventListener('click', () => {
+      state.lidDurIdx = (state.lidDurIdx + 1) % lidDurations.length;
+      renderPopover();
+      log(`Lid-Closed Awake duration set to ${lidDurations[state.lidDurIdx]}`);
     });
 
     el('enableHelperBtn').addEventListener('click', () => {

@@ -79,7 +79,7 @@ final class HardwareControlModule {
     func enableHelper() {
         let result = xpcClient.registerDaemon()
         state.helperStatus = result.status
-        setStatusMessage(result.message, autoClear: result.status == .enabled)
+        setStatusMessage(result.status == .enabled ? nil : result.message)
         if result.status == .requiresApproval {
             permissionManager.openLoginItemsSettings()
         }
@@ -96,7 +96,7 @@ final class HardwareControlModule {
             self.state.lidAwakeEnabled = false
             self.state.fanManualEnabled = false
             self.state.batteryLimitEnabled = false
-            self.setStatusMessage(res.message, autoClear: res.ok)
+            self.setStatusMessage(res.ok ? nil : res.message)
             self.updateHeartbeatState()
             self.onStateChanged?()
         }
@@ -112,9 +112,11 @@ final class HardwareControlModule {
             return
         }
         state.lidAwakeEnabled = enabled
+        state.statusMessage = nil
         if enabled {
             xpcClient.setHeartbeatActive(true)
         }
+        onStateChanged?()
         pendingMutationCount += 1
         xpcClient.setLidClosedAwake(
             enabled: enabled,
@@ -124,7 +126,7 @@ final class HardwareControlModule {
             guard let self else { return }
             self.pendingMutationCount = max(0, self.pendingMutationCount - 1)
             self.state.lidAwakeEnabled = ok ? enabled : false
-            self.setStatusMessage(msg, autoClear: ok)
+            self.setStatusMessage(ok ? nil : msg)
             self.updateHeartbeatState()
             self.onStateChanged?()
         }
@@ -134,12 +136,14 @@ final class HardwareControlModule {
 
     func setFansAuto() {
         state.fanManualEnabled = false
+        state.statusMessage = nil
         updateHeartbeatState()
+        onStateChanged?()
         pendingMutationCount += 1
         xpcClient.restoreAutoFans { [weak self] ok, msg in
             guard let self else { return }
             self.pendingMutationCount = max(0, self.pendingMutationCount - 1)
-            self.setStatusMessage(ok ? msg : "Auto restore: \(msg)", autoClear: ok)
+            self.setStatusMessage(ok ? nil : "Auto restore: \(msg)")
             self.updateHeartbeatState()
             self.onStateChanged?()
         }
@@ -150,7 +154,9 @@ final class HardwareControlModule {
         let clampedPct = min(max(percent, 0.0), 100.0)
         state.fanManualEnabled = true
         state.fanManualPercent = clampedPct
+        state.statusMessage = nil
         xpcClient.setHeartbeatActive(true)
+        onStateChanged?()
 
         for fan in fans {
             let targetRPM = fan.minRPM + ((fan.maxRPM - fan.minRPM) * (clampedPct / 100.0))
@@ -161,7 +167,7 @@ final class HardwareControlModule {
                 if !ok {
                     self.state.fanManualEnabled = false
                 }
-                self.setStatusMessage(msg, autoClear: ok)
+                self.setStatusMessage(ok ? nil : msg)
                 self.updateHeartbeatState()
                 self.onStateChanged?()
             }
@@ -179,9 +185,11 @@ final class HardwareControlModule {
             return
         }
         state.batteryLimitEnabled = enabled
+        state.statusMessage = nil
         if enabled {
             xpcClient.setHeartbeatActive(true)
         }
+        onStateChanged?()
         pendingMutationCount += 1
         xpcClient.setBatteryChargeLimit(
             enabled: enabled,
@@ -192,7 +200,7 @@ final class HardwareControlModule {
             guard let self else { return }
             self.pendingMutationCount = max(0, self.pendingMutationCount - 1)
             self.state.batteryLimitEnabled = ok ? enabled : false
-            self.setStatusMessage(msg, autoClear: ok)
+            self.setStatusMessage(ok ? nil : msg)
             self.updateHeartbeatState()
             self.onStateChanged?()
         }
@@ -208,19 +216,21 @@ final class HardwareControlModule {
         }
     }
 
-    private func setStatusMessage(_ message: String?, autoClear: Bool) {
+    /// Only surfaces genuine errors or safety notices — never routine success messages (zero UI layout shift).
+    private func setStatusMessage(_ message: String?) {
         statusClearWorkItem?.cancel()
         statusClearWorkItem = nil
-        state.statusMessage = message
-        guard autoClear, let message, !message.isEmpty else { return }
+        let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines)
+        state.statusMessage = (trimmed?.isEmpty == false) ? trimmed : nil
+        guard let shown = state.statusMessage else { return }
 
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.state.statusMessage == message else { return }
+            guard let self, self.state.statusMessage == shown else { return }
             self.state.statusMessage = nil
             self.onStateChanged?()
         }
         statusClearWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6.0, execute: work)
     }
 
     private func updateHeartbeatState() {
