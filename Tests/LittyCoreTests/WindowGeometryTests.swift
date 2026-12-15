@@ -79,4 +79,46 @@ struct WindowGeometryTests {
         #expect(WindowGeometry.isApproximatelyEqual(filled, terminalSnap))
         #expect(!WindowGeometry.isApproximatelyEqual(filled, half))
     }
+
+    @Test func `Restore preserves original floating frame across Left -> Fill -> Unfill sequence`() {
+        let original = CGRect(x: 150, y: 140, width: 1400, height: 860)
+        var entry: WindowRestoreEntry? = nil
+
+        // 1. Original -> Fill
+        let step1 = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: original, visibleFrame: visible, existingEntry: entry)
+        entry = step1.updatedEntry
+        #expect(step1.targetCocoaFrame == visible)
+
+        // 2. Fill -> Restore returns Original
+        let step2 = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: step1.targetCocoaFrame, visibleFrame: visible, existingEntry: entry)
+        entry = step2.updatedEntry
+        #expect(step2.targetCocoaFrame == original)
+
+        // 3. Original -> Left Half
+        let step3 = WindowRestorePlanner.resolve(action: .leftHalf, currentCocoaFrame: step2.targetCocoaFrame, visibleFrame: visible, existingEntry: entry)
+        entry = step3.updatedEntry
+        #expect(step3.targetCocoaFrame == WindowGeometry.targetCocoaFrame(for: .leftHalf, visibleFrame: visible))
+
+        // 4. Left Half -> Fill (must preserve Original, NOT overwrite with Left Half!)
+        let step4 = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: step3.targetCocoaFrame, visibleFrame: visible, existingEntry: entry)
+        entry = step4.updatedEntry
+        #expect(step4.targetCocoaFrame == visible)
+
+        // 5. Fill -> Restore returns ORIGINAL floating frame (not Left Half!)
+        let step5 = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: step4.targetCocoaFrame, visibleFrame: visible, existingEntry: entry)
+        #expect(step5.targetCocoaFrame == original)
+    }
+
+    @Test func `Manual drag after tiling updates original floating frame`() {
+        let original = CGRect(x: 150, y: 140, width: 1400, height: 860)
+        let manualCustom = CGRect(x: 320, y: 200, width: 900, height: 600)
+
+        let leftStep = WindowRestorePlanner.resolve(action: .leftHalf, currentCocoaFrame: original, visibleFrame: visible, existingEntry: nil)
+        // User manually drags window to manualCustom, then hits Fill
+        let fillStep = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: manualCustom, visibleFrame: visible, existingEntry: leftStep.updatedEntry)
+        #expect(fillStep.targetCocoaFrame == visible)
+
+        let restoreStep = WindowRestorePlanner.resolve(action: .toggleFill, currentCocoaFrame: fillStep.targetCocoaFrame, visibleFrame: visible, existingEntry: fillStep.updatedEntry)
+        #expect(restoreStep.targetCocoaFrame == manualCustom)
+    }
 }

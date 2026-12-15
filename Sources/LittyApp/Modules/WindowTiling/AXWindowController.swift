@@ -23,7 +23,7 @@ private struct AXWindowKey: Hashable {
 /// - Per-window pre-fill restore cache for `Ctrl + Opt + Enter`
 final class AXWindowController {
     private let logger = Logger(subsystem: "dev.litty.app", category: "window-ax")
-    private var savedPreFillFrames: [AXWindowKey: CGRect] = [:]
+    private var restoreEntries: [AXWindowKey: WindowRestoreEntry] = [:]
     private let maxCachedWindows = 64
 
     func perform(_ action: WindowAction) {
@@ -55,26 +55,20 @@ final class AXWindowController {
         let visibleFrame = targetScreen.visibleFrame
 
         let key = AXWindowKey(element: windowElement)
-        let targetCocoaRect: CGRect
+        let resolved = WindowRestorePlanner.resolve(
+            action: action,
+            currentCocoaFrame: currentCocoaRect,
+            visibleFrame: visibleFrame,
+            existingEntry: restoreEntries[key]
+        )
 
-        if action == .toggleFill {
-            let fullRect = WindowGeometry.targetCocoaFrame(for: .toggleFill, visibleFrame: visibleFrame)
-            if WindowGeometry.isApproximatelyEqual(currentCocoaRect, fullRect),
-               let previousRect = savedPreFillFrames[key]
-            {
-                targetCocoaRect = previousRect
-                savedPreFillFrames.removeValue(forKey: key)
-            } else {
-                storePreFillFrame(currentCocoaRect, for: key)
-                targetCocoaRect = fullRect
-            }
+        if let updated = resolved.updatedEntry {
+            storeRestoreEntry(updated, for: key)
         } else {
-            // Any explicit directional snap clears stale pre-fill restore state for this window.
-            savedPreFillFrames.removeValue(forKey: key)
-            targetCocoaRect = WindowGeometry.targetCocoaFrame(for: action, visibleFrame: visibleFrame)
+            restoreEntries.removeValue(forKey: key)
         }
 
-        let targetAXRect = WindowGeometry.cocoaToAX(targetCocoaRect, primaryScreenHeight: primaryHeight)
+        let targetAXRect = WindowGeometry.cocoaToAX(resolved.targetCocoaFrame, primaryScreenHeight: primaryHeight)
         applyAXFrame(targetAXRect, to: windowElement, appElement: appElement)
     }
 
@@ -175,10 +169,10 @@ final class AXWindowController {
         return boolVal
     }
 
-    private func storePreFillFrame(_ rect: CGRect, for key: AXWindowKey) {
-        if savedPreFillFrames.count >= maxCachedWindows {
-            savedPreFillFrames.removeAll(keepingCapacity: true)
+    private func storeRestoreEntry(_ entry: WindowRestoreEntry, for key: AXWindowKey) {
+        if restoreEntries.count >= maxCachedWindows {
+            restoreEntries.removeAll(keepingCapacity: true)
         }
-        savedPreFillFrames[key] = rect
+        restoreEntries[key] = entry
     }
 }
