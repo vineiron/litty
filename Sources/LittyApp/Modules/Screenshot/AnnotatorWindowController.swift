@@ -1,5 +1,6 @@
 import AppKit
 import LittyCore
+import QuartzCore
 
 final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     private let captured: CapturedImage
@@ -7,10 +8,18 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     private let onClosed: () -> Void
 
     private var toolButtons: [AnnotatorToolPill] = []
-    private let weightControl = NSSegmentedControl()
-    private let undoButton = NSButton()
-    private let redoButton = NSButton()
-    private let deleteButton = NSButton()
+    private lazy var weightBar = AnnotatorWeightBar(labels: ["S", "M", "L", "XL"]) { [weak self] idx in
+        self?.canvasView.applyStrengthPreset(index: idx)
+    }
+    private lazy var undoButton = AnnotatorIconPill(symbolName: "arrow.uturn.backward", tooltip: "Undo (⌘Z)") { [weak self] in
+        self?.handleUndo()
+    }
+    private lazy var redoButton = AnnotatorIconPill(symbolName: "arrow.uturn.forward", tooltip: "Redo (⇧⌘Z)") { [weak self] in
+        self?.handleRedo()
+    }
+    private lazy var deleteButton = AnnotatorIconPill(symbolName: "trash", tooltip: "Delete Selected (⌫)") { [weak self] in
+        self?.handleDeleteSelected()
+    }
     private var colorButtons: [ColorSwatchButton] = []
     private let toastView = AnnotatorToastPill()
     private var toastHideWorkItem: DispatchWorkItem?
@@ -42,7 +51,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         window.title = "Litty — \(captured.cgImage.width) × \(captured.cgImage.height)"
         window.titlebarAppearsTransparent = true
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(red: 0.075, green: 0.078, blue: 0.088, alpha: 1)
+        window.backgroundColor = NSColor(red: 0.071, green: 0.075, blue: 0.086, alpha: 1)
         window.minSize = NSSize(width: 740, height: 340)
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         let origin = NSPoint(
@@ -153,40 +162,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             swatchStack.addArrangedSubview(btn)
         }
 
-        let weightLabels = ["S", "M", "L", "XL"]
-        let weightWidths: [CGFloat] = [26, 28, 26, 34]
-        weightControl.segmentCount = weightLabels.count
-        weightControl.trackingMode = .selectOne
-        weightControl.controlSize = .small
-        for (idx, label) in weightLabels.enumerated() {
-            weightControl.setLabel(label, forSegment: idx)
-            weightControl.setWidth(weightWidths[idx], forSegment: idx)
-        }
-        weightControl.toolTip = "Stroke Weight / Blur Strength ([ or ])"
-        weightControl.selectedSegment = 0
-        weightControl.target = self
-        weightControl.action = #selector(weightChanged)
-
-        undoButton.image = NSImage(systemSymbolName: "arrow.uturn.backward", accessibilityDescription: "Undo")
-        undoButton.bezelStyle = .rounded
-        undoButton.controlSize = .small
-        undoButton.toolTip = "Undo (⌘Z)"
-        undoButton.target = self
-        undoButton.action = #selector(handleUndo)
-
-        redoButton.image = NSImage(systemSymbolName: "arrow.uturn.forward", accessibilityDescription: "Redo")
-        redoButton.bezelStyle = .rounded
-        redoButton.controlSize = .small
-        redoButton.toolTip = "Redo (⇧⌘Z)"
-        redoButton.target = self
-        redoButton.action = #selector(handleRedo)
-
-        deleteButton.image = NSImage(systemSymbolName: "trash", accessibilityDescription: "Delete Selected")
-        deleteButton.bezelStyle = .rounded
-        deleteButton.controlSize = .small
-        deleteButton.toolTip = "Delete Selected (⌫)"
-        deleteButton.target = self
-        deleteButton.action = #selector(handleDeleteSelected)
+        weightBar.toolTip = "Stroke Weight / Blur Strength ([ or ])"
 
         let copyPill = AnnotatorActionPill(title: "Copy", shortcut: "Esc", primary: false) { [weak self] in
             self?.handleCopyOnly()
@@ -208,7 +184,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             toolStack,
             vSep1,
             swatchStack,
-            weightControl,
+            weightBar,
             vSep2,
             undoButton,
             redoButton,
@@ -309,9 +285,8 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func stepWeight(_ delta: Int) {
-        let next = min(max(weightControl.selectedSegment + delta, 0), StrokeStyle.weightPresets.count - 1)
-        weightControl.selectedSegment = next
-        canvasView.applyStrengthPreset(index: next)
+        let next = min(max(weightBar.selectedIndex + delta, 0), StrokeStyle.weightPresets.count - 1)
+        weightBar.select(index: next, notify: true)
     }
 
     @objc private func colorPicked(_ sender: ColorSwatchButton) {
@@ -321,15 +296,9 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         highlightColor(selected)
     }
 
-    @objc private func weightChanged() {
-        let idx = weightControl.selectedSegment
-        guard idx >= 0 && idx < StrokeStyle.weightPresets.count else { return }
-        canvasView.applyStrengthPreset(index: idx)
-    }
-
-    @objc private func handleUndo() { canvasView.undo() }
-    @objc private func handleRedo() { canvasView.redo() }
-    @objc private func handleDeleteSelected() { canvasView.deleteSelection() }
+    private func handleUndo() { canvasView.undo() }
+    private func handleRedo() { canvasView.redo() }
+    private func handleDeleteSelected() { canvasView.deleteSelection() }
 
     private func handleCopyOnly() {
         guard let flattened = canvasView.renderFlattenedImage() else { return }
@@ -379,10 +348,10 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         if let style = selected?.style {
             highlightColor(style.color)
             if let weightIdx = StrokeStyle.weightPresets.firstIndex(where: { abs($0 - style.lineWidth) < 0.25 }) {
-                weightControl.selectedSegment = weightIdx
+                weightBar.select(index: weightIdx, notify: false)
             }
         } else if case let .blur(_, radius) = selected {
-            weightControl.selectedSegment = canvasView.blurPresetIndex(for: radius)
+            weightBar.select(index: canvasView.blurPresetIndex(for: radius), notify: false)
         }
     }
 
@@ -407,6 +376,24 @@ private final class AnnotatorWindow: NSWindow {
     }
 }
 
+private func applyHUDPressTransform(on view: NSView, pressed: Bool) {
+    guard !LittyTheme.shouldReduceMotion, let layer = view.layer else { return }
+    let target: CGFloat = pressed ? 0.965 : 1.0
+    let cx = view.bounds.midX
+    let cy = view.bounds.midY
+    var t = CATransform3DIdentity
+    t = CATransform3DTranslate(t, cx, cy, 0)
+    t = CATransform3DScale(t, target, target, 1.0)
+    t = CATransform3DTranslate(t, -cx, -cy, 0)
+    let anim = CABasicAnimation(keyPath: "transform")
+    anim.fromValue = layer.presentation()?.transform ?? layer.transform
+    anim.toValue = t
+    anim.duration = LittyTheme.pressDuration
+    anim.timingFunction = LittyTheme.easeOutCurve
+    layer.transform = t
+    layer.add(anim, forKey: "hudPress")
+}
+
 private final class AnnotatorToolPill: NSView {
     let tool: AnnotationTool
     private let onSelect: (AnnotationTool) -> Void
@@ -414,6 +401,7 @@ private final class AnnotatorToolPill: NSView {
     private let keyLabel = NSTextField(labelWithString: "")
     private var trackingArea: NSTrackingArea?
     private var isHovered: Bool = false
+    private var isPressed: Bool = false
 
     var isSelectedTool: Bool = false {
         didSet { updateStyle() }
@@ -442,7 +430,7 @@ private final class AnnotatorToolPill: NSView {
             .withSymbolConfiguration(cfg)
 
         keyLabel.stringValue = tool.shortcutLetter
-        keyLabel.font = NSFont.systemFont(ofSize: 9.5, weight: .medium)
+        keyLabel.font = NSFont.systemFont(ofSize: 9.5, weight: .semibold)
 
         let stack = NSStackView(views: [iconView, keyLabel])
         stack.orientation = .horizontal
@@ -474,19 +462,244 @@ private final class AnnotatorToolPill: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) { isHovered = true; updateStyle() }
-    override func mouseExited(with event: NSEvent) { isHovered = false; updateStyle() }
-    override func mouseDown(with event: NSEvent) { onSelect(tool) }
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        if isPressed {
+            isPressed = false
+            applyHUDPressTransform(on: self, pressed: false)
+        }
+        updateStyle()
+    }
+    override func mouseDown(with event: NSEvent) {
+        isPressed = true
+        applyHUDPressTransform(on: self, pressed: true)
+        updateStyle()
+    }
+    override func mouseUp(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        isPressed = false
+        applyHUDPressTransform(on: self, pressed: false)
+        updateStyle()
+        if inside { onSelect(tool) }
+    }
 
     private func updateStyle() {
         if isSelectedTool {
-            layer?.backgroundColor = LittyAccent.control.color(dark: true).cgColor
-            iconView.contentTintColor = .white
-            keyLabel.textColor = NSColor.white.withAlphaComponent(0.85)
+            layer?.backgroundColor = NSColor.white.cgColor
+            iconView.contentTintColor = .black
+            keyLabel.textColor = NSColor.black.withAlphaComponent(0.60)
         } else {
-            layer?.backgroundColor = NSColor.white.withAlphaComponent(isHovered ? 0.13 : 0.07).cgColor
+            let alpha: CGFloat = isPressed ? 0.16 : (isHovered ? 0.12 : 0.06)
+            layer?.backgroundColor = NSColor.white.withAlphaComponent(alpha).cgColor
             iconView.contentTintColor = NSColor.white.withAlphaComponent(0.90)
-            keyLabel.textColor = NSColor.white.withAlphaComponent(0.45)
+            keyLabel.textColor = NSColor.white.withAlphaComponent(0.42)
         }
+    }
+}
+
+private final class AnnotatorWeightBar: NSView {
+    private let onSelect: (Int) -> Void
+    private var cells: [WeightCell] = []
+    private(set) var selectedIndex: Int = 0
+
+    init(labels: [String], onSelect: @escaping (Int) -> Void) {
+        self.onSelect = onSelect
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        layer?.cornerCurve = .continuous
+        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
+        layer?.borderWidth = 0.75
+        layer?.borderColor = NSColor.white.withAlphaComponent(0.10).cgColor
+        translatesAutoresizingMaskIntoConstraints = false
+
+        let stack = NSStackView()
+        stack.orientation = .horizontal
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+
+        for (idx, title) in labels.enumerated() {
+            let cell = WeightCell(title: title, width: title == "XL" ? 28 : 23) { [weak self] in
+                self?.select(index: idx, notify: true)
+            }
+            cells.append(cell)
+            stack.addArrangedSubview(cell)
+        }
+
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 26),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+        ])
+        select(index: 0, notify: false)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    func select(index: Int, notify: Bool) {
+        guard cells.indices.contains(index) else { return }
+        selectedIndex = index
+        for (i, cell) in cells.enumerated() {
+            cell.isSelectedCell = (i == index)
+        }
+        if notify { onSelect(index) }
+    }
+}
+
+private final class WeightCell: NSView {
+    private let onClick: () -> Void
+    private let label = NSTextField(labelWithString: "")
+    private var trackingArea: NSTrackingArea?
+    private var isHovered: Bool = false
+
+    var isSelectedCell: Bool = false {
+        didSet { updateStyle() }
+    }
+
+    init(title: String, width: CGFloat, onClick: @escaping () -> Void) {
+        self.onClick = onClick
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 5
+        layer?.cornerCurve = .continuous
+        translatesAutoresizingMaskIntoConstraints = false
+
+        label.stringValue = title
+        label.font = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+        label.alignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: width),
+            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        updateStyle()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingArea { removeTrackingArea(existing) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { isHovered = true; updateStyle() }
+    override func mouseExited(with event: NSEvent) { isHovered = false; updateStyle() }
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) {
+            onClick()
+        }
+    }
+
+    private func updateStyle() {
+        if isSelectedCell {
+            layer?.backgroundColor = NSColor.white.withAlphaComponent(0.22).cgColor
+            label.textColor = .white
+        } else {
+            layer?.backgroundColor = isHovered ? NSColor.white.withAlphaComponent(0.08).cgColor : NSColor.clear.cgColor
+            label.textColor = NSColor.white.withAlphaComponent(isHovered ? 0.90 : 0.55)
+        }
+    }
+}
+
+private final class AnnotatorIconPill: NSView {
+    private let onClick: () -> Void
+    private let iconView = NSImageView()
+    private var trackingArea: NSTrackingArea?
+    private var isHovered: Bool = false
+    private var isPressed: Bool = false
+
+    var isEnabled: Bool = true {
+        didSet { updateStyle() }
+    }
+
+    init(symbolName: String, tooltip: String, onClick: @escaping () -> Void) {
+        self.onClick = onClick
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 0.75
+        translatesAutoresizingMaskIntoConstraints = false
+        self.toolTip = tooltip
+
+        let cfg = NSImage.SymbolConfiguration(pointSize: 11.5, weight: .medium)
+        iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: tooltip)?
+            .withSymbolConfiguration(cfg)
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(iconView)
+
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: 28),
+            heightAnchor.constraint(equalToConstant: 26),
+            iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        updateStyle()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingArea { removeTrackingArea(existing) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { isHovered = true; updateStyle() }
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        if isPressed {
+            isPressed = false
+            applyHUDPressTransform(on: self, pressed: false)
+        }
+        updateStyle()
+    }
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
+        isPressed = true
+        applyHUDPressTransform(on: self, pressed: true)
+        updateStyle()
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard isEnabled else { return }
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        isPressed = false
+        applyHUDPressTransform(on: self, pressed: false)
+        updateStyle()
+        if inside { onClick() }
+    }
+
+    private func updateStyle() {
+        if !isEnabled {
+            layer?.backgroundColor = NSColor.white.withAlphaComponent(0.03).cgColor
+            layer?.borderColor = NSColor.white.withAlphaComponent(0.06).cgColor
+            iconView.contentTintColor = NSColor.white.withAlphaComponent(0.24)
+            return
+        }
+        let bgAlpha: CGFloat = isPressed ? 0.16 : (isHovered ? 0.12 : 0.06)
+        layer?.backgroundColor = NSColor.white.withAlphaComponent(bgAlpha).cgColor
+        layer?.borderColor = NSColor.white.withAlphaComponent(isHovered ? 0.16 : 0.10).cgColor
+        iconView.contentTintColor = NSColor.white.withAlphaComponent(0.88)
     }
 }
 
@@ -495,6 +708,7 @@ private final class AnnotatorActionPill: NSView {
     private let onClick: () -> Void
     private var trackingArea: NSTrackingArea?
     private var isHovered: Bool = false
+    private var isPressed: Bool = false
 
     init(title: String, shortcut: String, primary: Bool, onClick: @escaping () -> Void) {
         self.primary = primary
@@ -544,14 +758,34 @@ private final class AnnotatorActionPill: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) { isHovered = true; updateStyle() }
-    override func mouseExited(with event: NSEvent) { isHovered = false; updateStyle() }
-    override func mouseDown(with event: NSEvent) { onClick() }
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        if isPressed {
+            isPressed = false
+            applyHUDPressTransform(on: self, pressed: false)
+        }
+        updateStyle()
+    }
+    override func mouseDown(with event: NSEvent) {
+        isPressed = true
+        applyHUDPressTransform(on: self, pressed: true)
+        updateStyle()
+    }
+    override func mouseUp(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        isPressed = false
+        applyHUDPressTransform(on: self, pressed: false)
+        updateStyle()
+        if inside { onClick() }
+    }
 
     private func updateStyle() {
         if primary {
-            layer?.backgroundColor = NSColor.white.withAlphaComponent(isHovered ? 0.90 : 1.0).cgColor
+            let alpha: CGFloat = isPressed ? 0.82 : (isHovered ? 0.90 : 1.0)
+            layer?.backgroundColor = NSColor.white.withAlphaComponent(alpha).cgColor
         } else {
-            layer?.backgroundColor = NSColor.white.withAlphaComponent(isHovered ? 0.14 : 0.08).cgColor
+            let alpha: CGFloat = isPressed ? 0.18 : (isHovered ? 0.13 : 0.07)
+            layer?.backgroundColor = NSColor.white.withAlphaComponent(alpha).cgColor
             layer?.borderColor = NSColor.white.withAlphaComponent(0.12).cgColor
         }
     }

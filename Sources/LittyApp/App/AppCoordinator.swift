@@ -63,7 +63,6 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         }
 
         let menuBar = MenuBarController(
-            config: config,
             readTelemetry: { [weak self] in
                 self?.telemetryReader.readSnapshot()
             },
@@ -82,6 +81,9 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             },
             onToggleWindowTiling: { [weak self] enabled in
                 self?.handleToggleWindowTiling(enabled)
+            },
+            onToggleScreenshotHotkeys: { [weak self] enabled in
+                self?.handleToggleScreenshotHotkeys(enabled)
             },
             onCaptureScreenshot: { [weak self] kind in
                 self?.handleCaptureScreenshot(kind)
@@ -151,14 +153,14 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         if result == .missingAccessibilityPermission {
             permissionManager.openAccessibilitySettings()
         }
-        menuBarController?.applyConfig(config)
+        menuBarController?.refreshNow()
     }
 
     private func handleToggleScreenshotHotkeys(_ enabled: Bool) {
         config.screenshotEnabled = enabled
         config.save()
         screenshotModule?.setHotkeysEnabled(enabled)
-        menuBarController?.applyConfig(config)
+        menuBarController?.refreshNow()
     }
 
     private func handleCaptureScreenshot(_ kind: ScreenshotModule.CaptureKind) {
@@ -175,23 +177,13 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         menuBarController?.closePopover()
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController(
-                config: config,
+                safetyLimits: config.safetyLimits,
                 permissionManager: permissionManager,
-                onToggleScreenshotHotkeys: { [weak self] enabled in
-                    self?.handleToggleScreenshotHotkeys(enabled)
-                },
                 onUninstallHelper: { [weak self] in
                     self?.hardwareControlModule?.uninstallHelper()
-                },
-                onConfigChanged: { [weak self] updated in
-                    guard let self else { return }
-                    self.config = updated
-                    updated.save()
-                    self.menuBarController?.applyConfig(updated)
                 }
             )
         }
-        settingsWindowController?.updateConfig(config)
         settingsWindowController?.showAndRefresh()
     }
 }

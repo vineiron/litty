@@ -3,1998 +3,604 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Litty Design System — v2.1 (Pure Apple Native)</title>
+  <title>Litty Design System — v3.0 (Frameless Monochrome Instrument)</title>
   <style>
-    /* =========================================================================
-       LITTY DESIGN SYSTEM v2.0 — TOKENS (1:1 Parity with DesignSystem.swift)
-       ========================================================================= */
     :root {
       --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
       --dur-press: 110ms;
       --dur-hover: 120ms;
       --dur-state: 160ms;
-
-      --popover-w: 304px;
-      --outer-pad: 14px;
-      --r-popover: 14px;
-      --r-card: 10px;
-      --r-button: 7px;
-      --r-pill: 6px;
-      --r-row: 6px;
-
-      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
       --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
     }
 
     [data-theme="dark"] {
       --page-bg: #08090B;
       --page-elevated: #0E1014;
-      --popover-bg: rgba(29, 30, 34, 0.92);
-      --settings-bg: rgba(26, 27, 31, 0.96);
-      --surface-card: rgba(255, 255, 255, 0.052);
-      --surface-card-hover: rgba(255, 255, 255, 0.088);
-      --surface-card-pressed: rgba(255, 255, 255, 0.135);
-      --surface-control: rgba(255, 255, 255, 0.078);
-      --surface-control-hover: rgba(255, 255, 255, 0.13);
-      --hairline: rgba(255, 255, 255, 0.09);
-      --hairline-strong: rgba(255, 255, 255, 0.17);
-      --track-bg: rgba(255, 255, 255, 0.10);
-      --capsule-bg: rgba(255, 255, 255, 0.085);
-      --bar-mono: rgba(224, 224, 224, 1);
-      --tick-color: #FFFFFF;
-
-      --ink-1: rgba(255, 255, 255, 0.95);
-      --ink-2: rgba(255, 255, 255, 0.62);
-      --ink-3: rgba(255, 255, 255, 0.42);
-
-      --accent-nominal: #30D158;
-      --accent-nominal-bg: rgba(48, 209, 88, 0.11);
-      --accent-nominal-bd: rgba(48, 209, 88, 0.36);
-
-      --accent-caution: #FF9F0A;
-      --accent-caution-bg: rgba(255, 159, 10, 0.12);
-      --accent-caution-bd: rgba(255, 159, 10, 0.36);
-
-      --accent-control: #0A84FF;
-      --accent-control-bg: rgba(10, 132, 255, 0.14);
-      --accent-control-bd: rgba(10, 132, 255, 0.38);
-
-      --accent-danger: #FF453A;
-      --accent-danger-bg: rgba(255, 69, 58, 0.13);
-      --accent-danger-bd: rgba(255, 69, 58, 0.36);
-
-      --switch-off: rgba(255, 255, 255, 0.17);
-      --popover-shadow: 0 24px 60px rgba(0, 0, 0, 0.62), 0 2px 8px rgba(0, 0, 0, 0.42);
+      --pop-bg: rgba(24, 25, 29, 0.96);
+      --pop-bd: rgba(255, 255, 255, 0.13);
+      --win-bg: rgba(26, 27, 31, 0.97);
+      --elev: rgba(255, 255, 255, 0.055);
+      --elev-h: rgba(255, 255, 255, 0.10);
+      --elev-p: rgba(255, 255, 255, 0.145);
+      --hair: rgba(255, 255, 255, 0.085);
+      --hair-strong: rgba(255, 255, 255, 0.17);
+      --track: rgba(255, 255, 255, 0.12);
+      --fill-hi: #FFFFFF;
+      --fill-hi-ink: #0C0D10;
+      --ink-1: rgba(255, 255, 255, 0.96);
+      --ink-2: rgba(255, 255, 255, 0.58);
+      --ink-3: rgba(255, 255, 255, 0.35);
+      --nominal: #30D158;
+      --caution: #FF9F0A;
+      --danger: #FF453A;
+      --amber-bg: rgba(255, 159, 10, 0.12);
+      --amber-bd: rgba(255, 159, 10, 0.30);
+      --shadow: 0 28px 64px rgba(0, 0, 0, 0.60), 0 2px 8px rgba(0, 0, 0, 0.32);
     }
 
     [data-theme="light"] {
       --page-bg: #F3F4F7;
       --page-elevated: #FFFFFF;
-      --popover-bg: rgba(246, 247, 250, 0.94);
-      --settings-bg: rgba(242, 243, 246, 0.98);
-      --surface-card: rgba(0, 0, 0, 0.036);
-      --surface-card-hover: rgba(0, 0, 0, 0.062);
-      --surface-card-pressed: rgba(0, 0, 0, 0.095);
-      --surface-control: rgba(255, 255, 255, 0.86);
-      --surface-control-hover: rgba(255, 255, 255, 0.98);
-      --hairline: rgba(0, 0, 0, 0.085);
-      --hairline-strong: rgba(0, 0, 0, 0.14);
-      --track-bg: rgba(0, 0, 0, 0.09);
-      --capsule-bg: rgba(0, 0, 0, 0.075);
-      --bar-mono: rgba(56, 56, 56, 1);
-      --tick-color: #1F1F1F;
-
-      --ink-1: rgba(0, 0, 0, 0.90);
-      --ink-2: rgba(0, 0, 0, 0.56);
-      --ink-3: rgba(0, 0, 0, 0.42);
-
-      --accent-nominal: #248A3D;
-      --accent-nominal-bg: rgba(36, 138, 61, 0.10);
-      --accent-nominal-bd: rgba(36, 138, 61, 0.30);
-
-      --accent-caution: #B85E00;
-      --accent-caution-bg: rgba(184, 94, 0, 0.10);
-      --accent-caution-bd: rgba(184, 94, 0, 0.30);
-
-      --accent-control: #007AFF;
-      --accent-control-bg: rgba(0, 122, 255, 0.10);
-      --accent-control-bd: rgba(0, 122, 255, 0.32);
-
-      --accent-danger: #D70015;
-      --accent-danger-bg: rgba(215, 0, 21, 0.10);
-      --accent-danger-bd: rgba(215, 0, 21, 0.30);
-
-      --switch-off: rgba(0, 0, 0, 0.16);
-      --popover-shadow: 0 24px 60px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
+      --pop-bg: rgba(250, 250, 252, 0.97);
+      --pop-bd: rgba(0, 0, 0, 0.11);
+      --win-bg: rgba(242, 243, 246, 0.98);
+      --elev: rgba(0, 0, 0, 0.042);
+      --elev-h: rgba(0, 0, 0, 0.075);
+      --elev-p: rgba(0, 0, 0, 0.11);
+      --hair: rgba(0, 0, 0, 0.08);
+      --hair-strong: rgba(0, 0, 0, 0.15);
+      --track: rgba(0, 0, 0, 0.09);
+      --fill-hi: #141518;
+      --fill-hi-ink: #FFFFFF;
+      --ink-1: rgba(15, 16, 20, 0.94);
+      --ink-2: rgba(15, 16, 20, 0.56);
+      --ink-3: rgba(15, 16, 20, 0.38);
+      --nominal: #248A3D;
+      --caution: #B85E00;
+      --danger: #D70015;
+      --amber-bg: rgba(184, 94, 0, 0.09);
+      --amber-bd: rgba(184, 94, 0, 0.25);
+      --shadow: 0 24px 54px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
     }
 
-    [data-reduce-motion="true"] *,
-    [data-reduce-motion="true"] *::before,
-    [data-reduce-motion="true"] *::after {
+    [data-reduce-motion="true"] *, [data-reduce-motion="true"] *::before, [data-reduce-motion="true"] *::after {
       transition-duration: 0.001ms !important;
       animation-duration: 0.001ms !important;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
-
     body {
       font-family: var(--font-sans);
       background: var(--page-bg);
       color: var(--ink-1);
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
-      transition: background var(--dur-state) var(--ease-out), color var(--dur-state) var(--ease-out);
     }
+    .tabnum { font-variant-numeric: tabular-nums; }
 
-    /* =========================================================================
-       TOP NAVIGATION BAR
-       ========================================================================= */
     .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
+      position: sticky; top: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
       padding: 12px 24px;
-      background: color-mix(in srgb, var(--page-bg) 84%, transparent);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border-bottom: 1px solid var(--hairline);
+      background: color-mix(in srgb, var(--page-bg) 86%, transparent);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--hair);
     }
-
-    .topbar-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 600;
-      font-size: 14px;
-      letter-spacing: -0.015em;
-      text-decoration: none;
-      color: var(--ink-1);
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; text-decoration: none; color: var(--ink-1); }
+    .chip { font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--elev); border: 1px solid var(--hair); color: var(--ink-2); }
+    .nav { display: flex; gap: 4px; flex-wrap: wrap; }
+    .nav a { text-decoration: none; color: var(--ink-2); font-size: 12.5px; font-weight: 500; padding: 5px 10px; border-radius: 6px; }
+    .nav a:hover { background: var(--elev-h); color: var(--ink-1); }
+    .ctrls { display: flex; gap: 8px; }
+    .btn {
+      appearance: none; border: 1px solid var(--hair); background: var(--elev); color: var(--ink-1);
+      font-family: var(--font-sans); font-size: 12px; font-weight: 500; padding: 5px 11px; border-radius: 7px; cursor: pointer;
     }
+    .btn:hover { background: var(--elev-h); border-color: var(--hair-strong); }
+    .btn:active { transform: scale(0.965); }
 
-    .version-chip {
-      font-size: 10.5px;
-      font-weight: 600;
-      padding: 2px 7px;
-      border-radius: 99px;
-      background: var(--surface-card);
-      border: 1px solid var(--hairline);
-      color: var(--ink-2);
-    }
-
-    .topbar-nav {
-      display: flex;
-      gap: 4px;
-      flex-wrap: wrap;
-    }
-
-    .topbar-nav a {
-      text-decoration: none;
-      color: var(--ink-2);
-      font-size: 12.5px;
-      font-weight: 500;
-      padding: 5px 10px;
-      border-radius: 6px;
-      transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
-    }
-
-    .topbar-nav a:hover {
-      background: var(--surface-card-hover);
-      color: var(--ink-1);
-    }
-
-    .topbar-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .ctrl-btn {
-      appearance: none;
-      border: 1px solid var(--hairline);
-      background: var(--surface-control);
-      color: var(--ink-1);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      font-weight: 500;
-      padding: 5px 11px;
-      border-radius: 7px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      transition: background var(--dur-hover) var(--ease-out), transform var(--dur-press) var(--ease-out), border-color var(--dur-hover) var(--ease-out);
-    }
-
-    .ctrl-btn:hover {
-      background: var(--surface-control-hover);
-      border-color: var(--hairline-strong);
-    }
-
-    .ctrl-btn:active {
-      transform: scale(0.965);
-    }
-
-    .ctrl-btn[aria-pressed="true"] {
-      background: var(--accent-control-bg);
-      border-color: var(--accent-control-bd);
-      color: var(--accent-control);
-    }
-
-    /* =========================================================================
-       LAYOUT CONTAINER
-       ========================================================================= */
-    main {
-      max-width: 1080px;
-      margin: 0 auto;
-      padding: 44px 24px 96px;
-      display: flex;
-      flex-direction: column;
-      gap: 64px;
-    }
-
+    main { max-width: 1080px; margin: 0 auto; padding: 42px 24px 96px; display: flex; flex-direction: column; gap: 60px; }
     section { scroll-margin-top: 72px; }
+    .eyebrow { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+    .sec-title { font-size: 22px; font-weight: 650; letter-spacing: -0.025em; margin-top: 3px; }
+    .sec-desc { font-size: 13.5px; color: var(--ink-2); max-width: 66ch; margin-top: 4px; margin-bottom: 20px; }
 
-    .sec-head {
-      margin-bottom: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-
-    .sec-eyebrow {
-      font-size: 10.5px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--ink-3);
-    }
-
-    .sec-title {
-      font-size: 22px;
-      font-weight: 650;
-      letter-spacing: -0.025em;
-    }
-
-    .sec-desc {
-      font-size: 13.5px;
-      color: var(--ink-2);
-      max-width: 68ch;
-    }
-
-    /* =========================================================================
-       HERO
-       ========================================================================= */
     .hero {
-      display: grid;
-      grid-template-columns: 1.25fr 1fr;
-      gap: 32px;
-      align-items: center;
-      padding: 28px 32px;
-      border-radius: 18px;
-      background: var(--page-elevated);
-      border: 1px solid var(--hairline);
+      display: grid; grid-template-columns: 1.25fr 1fr; gap: 28px; align-items: center;
+      padding: 28px 32px; border-radius: 18px; background: var(--page-elevated); border: 1px solid var(--hair);
+    }
+    .hero h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; margin-bottom: 10px; }
+    .hero p { font-size: 14px; color: var(--ink-2); margin-bottom: 16px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 7px; }
+    .pill { font-size: 11.5px; color: var(--ink-2); background: var(--elev); border: 1px solid var(--hair); padding: 4px 10px; border-radius: 99px; }
+    .icon-stage { display: flex; align-items: center; justify-content: center; gap: 20px; padding: 22px; border-radius: 14px; background: var(--elev); border: 1px solid var(--hair); }
+    .app-icon { width: 92px; height: 92px; border-radius: 21px; background: #0B0B0D; border: 1px solid rgba(255,255,255,0.14); display: grid; place-items: center; box-shadow: 0 14px 30px rgba(0,0,0,0.35); }
+
+    .grid-2 { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: start; }
+    .stage-box {
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+      padding: 28px 34px; border-radius: 16px; background: var(--page-elevated); border: 1px solid var(--hair);
+    }
+    .menubar-pill {
+      display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 99px;
+      background: var(--elev); border: 1px solid var(--hair); font-size: 11px; color: var(--ink-2);
+    }
+    .menubar-pill svg { color: var(--ink-1); transition: color var(--dur-state) var(--ease-out); }
+    .menubar-pill.awake svg { color: var(--caution); }
+
+    /* Authentic Final A Frameless Canvas Popover (328pt) */
+    .litty-pop {
+      width: 328px; padding: 16px 18px 14px; border-radius: 18px;
+      background: var(--pop-bg); border: 1px solid var(--pop-bd); box-shadow: var(--shadow);
+      display: flex; flex-direction: column; gap: 12px; user-select: none;
+    }
+    .hero-cols { display: grid; grid-template-columns: 1fr 1px 1fr; gap: 12px; align-items: start; }
+    .v-div { width: 1px; align-self: stretch; background: var(--hair); }
+    .h-div { height: 1px; width: 100%; background: var(--hair); }
+    .col { display: flex; flex-direction: column; gap: 7px; }
+    .row { display: flex; align-items: center; gap: 5px; }
+    .sp { flex: 1; }
+    .dot { width: 6px; height: 6px; border-radius: 99px; flex-shrink: 0; }
+    .sub-hd { font-size: 11px; font-weight: 500; color: var(--ink-2); }
+    .hero-num { font-size: 26px; font-weight: 300; letter-spacing: -0.03em; line-height: 1.05; }
+    .hero-unit { font-size: 10.5px; font-weight: 500; color: var(--ink-3); }
+    .hero-pct { font-size: 13.5px; color: var(--ink-3); }
+
+    /* LittySwitch (28x16 monochrome) */
+    .l-sw {
+      width: 28px; height: 16px; border-radius: 99px; border: none; position: relative; cursor: pointer; flex-shrink: 0;
+      background: var(--track); transition: background var(--dur-state) var(--ease-out);
+    }
+    .l-sw::after {
+      content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 99px;
+      background: var(--ink-2); transition: transform var(--dur-state) var(--ease-out), background var(--dur-state) var(--ease-out);
+    }
+    .l-sw.on { background: var(--fill-hi); }
+    .l-sw.on::after { transform: translateX(12px); background: var(--fill-hi-ink); }
+
+    /* LittyHairlineSlider */
+    .h-slider { position: relative; height: 16px; display: flex; align-items: center; cursor: ew-resize; touch-action: none; }
+    .h-track { width: 100%; height: 3.5px; border-radius: 99px; background: var(--track); overflow: hidden; }
+    .h-fill { height: 100%; border-radius: 99px; background: var(--fill-hi); opacity: 0.92; }
+    .h-thumb {
+      position: absolute; top: 50%; transform: translate(-50%, -50%);
+      width: 11px; height: 11px; border-radius: 99px; background: var(--fill-hi);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4); pointer-events: none;
     }
 
-    .hero h1 {
-      font-size: 32px;
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      line-height: 1.15;
-      margin-bottom: 10px;
+    .mode-pill {
+      border: none; background: transparent; color: var(--ink-3); font-family: var(--font-sans);
+      font-size: 10px; font-weight: 600; height: 18px; padding: 0 6px; border-radius: 5px; cursor: pointer;
     }
+    .mode-pill.active { background: var(--fill-hi); color: var(--fill-hi-ink); }
 
-    .hero p {
-      font-size: 14px;
-      color: var(--ink-2);
-      max-width: 54ch;
-      margin-bottom: 18px;
+    .awake-strip {
+      height: 36px; padding: 0 10px 0 11px; border-radius: 10px;
+      background: var(--elev); border: 0.75px solid var(--hair);
+      display: flex; align-items: center; gap: 6px;
+      transition: background var(--dur-state) var(--ease-out), border-color var(--dur-state) var(--ease-out);
     }
+    .awake-strip.on { background: var(--amber-bg); border-color: var(--amber-bd); }
+    .dur-btn { border: none; background: transparent; font-family: var(--font-sans); font-size: 11.5px; font-weight: 500; color: var(--ink-2); cursor: pointer; padding: 2px 5px; border-radius: 5px; }
+    .dur-btn:hover { background: var(--elev-h); }
+    .awake-strip.on .dur-btn { color: var(--caution); }
 
-    .hero-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-    }
-
-    .meta-pill {
-      font-size: 11.5px;
-      font-weight: 500;
-      color: var(--ink-2);
-      background: var(--surface-card);
-      border: 1px solid var(--hairline);
-      padding: 4px 10px;
-      border-radius: 99px;
-    }
-
-    .hero-brand-stage {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 20px;
-      padding: 22px;
-      border-radius: 14px;
-      background: var(--surface-card);
-      border: 1px solid var(--hairline);
-    }
-
-    .app-icon-tile {
-      width: 96px;
-      height: 96px;
-      border-radius: 22px;
-      background: #0B0B0D;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      display: grid;
-      place-items: center;
-      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
-      flex-shrink: 0;
-    }
-
-    .brand-spec-col {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 12px;
-      color: var(--ink-2);
-    }
-
-    .brand-spec-col strong { color: var(--ink-1); font-weight: 600; }
-
-    /* =========================================================================
-       LIVE SURFACES SHOWCASE (OPTION 3 POPOVER + S1 SETTINGS)
-       ========================================================================= */
-    .playground-grid {
-      display: grid;
-      grid-template-columns: auto 1fr;
-      gap: 28px;
-      align-items: start;
-    }
-
-    .stage-panel {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 14px;
-      padding: 28px 34px;
-      border-radius: 16px;
-      background:
-        radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--accent-control) 12%, transparent), transparent 55%),
-        radial-gradient(circle at 85% 90%, color-mix(in srgb, var(--accent-nominal) 10%, transparent), transparent 55%),
-        var(--page-elevated);
-      border: 1px solid var(--hairline);
-    }
-
-    /* Authentic Option 3 Popover — 304pt wide */
-    .litty-popover {
-      width: var(--popover-w);
-      padding: 13px var(--outer-pad) 11px;
-      border-radius: var(--r-popover);
-      background: var(--popover-bg);
-      backdrop-filter: blur(28px) saturate(160%);
-      -webkit-backdrop-filter: blur(28px) saturate(160%);
-      border: 1px solid var(--hairline-strong);
-      box-shadow: var(--popover-shadow);
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-      user-select: none;
-    }
-
-    .pop-divider {
-      height: 1px;
-      width: 100%;
-      background: var(--hairline);
-    }
-
-    .pop-block {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
-
-    .pop-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .pop-spacer { flex: 1; }
-
-    .block-title {
-      font-size: 12.5px;
-      font-weight: 600;
-      color: var(--ink-1);
-    }
-
-    .row-title-med {
-      font-size: 12.5px;
-      font-weight: 500;
-      color: var(--ink-1);
-    }
-
-    .row-title-reg {
-      font-size: 12.5px;
-      font-weight: 400;
-      color: var(--ink-1);
-    }
-
-    .row-sub-label {
-      font-size: 12.5px;
-      color: var(--ink-2);
-    }
-
-    .mono-val {
-      font-size: 12px;
-      font-weight: 500;
-      font-variant-numeric: tabular-nums;
-      color: var(--ink-1);
-    }
-
-    .mono-val.nominal { color: var(--accent-nominal); }
-    .mono-val.caution { color: var(--accent-caution); }
-    .mono-val.danger { color: var(--accent-danger); }
-    .mono-val.muted { color: var(--ink-2); }
-
-    /* Quiet Info Button (`ⓘ`) with native tooltip preview */
-    .info-btn {
-      position: relative;
-      width: 15px;
-      height: 15px;
-      border-radius: 99px;
-      display: inline-grid;
-      place-items: center;
-      color: var(--ink-3);
-      cursor: help;
-      font-size: 11px;
-      transition: color var(--dur-hover) var(--ease-out);
-    }
-
-    .info-btn:hover { color: var(--ink-1); }
-    .info-btn.caution { color: var(--accent-caution); }
-
-    .info-btn::after {
-      content: attr(data-tip);
-      position: absolute;
-      left: 50%;
-      bottom: calc(100% + 7px);
-      transform: translateX(-50%) translateY(3px);
-      width: 220px;
-      padding: 7px 9px;
-      border-radius: 7px;
-      background: rgba(18, 19, 23, 0.96);
-      color: rgba(255, 255, 255, 0.92);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
-      font-size: 10.5px;
-      font-weight: 400;
-      line-height: 1.4;
-      white-space: pre-line;
-      pointer-events: none;
-      opacity: 0;
-      z-index: 60;
-      transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out);
-    }
-
-    .info-btn:hover::after {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
-
-    /* Visual Battery Bar with Draggable Cap Handle (LittyBatteryBarView) */
-    .battery-bar-wrap {
-      position: relative;
-      height: 16px;
-      width: 100%;
-      display: flex;
-      align-items: center;
-      cursor: ew-resize;
-      touch-action: none;
-    }
-
-    .battery-track {
-      width: 100%;
-      height: 7px;
-      border-radius: 99px;
-      background: var(--track-bg);
-      overflow: hidden;
-    }
-
-    .battery-fill {
-      height: 100%;
-      border-radius: 99px;
-      background: var(--bar-mono);
-      transition: width var(--dur-state) var(--ease-out), background var(--dur-state) var(--ease-out);
-    }
-
-    .battery-fill.nominal { background: var(--accent-nominal); }
-    .battery-fill.caution { background: var(--accent-caution); }
-
-    .battery-cap-tick {
-      position: absolute;
-      top: 50%;
-      width: 3.5px;
-      height: 13px;
-      border-radius: 2px;
-      background: var(--tick-color);
-      transform: translate(-50%, -50%);
-      transition: opacity var(--dur-state) var(--ease-out), width 110ms var(--ease-out), height 110ms var(--ease-out);
-      pointer-events: none;
-    }
-
-    .battery-bar-wrap:hover .battery-cap-tick {
-      width: 4px;
-      height: 14px;
-    }
-
-    .menubar-strip {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 5px 12px;
-      border-radius: 99px;
-      background: color-mix(in srgb, var(--popover-bg) 88%, transparent);
-      border: 1px solid var(--hairline);
-      font-size: 11px;
-      color: var(--ink-2);
-    }
-
-    .menubar-strip svg {
-      transition: color var(--dur-state) var(--ease-out);
-      color: var(--ink-1);
-    }
-
-    .menubar-strip.awake svg { color: var(--accent-caution); }
-
-    .dur-pill {
-      appearance: none;
-      border: none;
-      background: transparent;
-      color: var(--ink-2);
-      font-family: var(--font-sans);
-      font-size: 11.5px;
-      font-weight: 500;
-      font-variant-numeric: tabular-nums;
-      height: 21px;
-      padding: 0 7px;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
-    }
-
-    .dur-pill:hover {
-      background: var(--surface-card-hover);
-      color: var(--ink-1);
-    }
-
-    /* Control Center Capsule Slider (LittyCapsuleSlider) */
-    .capsule-slider {
-      position: relative;
-      height: 24px;
-      width: 100%;
-      border-radius: 99px;
-      background: var(--capsule-bg);
-      border: 0.75px solid var(--hairline);
-      overflow: hidden;
-      cursor: ew-resize;
-      touch-action: none;
-    }
-
-    .capsule-fill {
-      position: absolute;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      border-radius: 99px;
-      background: color-mix(in srgb, var(--ink-1) 20%, transparent);
-      pointer-events: none;
-    }
-
-    .capsule-slider.manual .capsule-fill {
-      background: var(--accent-control);
-    }
-
-    .capsule-icon {
-      position: absolute;
-      left: 8px;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 12px;
-      height: 12px;
-      color: var(--ink-2);
-      pointer-events: none;
-    }
-
-    .capsule-slider.manual .capsule-icon { color: #FFFFFF; }
-
-    .capsule-readout {
-      position: absolute;
-      right: 9px;
-      top: 50%;
-      transform: translateY(-50%);
-      font-size: 10.5px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      color: var(--ink-2);
-      pointer-events: none;
-    }
-
-    .capsule-slider.manual.high-fill .capsule-readout { color: #FFFFFF; }
-
-    /* Compact Native Controls */
-    .mini-select {
-      appearance: none;
-      border: 0.75px solid var(--hairline);
-      background: var(--surface-control);
-      color: var(--ink-1);
-      font-family: var(--font-sans);
-      font-size: 11px;
-      font-weight: 500;
-      font-variant-numeric: tabular-nums;
-      padding: 2px 18px 2px 7px;
-      border-radius: 5px;
-      cursor: pointer;
-      background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
-      background-position: calc(100% - 9px) 8px, calc(100% - 5px) 8px;
-      background-size: 4px 4px;
-      background-repeat: no-repeat;
-    }
-
-    .mac-switch {
-      position: relative;
-      width: 30px;
-      height: 17px;
-      border-radius: 99px;
-      border: none;
-      background: var(--switch-off);
-      cursor: pointer;
-      padding: 0;
-      flex-shrink: 0;
-      transition: background var(--dur-state) var(--ease-out);
-    }
-
-    .mac-switch::after {
-      content: "";
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 13px;
-      height: 13px;
-      border-radius: 99px;
-      background: #FFFFFF;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-      transition: transform var(--dur-state) var(--ease-out);
-    }
-
-    .mac-switch[aria-checked="true"] { background: var(--accent-control); }
-    .mac-switch[aria-checked="true"]::after { transform: translateX(13px); }
-
-    .accent-pill-btn {
-      appearance: none;
-      height: 20px;
-      padding: 0 8px;
-      border-radius: 5.5px;
-      border: 0.75px solid var(--hairline);
-      background: var(--surface-control);
-      color: var(--ink-2);
-      font-family: var(--font-sans);
-      font-size: 10.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background var(--dur-hover) var(--ease-out), transform var(--dur-press) var(--ease-out), color var(--dur-hover) var(--ease-out);
-    }
-
-    .accent-pill-btn:active { transform: scale(0.965); }
-
-    .accent-pill-btn.active {
-      background: var(--accent-control-bg);
-      border-color: var(--accent-control-bd);
-      color: var(--accent-control);
-    }
-
-    .compact-pill-btn {
-      appearance: none;
-      height: 21px;
-      padding: 0 9px;
-      border-radius: var(--r-pill);
-      border: 0.75px solid var(--hairline);
-      background: var(--surface-control);
-      color: var(--ink-1);
-      font-family: var(--font-sans);
-      font-size: 11px;
-      font-weight: 500;
-      cursor: pointer;
+    .cap-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .cap-tile {
+      height: 44px; border-radius: 9px; border: none; background: var(--elev); color: var(--ink-1);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer;
       transition: background var(--dur-hover) var(--ease-out), transform var(--dur-press) var(--ease-out);
     }
+    .cap-tile:hover { background: var(--elev-h); }
+    .cap-tile:active { transform: scale(0.968); }
+    .cap-tile .t { font-size: 12px; font-weight: 500; }
+    .cap-tile .k { font-size: 10.5px; color: var(--ink-3); }
 
-    .compact-pill-btn:hover { background: var(--surface-control-hover); border-color: var(--hairline-strong); }
-    .compact-pill-btn:active { transform: scale(0.965); }
-
-    /* Native macOS Menu Rows (LittyMenuRowButton) */
-    .menu-actions {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      margin: -2px 0;
+    .ghost-row {
+      height: 28px; padding: 0 6px; margin: 0 -6px; border-radius: 8px; border: none; background: transparent; color: var(--ink-1);
+      display: flex; align-items: center; width: calc(100% + 12px); cursor: pointer; font-family: var(--font-sans); font-size: 12.5px; font-weight: 500;
     }
+    .ghost-row:hover { background: var(--elev); }
 
-    .menu-row-btn {
-      height: 26px;
-      padding: 0 6px;
-      border-radius: var(--r-row);
-      border: none;
-      background: transparent;
-      color: var(--ink-1);
-      font-family: var(--font-sans);
-      font-size: 12.5px;
-      font-weight: 400;
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      cursor: pointer;
-      width: 100%;
-      text-align: left;
-      transition: background var(--dur-hover) var(--ease-out);
-    }
+    .sim-panel { padding: 20px 22px; border-radius: 14px; background: var(--page-elevated); border: 1px solid var(--hair); display: flex; flex-direction: column; gap: 14px; }
+    .sim-panel h3 { font-size: 14px; font-weight: 600; }
+    .sim-panel label { font-size: 12px; color: var(--ink-2); display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .sim-panel input[type="range"] { width: 100%; accent-color: var(--fill-hi); }
+    .log { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); padding: 9px 11px; border-radius: 8px; background: var(--elev); border: 1px solid var(--hair); }
 
-    .menu-row-btn:hover { background: var(--surface-card-hover); }
-    .menu-row-btn:active { background: var(--surface-card-pressed); }
-
-    .menu-row-btn svg, .tiling-row svg, .lid-icon {
-      width: 14px;
-      height: 14px;
-      color: var(--ink-2);
-      flex-shrink: 0;
-    }
-
-    .menu-row-btn:hover svg { color: var(--ink-1); }
-
-    .tiling-row {
-      height: 26px;
-      padding: 0 4px 0 6px;
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
-
-    .tiling-row.active svg { color: var(--accent-control); }
-    .lid-icon.caution { color: var(--accent-caution); }
-
-    /* Crisp Native SF Pro 11.5pt Shortcuts (NO jagged SF Mono!) */
-    .sf-shortcut {
-      font-family: var(--font-sans);
-      font-size: 11.5px;
-      font-weight: 400;
-      color: var(--ink-3);
-      letter-spacing: 0.01em;
-    }
-
-    .sf-shortcut.dimmed { opacity: 0.35; }
-
-    .pop-footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-top: -3px;
-    }
-
-    .plain-text-btn {
-      appearance: none;
-      border: none;
-      background: transparent;
-      color: var(--ink-2);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      height: 22px;
-      padding: 0 6px;
-      border-radius: 5px;
-      cursor: pointer;
-      transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), transform var(--dur-press) var(--ease-out);
-    }
-
-    .plain-text-btn:hover { background: var(--surface-card-hover); color: var(--ink-1); }
-    .plain-text-btn:active { transform: scale(0.965); }
-
-    .pop-feedback {
-      font-size: 10.5px;
-      color: var(--ink-2);
-      min-height: 0;
-    }
-
-    /* Controls sidebar next to Popover */
-    .sim-panel {
-      padding: 20px 22px;
-      border-radius: 14px;
-      background: var(--page-elevated);
-      border: 1px solid var(--hairline);
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .sim-panel h3 {
-      font-size: 13.5px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
-
-    .sim-group {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .sim-group label {
-      font-size: 11.5px;
-      color: var(--ink-2);
-      display: flex;
-      justify-content: space-between;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .sim-group input[type="range"] {
-      width: 100%;
-      accent-color: var(--accent-control);
-    }
-
-    .sim-btn-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-    }
-
-    .event-log {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--ink-2);
-      padding: 9px 11px;
-      border-radius: 8px;
-      background: var(--surface-card);
-      border: 1px solid var(--hairline);
-    }
-
-    /* =========================================================================
-       SETTINGS S1 (430 x 356 NATIVE TABBED WINDOW)
-       ========================================================================= */
-    .settings-stage {
-      display: grid;
-      grid-template-columns: auto 1fr;
-      gap: 28px;
-      align-items: start;
-    }
-
-    .settings-window {
-      width: 430px;
-      min-height: 356px;
-      border-radius: 14px;
-      background: var(--settings-bg);
-      border: 1px solid var(--hairline-strong);
-      box-shadow: var(--popover-shadow);
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .win-titlebar {
-      height: 32px;
-      padding: 0 12px;
-      display: flex;
-      align-items: center;
-      position: relative;
-    }
-
-    .traffic-lights {
-      display: flex;
-      gap: 7px;
-    }
-
+    /* Settings Window */
+    .win { width: 430px; border-radius: 14px; background: var(--win-bg); border: 1px solid var(--pop-bd); box-shadow: var(--shadow); overflow: hidden; }
+    .win-top { height: 32px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; }
+    .tls { display: flex; gap: 7px; }
     .tl { width: 11px; height: 11px; border-radius: 99px; }
-    .tl.r { background: #FF5F56; }
-    .tl.y { background: #FFBD2E; }
-    .tl.g { background: #27C93F; }
+    .seg { width: 264px; margin: 4px auto 14px; padding: 2px; border-radius: 8px; background: var(--elev); border: 0.75px solid var(--hair); display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+    .seg button { border: none; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 500; padding: 4px 0; border-radius: 6px; cursor: pointer; }
+    .seg button.active { background: var(--elev-h); color: var(--ink-1); }
+    .win-body { padding: 0 18px 14px; display: flex; flex-direction: column; gap: 12px; }
+    .card { border-radius: 10px; background: var(--elev); border: 0.75px solid var(--hair); padding: 10px 13px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+    .c-pill { font-size: 11px; font-weight: 500; padding: 2px 9px; border-radius: 6px; background: var(--elev-h); border: 0.75px solid var(--hair); color: var(--ink-1); cursor: pointer; }
 
-    .win-title {
-      position: absolute;
-      left: 50%;
-      transform: translateX(-50%);
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--ink-2);
-    }
-
-    .seg-bar {
-      width: 264px;
-      margin: 4px auto 14px;
-      padding: 2px;
-      border-radius: 7px;
-      background: var(--surface-card);
-      border: 1px solid var(--hairline);
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 2px;
-    }
-
-    .seg-btn {
-      appearance: none;
-      border: none;
-      background: transparent;
-      color: var(--ink-2);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      font-weight: 500;
-      padding: 4px 0;
-      border-radius: 5.5px;
-      cursor: pointer;
-      transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
-    }
-
-    .seg-btn.active {
-      background: var(--surface-control-hover);
-      color: var(--ink-1);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
-    }
-
-    .settings-body {
-      padding: 0 18px 10px;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .s-card {
-      border-radius: var(--r-card);
-      background: var(--surface-card);
-      border: 0.75px solid var(--hairline);
-      padding: 10px 13px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .s-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 12.5px;
-    }
-
-    .s-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 99px;
-      display: inline-block;
-      margin-right: 7px;
-    }
-
-    .s-dot.ok { background: var(--accent-nominal); }
-    .s-dot.warn { background: var(--accent-caution); }
-    .s-dot.off { background: var(--ink-3); }
-
-    .safety-head { font-size: 12.5px; font-weight: 600; color: var(--ink-1); margin-bottom: 2px; }
-    .safety-body { font-size: 11.5px; color: var(--ink-2); line-height: 1.45; }
-
-    .win-footer {
-      padding: 0 20px 12px;
-      font-size: 10.5px;
-      color: var(--ink-3);
-    }
-
-    /* =========================================================================
-       TOKENS & TYPOGRAPHY GRIDS
-       ========================================================================= */
-    .swatch-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 12px;
-    }
-
-    .swatch-card {
-      padding: 13px;
-      border-radius: 12px;
-      background: var(--page-elevated);
-      border: 1px solid var(--hairline);
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .swatch-chip {
-      width: 38px;
-      height: 38px;
-      border-radius: 9px;
-      border: 1px solid var(--hairline-strong);
-      flex-shrink: 0;
-    }
-
-    .swatch-meta { display: flex; flex-direction: column; gap: 2px; }
-    .swatch-name { font-size: 12.5px; font-weight: 600; }
-    .swatch-val { font-size: 11px; color: var(--ink-2); font-family: var(--font-mono); }
-
-    .type-table {
-      width: 100%;
-      border-collapse: collapse;
-      background: var(--page-elevated);
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid var(--hairline);
-    }
-
-    .type-table th, .type-table td {
-      text-align: left;
-      padding: 12px 16px;
-      border-bottom: 1px solid var(--hairline);
-      font-size: 12.5px;
-    }
-
-    .type-table th {
-      font-size: 10.5px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--ink-3);
-      font-weight: 600;
-    }
-
-    .type-table tr:last-child td { border-bottom: none; }
-
-    .shortcut-compare {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-      margin-top: 14px;
-    }
-
-    .compare-card {
-      padding: 14px 16px;
-      border-radius: 12px;
-      background: var(--page-elevated);
-      border: 1px solid var(--hairline);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .compare-card.good { border-color: var(--accent-nominal-bd); }
-
-    /* =========================================================================
-       CLEAN MODE & ANNOTATOR OVERLAYS
-       ========================================================================= */
-    .overlay-grid {
-      display: grid;
-      grid-template-columns: 1fr 1.35fr;
-      gap: 20px;
-    }
-
+    /* Overlays */
+    .ov-grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 20px; }
     .clean-stage {
-      background: #000000;
-      border-radius: 16px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      min-height: 270px;
-      padding: 24px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      user-select: none;
-      cursor: pointer;
+      background: #000; border-radius: 16px; border: 1px solid rgba(255,255,255,0.12); min-height: 260px; padding: 24px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; user-select: none; cursor: pointer;
     }
+    .ann-mock { border-radius: 16px; overflow: hidden; border: 1px solid var(--pop-bd); background: #121316; display: flex; flex-direction: column; color: #FFF; }
+    .ann-bar { height: 48px; padding: 0 12px; background: #17181C; border-bottom: 1px solid rgba(255,255,255,0.09); display: flex; align-items: center; gap: 6px; overflow-x: auto; }
+    .a-pill { height: 26px; padding: 0 8px; border-radius: 7px; border: none; background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.85); font-size: 11px; font-weight: 600; cursor: pointer; }
+    .a-pill.sel { background: #FFF; color: #000; }
+    .a-wt { display: inline-flex; padding: 2px; gap: 2px; border-radius: 7px; background: rgba(255,255,255,0.06); border: 0.75px solid rgba(255,255,255,0.10); }
+    .a-wt span { padding: 2px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; color: rgba(255,255,255,0.55); cursor: pointer; }
+    .a-wt span.sel { background: rgba(255,255,255,0.22); color: #FFF; }
+    .a-act { height: 26px; padding: 0 10px; border-radius: 7px; border: 0.75px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.07); color: #FFF; font-size: 11.5px; cursor: pointer; }
+    .a-act.pri { background: #FFF; color: #000; border-color: #FFF; font-weight: 600; }
 
-    .clean-title {
-      margin-top: 16px;
-      font-size: 16px;
-      font-weight: 600;
-      color: rgba(255, 255, 255, 0.62);
-      transition: color 120ms ease-out;
-    }
-
-    .clean-status {
-      margin-top: 3px;
-      font-size: 12px;
-      color: rgba(255, 255, 255, 0.32);
-    }
-
-    .clean-label {
-      margin-top: 18px;
-      font-size: 12.5px;
-      font-weight: 500;
-      color: rgba(255, 255, 255, 0.46);
-      transition: color 120ms ease-out;
-    }
-
-    .clean-stage.holding .clean-title { color: rgba(255, 255, 255, 0.90); }
-    .clean-stage.holding .clean-label { color: rgba(255, 255, 255, 0.95); }
-
-    .annotator-mock {
-      border-radius: 16px;
-      overflow: hidden;
-      border: 1px solid var(--hairline-strong);
-      background: #131416;
-      display: flex;
-      flex-direction: column;
-      color: rgba(255, 255, 255, 0.92);
-    }
-
-    .annotator-bar {
-      height: 48px;
-      padding: 0 12px;
-      background: rgba(28, 30, 35, 0.94);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      overflow-x: auto;
-    }
-
-    .a-pill {
-      height: 26px;
-      padding: 0 7px;
-      border-radius: 6px;
-      border: 0.75px solid transparent;
-      background: transparent;
-      color: rgba(255, 255, 255, 0.72);
-      font-family: var(--font-sans);
-      font-size: 11px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      cursor: pointer;
-    }
-
-    .a-pill:hover { background: rgba(255, 255, 255, 0.08); color: #FFF; }
-    .a-pill.selected { background: rgba(10, 132, 255, 0.24); border-color: rgba(10, 132, 255, 0.65); color: #FFF; }
-
-    .a-vsep { width: 1px; height: 20px; background: rgba(255, 255, 255, 0.11); margin: 0 2px; flex-shrink: 0; }
-
-    .a-swatch {
-      width: 16px;
-      height: 16px;
-      border-radius: 99px;
-      border: 2px solid transparent;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-
-    .a-swatch.selected { box-shadow: 0 0 0 1.5px #FFFFFF; }
-
-    .a-action {
-      height: 26px;
-      padding: 0 9px;
-      border-radius: 6px;
-      border: 0.75px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.08);
-      color: #FFF;
-      font-family: var(--font-sans);
-      font-size: 11.5px;
-      font-weight: 500;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      cursor: pointer;
-    }
-
-    .a-action.primary {
-      background: #FFFFFF;
-      color: #0B0B0D;
-      border-color: #FFFFFF;
-      font-weight: 600;
-    }
-
-    .a-action span { opacity: 0.58; font-weight: 400; font-size: 11px; }
-    .a-action.primary span { opacity: 0.65; }
-
-    .annotator-canvas {
-      flex: 1;
-      min-height: 222px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.04), transparent 70%);
-    }
-
-    .a-toast {
-      position: absolute;
-      bottom: 14px;
-      padding: 6px 12px;
-      border-radius: 99px;
-      background: rgba(24, 25, 29, 0.92);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      font-size: 11.5px;
-      font-weight: 500;
-      color: #FFF;
-      opacity: 0;
-      transform: translateY(4px);
-      transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
-      pointer-events: none;
-    }
-
-    .a-toast.show { opacity: 1; transform: translateY(0); }
-
-    @media (max-width: 900px) {
-      .hero, .playground-grid, .settings-stage, .overlay-grid, .shortcut-compare {
-        grid-template-columns: 1fr;
-      }
-      .settings-window { width: 100%; }
-    }
+    @media (max-width: 900px) { .hero, .grid-2, .ov-grid { grid-template-columns: 1fr; } .win { width: 100%; } }
   </style>
 </head>
 <body>
   <header class="topbar">
-    <a class="topbar-brand" href="#">
-      <svg width="20" height="20" viewBox="0 0 100 100" fill="none" aria-hidden="true">
-        <path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="currentColor" stroke-width="16.5" stroke-linecap="butt"/>
-        <circle cx="76.5" cy="23.5" r="10.75" fill="currentColor"/>
-      </svg>
+    <a class="brand" href="#">
+      <svg width="20" height="20" viewBox="0 0 100 100" fill="none"><path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="currentColor" stroke-width="16.5"/><circle cx="76.5" cy="23.5" r="10.75" fill="currentColor"/></svg>
       <span>Litty Design System</span>
-      <span class="version-chip">v2.1 · Pure Apple Native</span>
+      <span class="chip">v3.0 · Frameless Instrument</span>
     </a>
-
-    <nav class="topbar-nav">
-      <a href="#popover">Menu Popover</a>
+    <nav class="nav">
+      <a href="#popover">Popover</a>
       <a href="#settings">Settings</a>
       <a href="#overlays">Overlays</a>
-      <a href="#tokens">Tokens</a>
-      <a href="#typography">Typography</a>
     </nav>
-
-    <div class="topbar-controls">
-      <button class="ctrl-btn" id="themeBtn" type="button">Light Mode</button>
-      <button class="ctrl-btn" id="motionBtn" type="button" aria-pressed="false">Reduce Motion</button>
+    <div class="ctrls">
+      <button class="btn" id="themeBtn">Light Mode</button>
+      <button class="btn" id="motionBtn">Reduce Motion</button>
     </div>
   </header>
 
   <main>
-    <!-- HERO -->
     <section class="hero">
       <div>
-        <h1>Feels like Apple shipped it inside macOS.</h1>
-        <p>
-          Design System v2.1 defines every token, instrument, and surface in <strong>Litty</strong> —
-          matching <code>DesignSystem.swift</code>, <code>DashboardViewController.swift</code>,
-          <code>MenuBarController.swift</code>, <code>SettingsWindowController.swift</code>,
-          <code>CleanOverlayWindow.swift</code>, and <code>AnnotatorWindowController.swift</code> 1:1.
-        </p>
-        <div class="hero-pills">
-          <span class="meta-pill">100% Pure AppKit</span>
-          <span class="meta-pill">304pt Native Popover</span>
-          <span class="meta-pill">SF Pro 11.5pt Shortcuts</span>
-          <span class="meta-pill">ⓘ Progressive Disclosure</span>
-          <span class="meta-pill">0% Idle CPU</span>
+        <h1>Frameless precision instrument.</h1>
+        <p>Zero nested card clutter, zero color clash, exact integer RPM, live Awake countdown, Force Touch haptics, and Icon-Only 0% idle CPU — mirrored 1:1 with <code>DesignSystem.swift</code> and <code>DashboardViewController.swift</code>.</p>
+        <div class="pills">
+          <span class="pill">328pt Frameless Canvas</span>
+          <span class="pill">Custom Monochrome Switches</span>
+          <span class="pill">Exact Integer RPM</span>
+          <span class="pill">Force Touch Haptics</span>
+          <span class="pill">Icon-Only Menu Bar</span>
         </div>
       </div>
-
-      <div class="hero-brand-stage">
-        <div class="app-icon-tile" title="Canonical I-1 Sharp Classic Gauge Arc">
-          <svg width="58" height="58" viewBox="0 0 100 100" fill="none" aria-label="Litty I-1 Brand Mark">
-            <path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="#FFFFFF" stroke-width="16.5" stroke-linecap="butt"/>
-            <circle cx="76.5" cy="23.5" r="10.75" fill="#FFFFFF"/>
-          </svg>
+      <div class="icon-stage">
+        <div class="app-icon">
+          <svg width="56" height="56" viewBox="0 0 100 100" fill="none"><path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="#FFFFFF" stroke-width="16.5"/><circle cx="76.5" cy="23.5" r="10.75" fill="#FFFFFF"/></svg>
         </div>
-        <div class="brand-spec-col">
-          <strong>Mark I-1 ("Sharp Classic")</strong>
-          <span>270° flat-cap arc · orbit dot at -45°</span>
-          <span>Obsidian <code>#0B0B0D</code> · Pure <code>#FFFFFF</code></span>
-          <span>Identical across Prod &amp; Dev</span>
+        <div style="font-size:12px;color:var(--ink-2);display:flex;flex-direction:column;gap:4px;">
+          <strong style="color:var(--ink-1);">Mark I-1 ("Sharp Classic")</strong>
+          <span>Template monochrome (Idle)</span>
+          <span>Full amber <code>#FF9F0A</code> (Awake ON)</span>
+          <span>100% Pure AppKit · ~1.2 MB</span>
         </div>
       </div>
     </section>
 
-    <!-- 1. INTERACTIVE OPTION 3 POPOVER PLAYGROUND -->
     <section id="popover">
-      <div class="sec-head">
-        <span class="sec-eyebrow">01 · Primary Surface</span>
-        <h2 class="sec-title">Option 3 — Pure Apple Native Menu (304 pt)</h2>
-        <p class="sec-desc">
-          Zero card stacks, zero header clutter, zero filler paragraphs. Drag the Control Center capsule fan slider, toggle Charge Limit or Lid-Closed Awake, and hover any <code>ⓘ</code> icon to inspect progressive-disclosure details.
-        </p>
-      </div>
+      <div class="eyebrow">01 · Primary Surface</div>
+      <h2 class="sec-title">Final A — Frameless Canvas (328 pt)</h2>
+      <p class="sec-desc">Drag the Battery Cap or Fan hairline sliders, flip monochrome switches, and watch the Icon-Only menu bar indicator respond live.</p>
 
-      <div class="playground-grid">
-        <div class="stage-panel">
-          <div class="menubar-strip" id="menubarStrip" title="Live Menu Bar Icon State (full amber when Lid-Closed Awake is ON)">
-            <svg width="16" height="16" viewBox="0 0 100 100" fill="none" aria-hidden="true">
-              <path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="currentColor" stroke-width="16.5" stroke-linecap="butt"/>
-              <circle cx="76.5" cy="23.5" r="10.75" fill="currentColor"/>
-            </svg>
-            <span id="menubarStateText">Menu Bar · Monochrome</span>
+      <div class="grid-2">
+        <div class="stage-box">
+          <div class="menubar-pill awake" id="mbPill">
+            <svg width="16" height="16" viewBox="0 0 100 100" fill="none"><path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="currentColor" stroke-width="16.5"/><circle cx="76.5" cy="23.5" r="10.75" fill="currentColor"/></svg>
+            <span id="mbTxt">Icon-Only · Full Amber (Awake)</span>
           </div>
 
-          <div class="litty-popover" id="livePopover">
-            <!-- Battery Block (2 lines: header + draggable cap bar) -->
-            <div class="pop-block" style="gap:6px;">
-              <div class="pop-row">
-                <span class="block-title">Battery</span>
-                <span class="info-btn" id="batInfo" data-tip="Charging · 80.5% health · 323 cycles&#10;Battery temp: 33.4 °C · Load: 21.8 W&#10;SMC Backend: Apple Silicon CHTE&#10;Drag bar to set Charge Limit (60–90%).">ⓘ</span>
-                <span class="pop-spacer"></span>
-                <span class="mono-val" id="batReadout">63% · +66.5W</span>
-                <button class="mac-switch" id="batLimitSwitch" role="switch" aria-checked="false" aria-label="Toggle Charge Limit"></button>
-              </div>
-
-              <div class="battery-bar-wrap" id="batBarWrap" title="Drag to set Charge Limit (60%–90% in 5% steps)">
-                <div class="battery-track">
-                  <div class="battery-fill" id="batFill" style="width: 63%"></div>
+          <div class="litty-pop">
+            <div class="hero-cols">
+              <!-- Battery Column -->
+              <div class="col">
+                <div class="row">
+                  <span class="dot" id="batDot" style="background:var(--nominal)"></span>
+                  <span class="sub-hd">Battery</span>
+                  <span class="sp"></span>
+                  <button class="l-sw on" id="batSw"></button>
                 </div>
-                <div class="battery-cap-tick" id="batTick" style="left: 80%; opacity: 0;"></div>
+                <div class="row" style="align-items:baseline;gap:5px;">
+                  <span class="hero-num tabnum"><span id="batVal">64</span><span class="hero-pct">%</span></span>
+                  <span class="sub-hd tabnum" id="batSub">≤80%</span>
+                </div>
+                <div class="h-slider" id="batBar">
+                  <div class="h-track"><div class="h-fill" id="batFill" style="width:64%"></div></div>
+                  <div class="h-thumb" id="batThumb" style="left:80%"></div>
+                </div>
+              </div>
+
+              <div class="v-div"></div>
+
+              <!-- Fans Column -->
+              <div class="col">
+                <div class="row" style="gap:3px;">
+                  <span class="sub-hd tabnum" id="fanTitle">Fans · 69°</span>
+                  <span class="sp"></span>
+                  <button class="mode-pill" id="fanAuto">Auto</button>
+                  <button class="mode-pill active" id="fanMax">Max</button>
+                </div>
+                <div class="row" style="align-items:baseline;gap:4px;">
+                  <span class="hero-num tabnum" id="fanRpm">4512</span>
+                  <span class="hero-unit">RPM</span>
+                </div>
+                <div class="h-slider" id="fanBar">
+                  <div class="h-track"><div class="h-fill" id="fanFill" style="width:100%"></div></div>
+                  <div class="h-thumb" id="fanThumb" style="left:100%"></div>
+                </div>
               </div>
             </div>
 
-            <div class="pop-divider"></div>
-
-            <!-- Fans Block (Auto + Max + Control Center Capsule) -->
-            <div class="pop-block">
-              <div class="pop-row" style="gap:5px;">
-                <span class="block-title">Fans</span>
-                <span class="mono-val muted" id="tempReadout">71°</span>
-                <span class="info-btn" id="fanInfo" data-tip="CPU Peak: 71.0 °C · GPU Peak: 62.0 °C&#10;Fan 1: 1600 RPM (1200–5800) · Auto&#10;Manual fans auto-revert at ≥95°C or 10s crash.">ⓘ</span>
-                <span class="pop-spacer"></span>
-                <button class="accent-pill-btn active" id="fanAutoBtn" type="button">Auto</button>
-                <button class="accent-pill-btn" id="fanMaxBtn" type="button">Max</button>
-              </div>
-
-              <div class="capsule-slider" id="fanSlider" title="Drag to set manual fan speed">
-                <div class="capsule-fill" id="fanFill" style="width: 0%;"></div>
-                <svg class="capsule-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                  <path d="M8 6.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm-.9-1.8C6.6 2.8 7.5 1 9.2 1c1.2 0 1.9 1.1 1.4 2.2-.4.8-1.1 1.4-1.7 1.8.8.1 1.7.4 2.3 1.1 1.7-.5 3.8.4 3.8 2.1 0 1.2-1.1 1.9-2.2 1.4-.8-.4-1.4-1.1-1.8-1.7-.1.8-.4 1.7-1.1 2.3.5 1.7-.4 3.8-2.1 3.8-1.2 0-1.9-1.1-1.4-2.2.4-.8 1.1-1.4 1.7-1.8-.8-.1-1.7-.4-2.3-1.1-1.7.5-3.8-.4-3.8-2.1 0-1.2 1.1-1.9 2.2-1.4.8.4 1.4 1.1 1.8 1.7.1-.8.4-1.7 1.1-2.3Z"/>
-                </svg>
-                <span class="capsule-readout" id="fanReadout">0 RPM · Idle</span>
-              </div>
+            <!-- Awake Strip -->
+            <div class="awake-strip on" id="awakeStrip">
+              <span class="dot" id="awakeDot" style="background:var(--caution)"></span>
+              <span style="font-size:12.5px;font-weight:500;">Lid-Closed Awake</span>
+              <span class="sp"></span>
+              <button class="dur-btn tabnum" id="durBtn">47m left ▾</button>
+              <button class="l-sw on" id="awakeSw"></button>
             </div>
 
-            <div class="pop-divider"></div>
+            <div class="h-div"></div>
 
-            <!-- Lid-Closed Awake / Helper Opt-in -->
-            <div class="pop-block">
-              <div class="pop-row" id="lidRow">
-                <svg class="lid-icon" id="lidIcon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                  <path d="M6.2 1.3a6.5 6.5 0 1 0 8.5 8.5A5.5 5.5 0 0 1 6.2 1.3Z"/>
-                </svg>
-                <span class="row-title-med">Lid-Closed Awake</span>
-                <span class="info-btn" id="lidInfo" data-tip="Keeps Mac awake with lid closed.&#10;Auto-off at ≤20% unplugged, ≥42°C battery, or ≥95°C SoC.&#10;Reverts immediately on quit or within 15s if Litty crashes.">ⓘ</span>
-                <span class="pop-spacer"></span>
-                <button class="dur-pill" id="lidDurPill" type="button" title="Click to cycle duration (1h · 2h · 4h · ∞)">∞ ▾</button>
-                <button class="mac-switch" id="lidSwitch" role="switch" aria-checked="false" aria-label="Toggle Lid-Closed Awake"></button>
+            <!-- Capture -->
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div class="row">
+                <span style="font-size:12.5px;font-weight:500;">Capture</span>
+                <span class="sp"></span>
+                <span style="font-size:10.5px;color:var(--ink-3);">Hotkeys</span>
+                <button class="l-sw on" id="capSw"></button>
               </div>
-
-              <div class="pop-row" id="helperOptRow" style="display:none;">
-                <span class="row-title-med">Hardware Helper</span>
-                <span class="info-btn" data-tip="Opt-in root helper unlocking Battery Charge Limit, Fan Control, and Lid-Closed Awake.&#10;Auto-reverts all overrides on quit or crash. Provided as-is (MIT).">ⓘ</span>
-                <span class="pop-spacer"></span>
-                <button class="compact-pill-btn" id="enableHelperBtn" type="button">Enable</button>
+              <div class="cap-grid">
+                <button class="cap-tile" data-act="Capture Area (⌘ ⇧ 2)"><span class="t">Area</span><span class="k">⌘ ⇧ 2</span></button>
+                <button class="cap-tile" data-act="Capture Screen (⌘ ⇧ 1)"><span class="t">Screen</span><span class="k">⌘ ⇧ 1</span></button>
+                <button class="cap-tile" data-act="Capture Text · Vision OCR (⌃ ⌥ ⌘ O)"><span class="t">Text</span><span class="k">⌃ ⌥ ⌘ O</span></button>
               </div>
             </div>
 
-            <div class="pop-divider"></div>
+            <div class="h-div"></div>
 
-            <!-- Capture Group -->
-            <div class="menu-actions">
-              <button class="menu-row-btn" type="button" data-action="Capture Area (⌘ ⇧ 2)">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2v10h10M2 4h10v10"/></svg>
-                <span>Capture Area</span>
-                <span class="pop-spacer"></span>
-                <span class="sf-shortcut" data-hotkey="shot">⌘ ⇧ 2</span>
-              </button>
-
-              <button class="menu-row-btn" type="button" data-action="Capture Screen (⌘ ⇧ 1)">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="9" rx="1.5"/><path d="M5 14h6"/></svg>
-                <span>Capture Screen</span>
-                <span class="pop-spacer"></span>
-                <span class="sf-shortcut" data-hotkey="shot">⌘ ⇧ 1</span>
-              </button>
-
-              <button class="menu-row-btn" type="button" data-action="Capture Text · Apple Vision OCR (⌃ ⌥ ⌘ O)">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5V3.5A1.5 1.5 0 0 1 3.5 2H5M11 2h1.5A1.5 1.5 0 0 1 14 3.5V5M14 11v1.5a1.5 1.5 0 0 1-1.5 1.5H11M5 14H3.5A1.5 1.5 0 0 1 2 12.5V11M5 6h6M5 8.5h6M5 11h4"/></svg>
-                <span>Capture Text</span>
-                <span class="pop-spacer"></span>
-                <span class="sf-shortcut" data-hotkey="shot">⌃ ⌥ ⌘ O</span>
-              </button>
+            <!-- Window Tiling -->
+            <div class="row">
+              <span style="font-size:12.5px;font-weight:500;">Window Tiling</span>
+              <span style="font-size:11.5px;color:var(--ink-3);">⌃ ⌥</span>
+              <span class="sp"></span>
+              <button class="l-sw on" id="tileSw"></button>
             </div>
 
-            <div class="pop-divider"></div>
+            <div class="h-div"></div>
 
-            <!-- Clean Mode Row -->
-            <div class="menu-actions">
-              <button class="menu-row-btn" type="button" data-action="Start Clean Mode (Hold Esc 2.5s to unlock)">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2l1.4 3.6L13 7l-3.6 1.4L8 12l-1.4-3.6L3 7l3.6-1.4L8 2z"/></svg>
-                <span>Clean Mode</span>
-                <span class="pop-spacer"></span>
-                <span class="sf-shortcut">Lock</span>
-              </button>
-            </div>
+            <!-- Clean Mode -->
+            <button class="ghost-row" data-act="Clean Mode active (Hold Esc 2.5s)">
+              <span>Clean Mode</span><span class="sp"></span><span style="font-size:11.5px;color:var(--ink-3);font-weight:400;">Lock Mac →</span>
+            </button>
 
-            <div class="pop-divider"></div>
+            <div class="h-div"></div>
 
-            <!-- Window Tiling Row -->
-            <div class="menu-actions">
-              <div class="tiling-row active" id="tilingRow">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M8 2.5v11M2 8h12"/></svg>
-                <span class="row-title-reg">Window Tiling</span>
-                <span class="pop-spacer"></span>
-                <span class="sf-shortcut">⌃ ⌥</span>
-                <button class="mac-switch" id="tilingSwitch" role="switch" aria-checked="true" aria-label="Toggle Window Tiling"></button>
-              </div>
-            </div>
-
-            <div class="pop-divider"></div>
-
-            <!-- Minimal Footer -->
-            <div class="pop-footer">
-              <button class="plain-text-btn" type="button" data-action="Opened Settings">Settings…</button>
-              <button class="plain-text-btn" type="button" data-action="Quit Litty (reverts all overrides)">Quit Litty</button>
+            <!-- Footer -->
+            <div class="row" style="font-size:11.5px;color:var(--ink-3);">
+              <span style="cursor:pointer;" data-act="Opened Settings">Settings…</span>
+              <span class="sp"></span>
+              <span style="cursor:pointer;" data-act="Quit Litty (reverts all overrides)">Quit Litty</span>
             </div>
           </div>
         </div>
 
-        <!-- Simulator Controls -->
         <div class="sim-panel">
-          <h3>Interactive State Simulator</h3>
-
-          <div class="sim-group">
-            <label><span>Battery Charge</span><strong id="simChargeVal">63%</strong></label>
-            <input type="range" id="simCharge" min="5" max="100" value="63" />
+          <h3>Live Simulator</h3>
+          <div>
+            <label><span>Battery Charge</span><strong id="simBatOut">64%</strong></label>
+            <input type="range" id="simBat" min="10" max="100" value="64" />
           </div>
-
-          <div class="sim-group">
-            <label><span>SoC Peak Temp</span><strong id="simTempVal">77°C</strong></label>
-            <input type="range" id="simTemp" min="36" max="98" value="77" />
+          <div>
+            <label><span>SoC Peak Temp</span><strong id="simTmpOut">69°C</strong></label>
+            <input type="range" id="simTmp" min="36" max="98" value="69" />
           </div>
-
-          <div class="sim-group">
-            <label><span>Helper &amp; Permissions</span></label>
-            <div class="sim-btn-row">
-              <button class="ctrl-btn" id="toggleHelperStateBtn" type="button" aria-pressed="true">Helper: Enabled</button>
-              <button class="ctrl-btn" id="toggleShotKeysBtn" type="button" aria-pressed="true">Hotkeys: On</button>
-            </div>
-          </div>
-
-          <div class="event-log" id="simLog">Ready — drag the Fan capsule slider or toggle controls.</div>
+          <div class="log" id="simLog">Drag Battery Cap or Fan slider — exact integer RPM, zero layout shift.</div>
         </div>
       </div>
     </section>
 
-    <!-- 2. SETTINGS S1 -->
     <section id="settings">
-      <div class="sec-head">
-        <span class="sec-eyebrow">02 · Secondary Surface</span>
-        <h2 class="sec-title">S1 — Native Segmented Settings (430 × 356 pt)</h2>
-        <p class="sec-desc">
-          Three compact zero-scroll tabs matching <code>SettingsWindowController.swift</code>: General &amp; Permissions, Crisp SF Pro Shortcuts, and Hardware Safety.
-        </p>
-      </div>
+      <div class="eyebrow">02 · Secondary Surface</div>
+      <h2 class="sec-title">Unified Settings (430 × 344 pt)</h2>
+      <p class="sec-desc">Frosted monochrome tabs, Icon-Only menu bar (no display dropdown), and explicit accessible permission labels.</p>
 
-      <div class="settings-stage">
-        <div class="settings-window">
-          <div class="win-titlebar">
-            <div class="traffic-lights">
-              <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
-            </div>
-            <span class="win-title">Litty Settings</span>
-          </div>
-
-          <div class="seg-bar" role="tablist">
-            <button class="seg-btn active" role="tab" data-tab="0" type="button">General</button>
-            <button class="seg-btn" role="tab" data-tab="1" type="button">Shortcuts</button>
-            <button class="seg-btn" role="tab" data-tab="2" type="button">Safety</button>
-          </div>
-
-          <div class="settings-body" data-pane="0">
-            <div class="s-card">
-              <div class="s-row">
-                <span>Menu Bar</span>
-                <select class="mini-select"><option>Icon Only</option><option>Icon + Battery %</option><option>Icon + SoC °C</option></select>
-              </div>
-              <div class="pop-divider"></div>
-              <div class="s-row">
-                <span>Capture Hotkeys</span>
-                <button class="mac-switch" role="switch" aria-checked="true" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked')==='true'?'false':'true')"></button>
-              </div>
-              <div class="pop-divider"></div>
-              <div class="s-row">
-                <span>Launch at Login</span>
-                <button class="mac-switch" role="switch" aria-checked="false" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked')==='true'?'false':'true')"></button>
-              </div>
-            </div>
-
-            <div class="s-card">
-              <div class="s-row">
-                <span><span class="s-dot ok"></span>Accessibility</span>
-                <button class="compact-pill-btn" type="button">Open</button>
-              </div>
-              <div class="pop-divider"></div>
-              <div class="s-row">
-                <span><span class="s-dot ok"></span>Screen Recording</span>
-                <button class="compact-pill-btn" type="button">Open</button>
-              </div>
-              <div class="pop-divider"></div>
-              <div class="s-row">
-                <span><span class="s-dot ok"></span>Hardware Helper</span>
-                <div style="display:flex;gap:6px;">
-                  <button class="compact-pill-btn" type="button">Uninstall</button>
-                  <button class="compact-pill-btn" type="button">Login Items</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="settings-body" data-pane="1" style="display:none;">
-            <div class="s-card" style="gap:7px;">
-              <div class="s-row"><span>Tile Halves / Quarters</span><span class="sf-shortcut">⌃ ⌥ Arrows</span></div>
-              <div class="pop-divider"></div>
-              <div class="s-row"><span>Fill &amp; Restore Window</span><span class="sf-shortcut">⌃ ⌥ ↵</span></div>
-              <div class="pop-divider"></div>
-              <div class="s-row"><span>Capture Area</span><span class="sf-shortcut">⌘ ⇧ 2</span></div>
-              <div class="pop-divider"></div>
-              <div class="s-row"><span>Capture Screen</span><span class="sf-shortcut">⌘ ⇧ 1</span></div>
-              <div class="pop-divider"></div>
-              <div class="s-row"><span>Capture Text (OCR)</span><span class="sf-shortcut">⌃ ⌥ ⌘ O</span></div>
-              <div class="pop-divider"></div>
-              <div class="s-row"><span>Annotator Tools</span><span class="sf-shortcut">V L A R D B · [ ]</span></div>
-              <div class="pop-divider"></div>
-              <div class="s-row"><span>Annotator Copy / Save</span><span class="sf-shortcut">Esc · ⌘ S</span></div>
-              <div class="pop-divider"></div>
-              <div class="s-row"><span>Clean Mode Unlock</span><span class="sf-shortcut">Hold Esc (2.5s)</span></div>
-            </div>
-          </div>
-
-          <div class="settings-body" data-pane="2" style="display:none;">
-            <div class="s-card" style="gap:10px;">
-              <div>
-                <div class="safety-head">Dead-Man's Switch</div>
-                <div class="safety-body">Quitting Litty immediately reverts all overrides. If Litty crashes, all overrides revert to Apple defaults within 15s (10s for Manual Fans).</div>
-              </div>
-              <div class="pop-divider"></div>
-              <div>
-                <div class="safety-head">Thermal &amp; Battery Cutoffs</div>
-                <div class="safety-body">Manual Fans auto-revert at ≥95°C SoC. Lid-Closed Awake stops at ≤20% unplugged, ≥42°C battery, or ≥95°C SoC.</div>
-              </div>
-              <div class="pop-divider"></div>
-              <div>
-                <div class="safety-head">Boot Recovery &amp; MIT License</div>
-                <div class="safety-body">Stale sleep overrides after a hard power-cut auto-clear on next boot via ownership marker. Hardware controls are opt-in and provided as-is under MIT.</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="win-footer">Litty v0.1 · Open Source (MIT)</div>
+      <div class="win">
+        <div class="win-top">
+          <div class="tls"><span class="tl" style="background:#FF5F56"></span><span class="tl" style="background:#FFBD2E"></span><span class="tl" style="background:#27C93F"></span></div>
+          <span style="font-size:12px;font-weight:600;color:var(--ink-2);">Litty Settings</span>
+          <span style="width:40px;"></span>
         </div>
-
-        <div class="sim-panel">
-          <h3>Why S1 Works</h3>
-          <p style="font-size:12.5px;color:var(--ink-2);">
-            <strong>Zero-scroll discipline:</strong> Splitting Settings into <code>General</code>, <code>Shortcuts</code>, and <code>Safety</code> keeps the window to a calm <code>430 × 356 pt</code> footprint while giving each topic breathing room.
-          </p>
-          <p style="font-size:12.5px;color:var(--ink-2);">
-            <strong>Screenshot Hotkeys moved here:</strong> Rarely toggled daily, so moving it into <em>General</em> freed an entire row in the menu bar popover while dimming hotkey hints when OFF.
-          </p>
+        <div class="seg">
+          <button class="active" data-stab="0">General</button>
+          <button data-stab="1">Shortcuts</button>
+          <button data-stab="2">Safety</button>
+        </div>
+        <div class="win-body" data-spane="0">
+          <div class="card">
+            <div class="row"><span>Launch at Login</span><span class="sp"></span><button class="l-sw on" onclick="this.classList.toggle('on')"></button></div>
+          </div>
+          <div class="card">
+            <div class="row"><span class="dot" style="background:var(--nominal)"></span><span>Accessibility</span><span class="sp"></span><span style="font-size:11px;color:var(--ink-3);">Granted</span><span class="c-pill">Open</span></div>
+            <div class="h-div"></div>
+            <div class="row"><span class="dot" style="background:var(--nominal)"></span><span>Screen Recording</span><span class="sp"></span><span style="font-size:11px;color:var(--ink-3);">Granted</span><span class="c-pill">Open</span></div>
+            <div class="h-div"></div>
+            <div class="row"><span class="dot" style="background:var(--nominal)"></span><span>Hardware Helper</span><span class="sp"></span><span style="font-size:11px;color:var(--ink-3);">Active</span><span class="c-pill">Uninstall</span><span class="c-pill">Login Items</span></div>
+          </div>
+        </div>
+        <div class="win-body" data-spane="1" style="display:none;">
+          <div class="card" style="gap:7px;">
+            <div class="row"><span>Tile Halves / Quarters</span><span class="sp"></span><span style="font-size:11.5px;color:var(--ink-2);">⌃ ⌥ Arrows</span></div>
+            <div class="h-div"></div>
+            <div class="row"><span>Fill &amp; Restore Window</span><span class="sp"></span><span style="font-size:11.5px;color:var(--ink-2);">⌃ ⌥ ↵</span></div>
+            <div class="h-div"></div>
+            <div class="row"><span>Capture Area / Screen</span><span class="sp"></span><span style="font-size:11.5px;color:var(--ink-2);">⌘ ⇧ 2 · ⌘ ⇧ 1</span></div>
+            <div class="h-div"></div>
+            <div class="row"><span>Capture Text (OCR)</span><span class="sp"></span><span style="font-size:11.5px;color:var(--ink-2);">⌃ ⌥ ⌘ O</span></div>
+            <div class="h-div"></div>
+            <div class="row"><span>Clean Mode Unlock</span><span class="sp"></span><span style="font-size:11.5px;color:var(--ink-2);">Hold Esc (2.5s)</span></div>
+          </div>
+        </div>
+        <div class="win-body" data-spane="2" style="display:none;">
+          <div class="card" style="gap:10px;">
+            <div><strong>Dead-Man's Switch</strong><div style="font-size:11.5px;color:var(--ink-2);">Quitting Litty immediately reverts all overrides; crash watchdog reverts within 15s (10s for Manual Fans).</div></div>
+            <div class="h-div"></div>
+            <div><strong>Thermal &amp; Battery Cutoffs</strong><div style="font-size:11.5px;color:var(--ink-2);">Manual Fans revert at ≥95°C SoC. Lid-Closed Awake stops at ≤20% unplugged, ≥42°C battery, or ≥95°C SoC.</div></div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- 3. OVERLAYS (CLEAN MODE + ANNOTATOR HUD) -->
     <section id="overlays">
-      <div class="sec-head">
-        <span class="sec-eyebrow">03 · Full-Screen &amp; Canvas Surfaces</span>
-        <h2 class="sec-title">Clean Mode Unlock Ring &amp; Annotator HUD</h2>
-        <p class="sec-desc">
-          Press and hold the black Clean Mode canvas (or hold <strong>Esc</strong>) for 2.5 seconds — backed by a silent 5-minute safety failsafe. Click tools or actions on the Annotator HUD to test feedback.
-        </p>
-      </div>
+      <div class="eyebrow">03 · Overlays</div>
+      <h2 class="sec-title">Clean Mode &amp; Unified Annotator HUD</h2>
+      <p class="sec-desc">Hold the black Clean Mode preview (or <strong>Esc</strong>) for 2.5s. The Annotator uses one cohesive dark control language across every pill.</p>
 
-      <div class="overlay-grid">
-        <!-- Clean Mode Lab -->
-        <div class="clean-stage" id="cleanStage" title="Press & hold (or hold Esc) for 2.5s">
+      <div class="ov-grid">
+        <div class="clean-stage" id="cleanStage">
           <svg width="72" height="72" viewBox="0 0 100 100" fill="none">
-            <path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="rgba(255,255,255,0.22)" stroke-width="16.5" stroke-linecap="butt"/>
-            <path id="cleanArc" d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="#FFFFFF" stroke-width="16.5" stroke-linecap="butt" stroke-dasharray="180" stroke-dashoffset="180"/>
+            <path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="rgba(255,255,255,0.22)" stroke-width="16.5"/>
+            <path id="cleanArc" d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="#FFFFFF" stroke-width="16.5" stroke-dasharray="180" stroke-dashoffset="180"/>
             <circle id="cleanDot" cx="76.5" cy="23.5" r="10.75" fill="rgba(255,255,255,0.45)"/>
           </svg>
-          <div class="clean-title">Clean Mode</div>
-          <div class="clean-status">Keyboard &amp; trackpad locked</div>
-          <div class="clean-label" id="cleanLabel">Hold Esc for 2.5s to unlock</div>
+          <div style="margin-top:16px;font-size:16px;font-weight:600;color:rgba(255,255,255,0.68);">Clean Mode</div>
+          <div style="margin-top:3px;font-size:12px;color:rgba(255,255,255,0.34);">Keyboard &amp; trackpad locked</div>
+          <div id="cleanLbl" style="margin-top:18px;font-size:12.5px;font-weight:500;color:rgba(255,255,255,0.48);">Hold Esc for 2.5s to unlock</div>
         </div>
 
-        <!-- Annotator HUD -->
-        <div class="annotator-mock">
-          <div class="annotator-bar">
-            <button class="a-pill selected" data-tool="Select">↖ V</button>
-            <button class="a-pill" data-tool="Line">╱ L</button>
-            <button class="a-pill" data-tool="Arrow">↗ A</button>
-            <button class="a-pill" data-tool="Rectangle">▢ R</button>
-            <button class="a-pill" data-tool="Freehand">✎ D</button>
-            <button class="a-pill" data-tool="Blur">◌ B</button>
-            <div class="a-vsep"></div>
-            <button class="a-swatch selected" style="background:#FF453A;" aria-label="Red"></button>
-            <button class="a-swatch" style="background:#FFD60A;" aria-label="Yellow"></button>
-            <button class="a-swatch" style="background:#30D158;" aria-label="Green"></button>
-            <button class="a-swatch" style="background:#0A84FF;" aria-label="Blue"></button>
-            <button class="a-swatch" style="background:#FFFFFF;" aria-label="White"></button>
-            <div class="pop-spacer"></div>
-            <button class="a-action" id="aCopyBtn" type="button">Copy <span>Esc</span></button>
-            <button class="a-action primary" id="aSaveBtn" type="button">Save <span>⌘S</span></button>
+        <div class="ann-mock">
+          <div class="ann-bar">
+            <button class="a-pill sel">↖ V</button>
+            <button class="a-pill">╱ L</button>
+            <button class="a-pill">↗ A</button>
+            <button class="a-pill">▢ R</button>
+            <button class="a-pill">✎ D</button>
+            <button class="a-pill">◌ B</button>
+            <div class="a-wt"><span class="sel">S</span><span>M</span><span>L</span><span>XL</span></div>
+            <button class="a-pill">↶</button>
+            <button class="a-pill">↷</button>
+            <button class="a-pill">🗑</button>
+            <span class="sp"></span>
+            <button class="a-act">Copy <span style="opacity:0.5">Esc</span></button>
+            <button class="a-act pri">Save <span style="opacity:0.55;font-weight:400">⌘S</span></button>
           </div>
-          <div class="annotator-canvas">
-            <span style="font-size:12px;color:rgba(255,255,255,0.34);">Metal-backed Retina Canvas · Zero bottom hint clutter</span>
-            <div class="a-toast" id="aToast">Copied Retina PNG</div>
+          <div style="flex:1;min-height:210px;display:grid;place-items:center;font-size:12px;color:rgba(255,255,255,0.35);">
+            Seamless #121316 Retina Canvas · Unified dark pills · mouseUp press physics
           </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4. TOKENS -->
-    <section id="tokens">
-      <div class="sec-head">
-        <span class="sec-eyebrow">04 · Color &amp; Semantic Tokens</span>
-        <h2 class="sec-title">Monochrome Chrome, Earned Semantic Accents</h2>
-        <p class="sec-desc">Exact values mirrored from <code>LittyAccent</code> and <code>LittyTheme</code> in <code>DesignSystem.swift</code>.</p>
-      </div>
-
-      <div class="swatch-grid">
-        <div class="swatch-card">
-          <div class="swatch-chip" style="background:var(--accent-nominal);"></div>
-          <div class="swatch-meta">
-            <span class="swatch-name">Nominal</span>
-            <span class="swatch-val">#30D158 / #248A3D</span>
-          </div>
-        </div>
-        <div class="swatch-card">
-          <div class="swatch-chip" style="background:var(--accent-caution);"></div>
-          <div class="swatch-meta">
-            <span class="swatch-name">Caution</span>
-            <span class="swatch-val">#FF9F0A / #B85E00</span>
-          </div>
-        </div>
-        <div class="swatch-card">
-          <div class="swatch-chip" style="background:var(--accent-control);"></div>
-          <div class="swatch-meta">
-            <span class="swatch-name">Control</span>
-            <span class="swatch-val">#0A84FF / #007AFF</span>
-          </div>
-        </div>
-        <div class="swatch-card">
-          <div class="swatch-chip" style="background:var(--accent-danger);"></div>
-          <div class="swatch-meta">
-            <span class="swatch-name">Danger</span>
-            <span class="swatch-val">#FF453A / #D70015</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 5. TYPOGRAPHY -->
-    <section id="typography">
-      <div class="sec-head">
-        <span class="sec-eyebrow">05 · Typography</span>
-        <h2 class="sec-title">Native SF Pro &amp; Tabular Figures</h2>
-        <p class="sec-desc">Why v2.0 replaced small monospace shortcut pills with native <code>11.5 pt SF Pro</code>.</p>
-      </div>
-
-      <table class="type-table">
-        <thead>
-          <tr><th>Token</th><th>Spec</th><th>Specimen</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><code>blockTitleFont</code></td><td>SF Pro Semibold · 12.5 pt</td><td style="font-size:12.5px;font-weight:600;">Battery · Fans</td></tr>
-          <tr><td><code>rowTitleFont</code></td><td>SF Pro Regular · 12.5 pt</td><td style="font-size:12.5px;">Capture Area · Clean Mode · Window Tiling</td></tr>
-          <tr><td><code>monoValueFont</code></td><td>SF Pro Tabular Medium · 12 pt</td><td style="font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;">63% · +66.5W · 77° · 3.2k RPM</td></tr>
-          <tr><td><code>shortcutFont</code></td><td>SF Pro Regular · 11.5 pt</td><td class="sf-shortcut" style="color:var(--ink-1);">⌘ ⇧ 2 · ⌃ ⌥ ↵ · Hold Esc</td></tr>
-        </tbody>
-      </table>
-
-      <div class="shortcut-compare">
-        <div class="compare-card">
-          <span class="sec-eyebrow">Avoid (v1.0)</span>
-          <div style="font-family:var(--font-mono);font-size:9.5px;color:var(--ink-2);">⌘⇧2 · ⌃⌥ ←→↑↓ ↵</div>
-          <p style="font-size:11.5px;color:var(--ink-2);">Small monospace glyphs trigger uneven macOS symbol fallback and look rough at 9.5 pt.</p>
-        </div>
-        <div class="compare-card good">
-          <span class="sec-eyebrow" style="color:var(--accent-nominal);">Standard (v2.0)</span>
-          <div style="font-family:var(--font-sans);font-size:11.5px;color:var(--ink-1);">⌘ ⇧ 2 · ⌃ ⌥ Arrows · ⌃ ⌥ ↵</div>
-          <p style="font-size:11.5px;color:var(--ink-2);">Native 11.5 pt SF Pro renders optically aligned macOS modifier glyphs identical to Apple menus.</p>
         </div>
       </div>
     </section>
   </main>
 
   <script>
-    // Theme & Reduce Motion
     const html = document.documentElement;
-    const themeBtn = document.getElementById('themeBtn');
-    const motionBtn = document.getElementById('motionBtn');
-
-    themeBtn.addEventListener('click', () => {
+    const g = (id) => document.getElementById(id);
+    g('themeBtn').onclick = () => {
       const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       html.setAttribute('data-theme', next);
-      themeBtn.textContent = next === 'dark' ? 'Light Mode' : 'Dark Mode';
-    });
-
-    motionBtn.addEventListener('click', () => {
+      g('themeBtn').textContent = next === 'dark' ? 'Light Mode' : 'Dark Mode';
+    };
+    g('motionBtn').onclick = () => {
       const next = html.getAttribute('data-reduce-motion') !== 'true';
       html.setAttribute('data-reduce-motion', String(next));
-      motionBtn.setAttribute('aria-pressed', String(next));
-    });
-
-    // Live Option 3 Popover State (v2.1)
-    const lidDurations = ['1h', '2h', '4h', '∞'];
-    const state = {
-      charge: 63,
-      temp: 71,
-      helperEnabled: true,
-      hotkeysEnabled: true,
-      batLimitOn: false,
-      batLimitPct: 80,
-      fanManual: false,
-      fanPct: 0,
-      lidOn: false,
-      lidDurIdx: 3,
-      tilingOn: true,
     };
 
-    const el = (id) => document.getElementById(id);
-    const log = (msg) => { el('simLog').textContent = msg; };
+    let batPct = 64, batCap = 80, batOn = true, temp = 69, fanManual = true, fanPct = 100, awakeOn = true, durIdx = 0, capOn = true, tileOn = true;
+    const durs = ['1h', '2h', '4h', '∞'];
+    const log = (m) => { g('simLog').textContent = m; };
 
-    function renderPopover() {
-      // Menu bar live indicator
-      el('menubarStrip').classList.toggle('awake', state.lidOn);
-      el('menubarStateText').textContent = state.lidOn ? 'Menu Bar · Full Amber (Awake)' : 'Menu Bar · Monochrome';
+    function render() {
+      g('batVal').textContent = batPct;
+      g('batFill').style.width = `${batPct}%`;
+      g('batThumb').style.left = `${batCap}%`;
+      g('batThumb').style.opacity = batOn ? '1' : '0.4';
+      g('batSw').classList.toggle('on', batOn);
+      g('batDot').style.background = batOn ? 'var(--nominal)' : 'var(--ink-3)';
+      g('batSub').textContent = batOn ? (batPct >= batCap ? `Cap ${batCap}%` : `≤${batCap}%`) : '+42W';
 
-      // Battery
-      el('batLimitSwitch').style.display = state.helperEnabled ? 'inline-block' : 'none';
-      el('batLimitSwitch').setAttribute('aria-checked', String(state.batLimitOn));
-      el('batBarWrap').style.cursor = state.helperEnabled ? 'ew-resize' : 'default';
-      el('batFill').style.width = `${state.charge}%`;
-      el('batFill').className = 'battery-fill' + (state.batLimitOn ? ' nominal' : (state.charge <= 20 ? ' caution' : ''));
-      el('batTick').style.left = `${state.batLimitPct}%`;
-      el('batTick').style.opacity = state.batLimitOn ? '1' : '0';
+      g('fanTitle').textContent = `Fans · ${temp}°`;
+      const pct = fanManual ? fanPct : Math.max(0, Math.min(100, (temp - 60) * 3));
+      const rpm = pct > 2 ? Math.round(1499 + (pct / 100) * 3013) : 0;
+      g('fanRpm').textContent = rpm;
+      g('fanFill').style.width = `${pct}%`;
+      g('fanThumb').style.left = `${pct}%`;
+      g('fanAuto').classList.toggle('active', !fanManual);
+      g('fanMax').classList.toggle('active', fanManual && fanPct >= 99);
 
-      const power = state.batLimitOn
-        ? (state.charge >= state.batLimitPct ? `Cap ${state.batLimitPct}%` : `≤${state.batLimitPct}%`)
-        : '+66.5W';
-      el('batReadout').textContent = `${state.charge}% · ${power}`;
-      el('batReadout').className = 'mono-val' + (state.batLimitOn ? ' nominal' : (state.charge <= 20 ? ' caution' : ''));
+      g('awakeSw').classList.toggle('on', awakeOn);
+      g('awakeStrip').classList.toggle('on', awakeOn);
+      g('awakeDot').style.background = awakeOn ? 'var(--caution)' : 'var(--ink-3)';
+      g('durBtn').textContent = awakeOn ? (durIdx === 3 ? '∞ ▾' : '47m left ▾') : `${durs[durIdx]} ▾`;
+      g('mbPill').classList.toggle('awake', awakeOn);
+      g('mbTxt').textContent = awakeOn ? 'Icon-Only · Full Amber (Awake)' : 'Icon-Only · Monochrome';
 
-      // Fans & Thermal
-      el('tempReadout').textContent = `${state.temp}°`;
-      el('tempReadout').className = 'mono-val ' + (state.temp >= 90 ? 'danger' : state.temp >= 80 ? 'caution' : 'muted');
-      el('fanAutoBtn').style.display = state.helperEnabled ? 'inline-flex' : 'none';
-      el('fanMaxBtn').style.display = state.helperEnabled ? 'inline-flex' : 'none';
-      el('fanAutoBtn').classList.toggle('active', !state.fanManual);
-      el('fanMaxBtn').classList.toggle('active', state.fanManual && state.fanPct >= 99);
-
-      const slider = el('fanSlider');
-      slider.classList.toggle('manual', state.fanManual);
-      slider.classList.toggle('high-fill', state.fanManual && state.fanPct > 78);
-
-      const autoPct = state.temp >= 70 ? Math.min(100, (state.temp - 62) * 3) : 0;
-      const shownPct = state.fanManual ? state.fanPct : autoPct;
-      el('fanFill').style.width = shownPct > 2 || state.fanManual ? `max(24px, ${shownPct}%)` : '0%';
-      const rpm = Math.round(shownPct > 0 ? 1200 + (shownPct / 100) * 4600 : 0);
-      const rpmStr = rpm >= 1000 ? `${(rpm / 1000).toFixed(1)}k RPM` : `${rpm} RPM`;
-      el('fanReadout').textContent = state.fanManual
-        ? `${rpmStr} · ${Math.round(state.fanPct)}%`
-        : (rpm < 10 ? '0 RPM · Idle' : rpmStr);
-
-      // Lid Awake vs Helper Opt-in
-      el('lidRow').style.display = state.helperEnabled ? 'flex' : 'none';
-      el('helperOptRow').style.display = state.helperEnabled ? 'none' : 'flex';
-      el('lidDurPill').textContent = `${lidDurations[state.lidDurIdx]} ▾`;
-      el('lidSwitch').setAttribute('aria-checked', String(state.lidOn));
-      el('lidIcon').classList.toggle('caution', state.lidOn);
-      el('lidInfo').classList.toggle('caution', state.lidOn);
-
-      // Menu rows
-      document.querySelectorAll('[data-hotkey="shot"]').forEach((n) => n.classList.toggle('dimmed', !state.hotkeysEnabled));
-      el('tilingSwitch').setAttribute('aria-checked', String(state.tilingOn));
-      el('tilingRow').classList.toggle('active', state.tilingOn);
+      g('capSw').classList.toggle('on', capOn);
+      document.querySelectorAll('.cap-tile .k').forEach(el => el.style.opacity = capOn ? '1' : '0.3');
+      g('tileSw').classList.toggle('on', tileOn);
     }
 
-    el('batLimitSwitch').addEventListener('click', () => {
-      state.batLimitOn = !state.batLimitOn;
-      renderPopover();
-      log(state.batLimitOn ? `Charge Limit ON (${state.batLimitPct}%)` : 'Charge Limit OFF');
+    g('batSw').onclick = () => { batOn = !batOn; render(); log(batOn ? `Charge Limit ON (${batCap}%)` : 'Charge Limit OFF'); };
+    g('fanAuto').onclick = () => { fanManual = false; render(); log('Fans → macOS Auto (F0Md = 0)'); };
+    g('fanMax').onclick = () => { fanManual = true; fanPct = 100; render(); log('Fans → Max (100%)'); };
+    g('awakeSw').onclick = () => { awakeOn = !awakeOn; render(); log(awakeOn ? 'Lid-Closed Awake ON · full amber icon' : 'Lid-Closed Awake OFF'); };
+    g('durBtn').onclick = () => { durIdx = (durIdx + 1) % durs.length; render(); log(`Duration → ${durs[durIdx]}`); };
+    g('capSw').onclick = () => { capOn = !capOn; render(); };
+    g('tileSw').onclick = () => { tileOn = !tileOn; render(); };
+
+    let db = false;
+    const setB = (e) => { const r = g('batBar').getBoundingClientRect(); batCap = Math.min(90, Math.max(60, Math.round((((e.clientX - r.left) / r.width) * 100) / 5) * 5)); batOn = true; render(); };
+    g('batBar').onpointerdown = (e) => { db = true; g('batBar').setPointerCapture(e.pointerId); setB(e); };
+    g('batBar').onpointermove = (e) => { if (db) setB(e); };
+    g('batBar').onpointerup = () => { db = false; log(`Battery Cap committed: ${batCap}%`); };
+
+    let df = false;
+    const setF = (e) => { const r = g('fanBar').getBoundingClientRect(); fanPct = Math.min(100, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * 100))); fanManual = true; render(); };
+    g('fanBar').onpointerdown = (e) => { df = true; g('fanBar').setPointerCapture(e.pointerId); setF(e); };
+    g('fanBar').onpointermove = (e) => { if (df) setF(e); };
+    g('fanBar').onpointerup = () => { df = false; log(`Manual Fan committed: ${fanPct}%`); };
+
+    g('simBat').oninput = (e) => { batPct = +e.target.value; g('simBatOut').textContent = `${batPct}%`; render(); };
+    g('simTmp').oninput = (e) => { temp = +e.target.value; g('simTmpOut').textContent = `${temp}°C`; render(); };
+    document.querySelectorAll('[data-act]').forEach(el => el.onclick = () => log(`Action → ${el.dataset.act}`));
+
+    document.querySelectorAll('[data-stab]').forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll('[data-stab]').forEach(x => x.classList.toggle('active', x === b));
+        document.querySelectorAll('[data-spane]').forEach(p => p.style.display = p.dataset.spane === b.dataset.stab ? 'flex' : 'none');
+      };
     });
 
-    // Interactive Battery Cap Bar 5% snap drag (60%–90%)
-    const batBarWrap = el('batBarWrap');
-    let draggingBat = false;
-    function updateBatFromPointer(e) {
-      if (!state.helperEnabled) return;
-      const rect = batBarWrap.getBoundingClientRect();
-      const rawPct = ((e.clientX - rect.left) / rect.width) * 100;
-      const snapped = Math.min(Math.max(Math.round(rawPct / 5) * 5, 60), 90);
-      state.batLimitOn = true;
-      state.batLimitPct = snapped;
-      renderPopover();
-    }
-    batBarWrap.addEventListener('pointerdown', (e) => {
-      if (!state.helperEnabled) { log('Enable Hardware Helper to drag Charge Limit'); return; }
-      draggingBat = true;
-      batBarWrap.setPointerCapture(e.pointerId);
-      updateBatFromPointer(e);
+    document.querySelectorAll('.a-pill').forEach(p => p.onclick = () => {
+      if (['↶','↷','🗑'].includes(p.textContent)) return;
+      document.querySelectorAll('.a-pill').forEach(x => { if (!['↶','↷','🗑'].includes(x.textContent)) x.classList.toggle('sel', x === p); });
     });
-    batBarWrap.addEventListener('pointermove', (e) => { if (draggingBat) updateBatFromPointer(e); });
-    batBarWrap.addEventListener('pointerup', (e) => {
-      if (!draggingBat) return;
-      draggingBat = false;
-      updateBatFromPointer(e);
-      log(`Battery Charge Limit committed: ${state.batLimitPct}%`);
+    document.querySelectorAll('.a-wt span').forEach(s => s.onclick = () => {
+      document.querySelectorAll('.a-wt span').forEach(x => x.classList.toggle('sel', x === s));
     });
 
-    el('fanAutoBtn').addEventListener('click', () => {
-      state.fanManual = false;
-      renderPopover();
-      log('Fans restored to macOS Auto (F0Md = 0)');
-    });
+    let hs = 0, raf = 0;
+    const tick = (now) => {
+      const p = Math.min((now - hs) / 2500, 1);
+      g('cleanArc').setAttribute('stroke-dashoffset', String(180 * (1 - p)));
+      g('cleanDot').setAttribute('fill', `rgba(255,255,255,${0.45 + 0.55 * p})`);
+      if (p >= 1) { g('cleanLbl').textContent = 'Unlocked!'; setTimeout(stop, 600); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    const start = () => { if (raf) return; hs = performance.now(); g('cleanLbl').textContent = 'Unlocking…'; raf = requestAnimationFrame(tick); };
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; g('cleanArc').setAttribute('stroke-dashoffset', '180'); g('cleanDot').setAttribute('fill', 'rgba(255,255,255,0.45)'); g('cleanLbl').textContent = 'Hold Esc for 2.5s to unlock'; };
+    g('cleanStage').onpointerdown = start;
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) start(); });
+    window.addEventListener('keyup', (e) => { if (e.key === 'Escape') stop(); });
 
-    el('fanMaxBtn').addEventListener('click', () => {
-      state.fanManual = true;
-      state.fanPct = 100;
-      renderPopover();
-      log('Fans set to Max (100%)');
-    });
-
-    // Capsule Slider 1:1 Pointer Drag
-    const fanSlider = el('fanSlider');
-    let draggingFan = false;
-    function updateFanFromPointer(e) {
-      if (!state.helperEnabled) return;
-      const rect = fanSlider.getBoundingClientRect();
-      const frac = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
-      state.fanManual = true;
-      state.fanPct = Math.round(frac * 100);
-      renderPopover();
-    }
-    fanSlider.addEventListener('pointerdown', (e) => {
-      if (!state.helperEnabled) { log('Enable Hardware Helper to drag fan speed'); return; }
-      draggingFan = true;
-      fanSlider.setPointerCapture(e.pointerId);
-      updateFanFromPointer(e);
-    });
-    fanSlider.addEventListener('pointermove', (e) => { if (draggingFan) updateFanFromPointer(e); });
-    fanSlider.addEventListener('pointerup', (e) => {
-      if (!draggingFan) return;
-      draggingFan = false;
-      updateFanFromPointer(e);
-      log(`Manual Fan committed: ${state.fanPct}%`);
-    });
-
-    el('lidSwitch').addEventListener('click', () => {
-      state.lidOn = !state.lidOn;
-      renderPopover();
-      log(state.lidOn ? `Lid-Closed Awake ON (${lidDurations[state.lidDurIdx]}) — menu bar icon full amber` : 'Lid-Closed Awake OFF — menu bar monochrome');
-    });
-
-    el('lidDurPill').addEventListener('click', () => {
-      state.lidDurIdx = (state.lidDurIdx + 1) % lidDurations.length;
-      renderPopover();
-      log(`Lid-Closed Awake duration set to ${lidDurations[state.lidDurIdx]}`);
-    });
-
-    el('enableHelperBtn').addEventListener('click', () => {
-      state.helperEnabled = true;
-      el('toggleHelperStateBtn').setAttribute('aria-pressed', 'true');
-      el('toggleHelperStateBtn').textContent = 'Helper: Enabled';
-      renderPopover();
-      log('Hardware Helper enabled via SMAppService');
-    });
-
-    el('tilingSwitch').addEventListener('click', () => {
-      state.tilingOn = !state.tilingOn;
-      renderPopover();
-      log(`Window Tiling ${state.tilingOn ? 'enabled (⌃⌥)' : 'disabled'}`);
-    });
-
-    document.querySelectorAll('[data-action]').forEach((btn) => {
-      btn.addEventListener('click', () => log(`Action → ${btn.getAttribute('data-action')}`));
-    });
-
-    el('simCharge').addEventListener('input', (e) => {
-      state.charge = Number(e.target.value);
-      el('simChargeVal').textContent = `${state.charge}%`;
-      renderPopover();
-    });
-
-    el('simTemp').addEventListener('input', (e) => {
-      state.temp = Number(e.target.value);
-      el('simTempVal').textContent = `${state.temp}°C`;
-      renderPopover();
-    });
-
-    el('toggleHelperStateBtn').addEventListener('click', (e) => {
-      state.helperEnabled = !state.helperEnabled;
-      e.currentTarget.setAttribute('aria-pressed', String(state.helperEnabled));
-      e.currentTarget.textContent = state.helperEnabled ? 'Helper: Enabled' : 'Helper: Not Installed';
-      renderPopover();
-    });
-
-    el('toggleShotKeysBtn').addEventListener('click', (e) => {
-      state.hotkeysEnabled = !state.hotkeysEnabled;
-      e.currentTarget.setAttribute('aria-pressed', String(state.hotkeysEnabled));
-      e.currentTarget.textContent = state.hotkeysEnabled ? 'Hotkeys: On' : 'Hotkeys: Off';
-      renderPopover();
-    });
-
-    // Settings S1 Segmented Tabs
-    document.querySelectorAll('.seg-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const idx = btn.getAttribute('data-tab');
-        document.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
-        document.querySelectorAll('[data-pane]').forEach((p) => {
-          p.style.display = p.getAttribute('data-pane') === idx ? 'flex' : 'none';
-        });
-      });
-    });
-
-    // Clean Mode 2.5s Hold-to-Unlock Lab (NO auto-exit timer)
-    const cleanStage = el('cleanStage');
-    const cleanArc = el('cleanArc');
-    const cleanDot = el('cleanDot');
-    const cleanLabel = el('cleanLabel');
-    let holdStart = 0;
-    let rafId = 0;
-
-    function tickHold(now) {
-      const p = Math.min((now - holdStart) / 2500, 1);
-      cleanArc.setAttribute('stroke-dashoffset', String(180 * (1 - p)));
-      cleanDot.setAttribute('fill', `rgba(255,255,255,${0.45 + 0.55 * p})`);
-      if (p >= 1) {
-        cleanLabel.textContent = 'Unlocked!';
-        setTimeout(stopHold, 700);
-        return;
-      }
-      rafId = requestAnimationFrame(tickHold);
-    }
-
-    function startHold() {
-      if (rafId) return;
-      cleanStage.classList.add('holding');
-      cleanLabel.textContent = 'Unlocking…';
-      holdStart = performance.now();
-      rafId = requestAnimationFrame(tickHold);
-    }
-
-    function stopHold() {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-      cleanStage.classList.remove('holding');
-      cleanArc.setAttribute('stroke-dashoffset', '180');
-      cleanDot.setAttribute('fill', 'rgba(255,255,255,0.45)');
-      cleanLabel.textContent = 'Hold Esc for 2.5s to unlock';
-    }
-
-    cleanStage.addEventListener('pointerdown', startHold);
-    window.addEventListener('pointerup', stopHold);
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) startHold(); });
-    window.addEventListener('keyup', (e) => { if (e.key === 'Escape') stopHold(); });
-
-    // Annotator Interactive Preview
-    document.querySelectorAll('.a-pill').forEach((p) => {
-      p.addEventListener('click', () => {
-        document.querySelectorAll('.a-pill').forEach((x) => x.classList.toggle('selected', x === p));
-      });
-    });
-    document.querySelectorAll('.a-swatch').forEach((s) => {
-      s.addEventListener('click', () => {
-        document.querySelectorAll('.a-swatch').forEach((x) => x.classList.toggle('selected', x === s));
-      });
-    });
-
-    let toastTimer = 0;
-    function showToast(msg) {
-      const t = el('aToast');
-      t.textContent = msg;
-      t.classList.add('show');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => t.classList.remove('show'), 1400);
-    }
-    el('aCopyBtn').addEventListener('click', () => showToast('Copied Retina PNG'));
-    el('aSaveBtn').addEventListener('click', () => showToast('Saved PNG (clipboard untouched)'));
-
-    renderPopover();
+    render();
   </script>
 </body>
 </html>

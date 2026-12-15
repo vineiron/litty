@@ -366,7 +366,7 @@ final class AnnotatorCanvasView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
 
-        ctx.setFillColor(NSColor(calibratedWhite: 0.11, alpha: 1.0).cgColor)
+        ctx.setFillColor(NSColor(red: 0.071, green: 0.075, blue: 0.086, alpha: 1.0).cgColor)
         ctx.fill(bounds)
 
         let display = imageDisplayRect

@@ -53,9 +53,9 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
         reply(true)
     }
 
-    func getHelperStatus(reply: @escaping @Sendable (Bool, Bool, Bool, Int, String) -> Void) {
+    func getHelperStatus(reply: @escaping @Sendable (Bool, Int, Bool, Bool, Int, String) -> Void) {
         let s = watchdog.status()
-        reply(s.0, s.1, s.2, s.3, s.4)
+        reply(s.0, s.1, s.2, s.3, s.4, s.5)
     }
 
     func setLidClosedAwake(

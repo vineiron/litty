@@ -30,12 +30,11 @@ enum LittyAccent: Equatable {
 }
 
 enum LittyTheme {
-    static let popoverWidth: CGFloat = 304
-    static let outerPadding: CGFloat = 14
+    static let popoverWidth: CGFloat = 328
+    static let outerPadding: CGFloat = 18
     static let cardRadius: CGFloat = 10
-    static let buttonRadius: CGFloat = 7
+    static let buttonRadius: CGFloat = 9
     static let pillRadius: CGFloat = 6
-    static let keycapRadius: CGFloat = 4.5
 
     static let easeOutCurve = CAMediaTimingFunction(controlPoints: 0.23, 1.0, 0.32, 1.0)
     static let pressDuration: CFTimeInterval = 0.11
@@ -59,62 +58,63 @@ enum LittyTheme {
         return match == .darkAqua
     }
 
-    static func surfaceCard(dark: Bool) -> NSColor {
+    static func surfaceElevated(dark: Bool) -> NSColor {
         if shouldReduceTransparency {
-            return dark ? NSColor(white: 0.17, alpha: 1.0) : NSColor(white: 0.94, alpha: 1.0)
+            return dark ? NSColor(white: 0.17, alpha: 1.0) : NSColor(white: 0.93, alpha: 1.0)
         }
-        return dark ? NSColor(white: 1.0, alpha: 0.052) : NSColor(white: 0.0, alpha: 0.036)
+        return dark ? NSColor(white: 1.0, alpha: 0.055) : NSColor(white: 0.0, alpha: 0.042)
     }
 
-    static func surfaceCardHover(dark: Bool) -> NSColor {
-        dark ? NSColor(white: 1.0, alpha: 0.088) : NSColor(white: 0.0, alpha: 0.062)
+    static func surfaceHover(dark: Bool) -> NSColor {
+        dark ? NSColor(white: 1.0, alpha: 0.10) : NSColor(white: 0.0, alpha: 0.075)
     }
 
-    static func surfaceCardPressed(dark: Bool) -> NSColor {
-        dark ? NSColor(white: 1.0, alpha: 0.135) : NSColor(white: 0.0, alpha: 0.095)
+    static func surfacePressed(dark: Bool) -> NSColor {
+        dark ? NSColor(white: 1.0, alpha: 0.145) : NSColor(white: 0.0, alpha: 0.11)
     }
 
     static func surfaceControl(dark: Bool) -> NSColor {
-        dark ? NSColor(white: 1.0, alpha: 0.078) : NSColor(white: 1.0, alpha: 0.86)
+        dark ? NSColor(white: 1.0, alpha: 0.075) : NSColor(white: 1.0, alpha: 0.86)
     }
 
     static func surfaceControlHover(dark: Bool) -> NSColor {
         dark ? NSColor(white: 1.0, alpha: 0.13) : NSColor(white: 1.0, alpha: 0.98)
     }
 
+    static func trackFill(dark: Bool) -> NSColor {
+        dark ? NSColor(white: 1.0, alpha: 0.12) : NSColor(white: 0.0, alpha: 0.09)
+    }
+
+    static func monochromeActiveFill(dark: Bool) -> NSColor {
+        dark ? NSColor.white : NSColor(white: 0.08, alpha: 1.0)
+    }
+
+    static func monochromeActiveInk(dark: Bool) -> NSColor {
+        dark ? NSColor(white: 0.05, alpha: 1.0) : NSColor.white
+    }
+
     static func hairline(dark: Bool) -> NSColor {
         let boost: CGFloat = shouldIncreaseContrast ? 0.09 : 0.0
         return dark
-            ? NSColor(white: 1.0, alpha: 0.09 + boost)
-            : NSColor(white: 0.0, alpha: 0.085 + boost)
+            ? NSColor(white: 1.0, alpha: 0.085 + boost)
+            : NSColor(white: 0.0, alpha: 0.08 + boost)
     }
 
     static func hairlineStrong(dark: Bool) -> NSColor {
-        dark ? NSColor(white: 1.0, alpha: 0.17) : NSColor(white: 0.0, alpha: 0.14)
+        dark ? NSColor(white: 1.0, alpha: 0.17) : NSColor(white: 0.0, alpha: 0.15)
     }
 
+    static let heroMetricFont = NSFont.monospacedDigitSystemFont(ofSize: 26, weight: .light)
     static let blockTitleFont = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
-    static let rowTitleFont = NSFont.systemFont(ofSize: 12.5, weight: .regular)
     static let rowTitleMediumFont = NSFont.systemFont(ofSize: 12.5, weight: .medium)
-    static let rowSubFont = NSFont.systemFont(ofSize: 11, weight: .regular)
-    static let monoValueFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+    static let rowTitleFont = NSFont.systemFont(ofSize: 12.5, weight: .regular)
+    static let rowSubFont = NSFont.systemFont(ofSize: 11, weight: .medium)
+    static let monoValueFont = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
     static let shortcutFont = NSFont.systemFont(ofSize: 11.5, weight: .regular)
-    static let microBadgeFont = NSFont.systemFont(ofSize: 10, weight: .semibold)
+    static let compactShortcutFont = NSFont.systemFont(ofSize: 10.5, weight: .regular)
 
-    static func attributed(
-        _ string: String,
-        font: NSFont,
-        color: NSColor,
-        tracking: CGFloat = 0
-    ) -> NSAttributedString {
-        var attrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: color,
-        ]
-        if tracking != 0 {
-            attrs[.kern] = tracking
-        }
-        return NSAttributedString(string: string, attributes: attrs)
+    static func performHaptic(_ pattern: NSHapticFeedbackManager.FeedbackPattern) {
+        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
 
     static func drawBrandMark(
@@ -202,14 +202,55 @@ enum LittyTheme {
     }
 }
 
-final class LittyBrandMarkView: NSView {
-    init(size: CGFloat = 17) {
-        super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
+final class LittySwitch: NSView {
+    var onToggle: ((Bool) -> Void)?
+
+    var isOn: Bool = false {
+        didSet {
+            if isOn != oldValue {
+                updateAppearance(animated: true)
+            }
+        }
+    }
+
+    var isEnabled: Bool = true {
+        didSet {
+            if isEnabled != oldValue {
+                alphaValue = isEnabled ? 1.0 : 0.42
+                updateAppearance(animated: false)
+            }
+        }
+    }
+
+    private let trackLayer = CALayer()
+    private let knobLayer = CALayer()
+    private var trackingArea: NSTrackingArea?
+    private var isHovered: Bool = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 28, height: 16))
+        wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
+
+        trackLayer.frame = CGRect(x: 0, y: 0, width: 28, height: 16)
+        trackLayer.cornerRadius = 8
+        trackLayer.cornerCurve = .continuous
+
+        knobLayer.frame = CGRect(x: 2, y: 2, width: 12, height: 12)
+        knobLayer.cornerRadius = 6
+        knobLayer.shadowColor = NSColor.black.cgColor
+        knobLayer.shadowOpacity = 0.22
+        knobLayer.shadowRadius = 1.5
+        knobLayer.shadowOffset = CGSize(width: 0, height: -0.5)
+
+        layer?.addSublayer(trackLayer)
+        layer?.addSublayer(knobLayer)
+
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: size),
-            heightAnchor.constraint(equalToConstant: size),
+            widthAnchor.constraint(equalToConstant: 28),
+            heightAnchor.constraint(equalToConstant: 16),
         ])
+        updateAppearance(animated: false)
     }
 
     @available(*, unavailable)
@@ -217,28 +258,110 @@ final class LittyBrandMarkView: NSView {
         fatalError("init(coder:) is not used")
     }
 
-    override var isFlipped: Bool { true }
+    func setOn(_ on: Bool, animated: Bool) {
+        let changed = (on != isOn)
+        isOn = on
+        if !changed {
+            updateAppearance(animated: false)
+        } else if !animated {
+            updateAppearance(animated: false)
+        }
+    }
 
-    override func draw(_ dirtyRect: NSRect) {
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        LittyTheme.drawBrandMark(in: ctx, rect: bounds, color: NSColor.labelColor.cgColor)
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingArea { removeTrackingArea(existing) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil {
+            isHovered = false
+            updateAppearance(animated: false)
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateAppearance(animated: false)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        updateAppearance(animated: false)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        updateAppearance(animated: false)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard isEnabled else { return }
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        guard inside else { return }
+        isOn.toggle()
+        LittyTheme.performHaptic(.generic)
+        onToggle?(isOn)
+    }
+
+    private func updateAppearance(animated: Bool) {
+        let dark = LittyTheme.isDark(effectiveAppearance)
+        let targetX: CGFloat = isOn ? 14 : 2
+        let bgColor: CGColor
+        let knobColor: CGColor
+
+        if isOn {
+            bgColor = LittyTheme.monochromeActiveFill(dark: dark).cgColor
+            knobColor = LittyTheme.monochromeActiveInk(dark: dark).cgColor
+        } else {
+            bgColor = (isHovered ? LittyTheme.surfaceHover(dark: dark) : LittyTheme.trackFill(dark: dark)).cgColor
+            knobColor = (dark ? NSColor(white: 0.78, alpha: 1) : NSColor.white).cgColor
+        }
+
+        CATransaction.begin()
+        if animated && !LittyTheme.shouldReduceMotion {
+            CATransaction.setAnimationDuration(LittyTheme.stateDuration)
+            CATransaction.setAnimationTimingFunction(LittyTheme.easeOutCurve)
+        } else {
+            CATransaction.setDisableActions(true)
+        }
+        trackLayer.backgroundColor = bgColor
+        knobLayer.backgroundColor = knobColor
+        knobLayer.frame = CGRect(x: targetX, y: 2, width: 12, height: 12)
+        CATransaction.commit()
     }
 }
 
-final class LittyBatteryBarView: NSView {
-    var onPreviewLimit: ((Int) -> Void)?
-    var onCommitLimit: ((Int) -> Void)?
+final class LittyHairlineSlider: NSView {
+    enum Mode {
+        case batteryCap
+        case fanSpeed
+    }
 
-    private var chargeFraction: CGFloat = 0
-    private var limitPercent: Int = 80
-    private var isLimitActive: Bool = false
+    private let mode: Mode
+    var onPreviewValue: ((Double) -> Void)?
+    var onCommitValue: ((Double) -> Void)?
+
+    private var fillFraction: CGFloat = 0
+    private var thumbFraction: CGFloat = 0.8
+    private var isActive: Bool = false
     private var isInteractive: Bool = false
     private(set) var isDragging: Bool = false
     private var isHovered: Bool = false
+    private var lastSnappedStep: Int?
     private var trackingArea: NSTrackingArea?
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init(mode: Mode) {
+        self.mode = mode
+        super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         heightAnchor.constraint(equalToConstant: 16).isActive = true
     }
@@ -250,18 +373,18 @@ final class LittyBatteryBarView: NSView {
 
     override var isOpaque: Bool { false }
 
-    func update(chargePercent: Int?, limitPercent: Int, isLimitActive: Bool, interactive: Bool) {
+    func update(fillFraction: CGFloat, thumbFraction: CGFloat, isActive: Bool, interactive: Bool) {
         self.isInteractive = interactive
         guard !isDragging else { return }
-        let nextCharge = chargePercent.map { CGFloat(min(max($0, 0), 100)) / 100.0 } ?? 0
-        let nextLimit = min(max(limitPercent, 60), 90)
-        if abs(nextCharge - chargeFraction) > 0.001
-            || nextLimit != self.limitPercent
-            || self.isLimitActive != isLimitActive
+        let clampedFill = min(max(fillFraction, 0), 1)
+        let clampedThumb = min(max(thumbFraction, 0), 1)
+        if abs(clampedFill - self.fillFraction) > 0.002
+            || abs(clampedThumb - self.thumbFraction) > 0.002
+            || self.isActive != isActive
         {
-            self.chargeFraction = nextCharge
-            self.limitPercent = nextLimit
-            self.isLimitActive = isLimitActive
+            self.fillFraction = clampedFill
+            self.thumbFraction = clampedThumb
+            self.isActive = isActive
             needsDisplay = true
         }
     }
@@ -279,6 +402,7 @@ final class LittyBatteryBarView: NSView {
         if newWindow == nil {
             isHovered = false
             isDragging = false
+            lastSnappedStep = nil
             needsDisplay = true
         }
     }
@@ -298,7 +422,8 @@ final class LittyBatteryBarView: NSView {
     override func mouseDown(with event: NSEvent) {
         guard isInteractive else { return }
         isDragging = true
-        isLimitActive = true
+        isActive = true
+        lastSnappedStep = nil
         updateDrag(from: event)
     }
 
@@ -311,21 +436,52 @@ final class LittyBatteryBarView: NSView {
         guard isDragging else { return }
         updateDrag(from: event)
         isDragging = false
+        lastSnappedStep = nil
         if !isHovered { NSCursor.arrow.set() }
         needsDisplay = true
-        onCommitLimit?(limitPercent)
+        let finalValue: Double = switch mode {
+        case .batteryCap:
+            Double(Int((thumbFraction * 100.0).rounded()))
+        case .fanSpeed:
+            Double((thumbFraction * 100.0).rounded())
+        }
+        onCommitValue?(finalValue)
     }
 
     private func updateDrag(from event: NSEvent) {
         let loc = convert(event.locationInWindow, from: nil)
-        let rawPct = (Double(loc.x) / max(1.0, Double(bounds.width))) * 100.0
-        let snapped = Int((rawPct / 5.0).rounded()) * 5
-        let clamped = min(max(snapped, 60), 90)
-        if clamped != limitPercent || !isLimitActive {
-            limitPercent = clamped
-            isLimitActive = true
+        let pad: CGFloat = 5.5
+        let usable = max(1.0, bounds.width - pad * 2)
+        let rawFrac = min(max((loc.x - pad) / usable, 0), 1)
+
+        switch mode {
+        case .batteryCap:
+            let rawPct = Double(rawFrac) * 100.0
+            let snapped = min(max(Int((rawPct / 5.0).rounded()) * 5, 60), 90)
+            if lastSnappedStep != snapped {
+                if lastSnappedStep != nil {
+                    LittyTheme.performHaptic(.alignment)
+                }
+                lastSnappedStep = snapped
+            }
+            thumbFraction = CGFloat(snapped) / 100.0
+            isActive = true
             needsDisplay = true
-            onPreviewLimit?(clamped)
+            onPreviewValue?(Double(snapped))
+
+        case .fanSpeed:
+            let pct = Int((Double(rawFrac) * 100.0).rounded())
+            if (pct == 0 || pct == 100) && lastSnappedStep != pct {
+                LittyTheme.performHaptic(.alignment)
+                lastSnappedStep = pct
+            } else if pct > 0 && pct < 100 {
+                lastSnappedStep = nil
+            }
+            thumbFraction = CGFloat(pct) / 100.0
+            fillFraction = thumbFraction
+            isActive = true
+            needsDisplay = true
+            onPreviewValue?(Double(pct))
         }
     }
 
@@ -333,42 +489,283 @@ final class LittyBatteryBarView: NSView {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let dark = LittyTheme.isDark(effectiveAppearance)
 
-        let barH: CGFloat = 7
-        let barRect = CGRect(x: 0, y: (bounds.height - barH) / 2, width: bounds.width, height: barH)
-        let radius = barH / 2
+        let pad: CGFloat = 5.5
+        let trackH: CGFloat = 3.5
+        let trackW = max(1, bounds.width - pad * 2)
+        let trackRect = CGRect(x: pad, y: (bounds.height - trackH) / 2, width: trackW, height: trackH)
+        let radius = trackH / 2
 
-        let trackColor = dark ? NSColor(white: 1, alpha: 0.10) : NSColor(white: 0, alpha: 0.09)
-        ctx.addPath(CGPath(roundedRect: barRect, cornerWidth: radius, cornerHeight: radius, transform: nil))
-        ctx.setFillColor(trackColor.cgColor)
+        ctx.addPath(CGPath(roundedRect: trackRect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        ctx.setFillColor(LittyTheme.trackFill(dark: dark).cgColor)
         ctx.fillPath()
 
-        if chargeFraction > 0.005 {
-            let fillW = max(barH, barRect.width * chargeFraction)
-            let fillRect = CGRect(x: barRect.minX, y: barRect.minY, width: fillW, height: barH)
+        if fillFraction > 0.005 {
+            let fillW = max(trackH, trackW * fillFraction)
+            let fillRect = CGRect(x: trackRect.minX, y: trackRect.minY, width: fillW, height: trackH)
             let fillColor: NSColor
-            if isLimitActive {
-                fillColor = LittyAccent.nominal.color(dark: dark)
-            } else if chargeFraction <= 0.20 {
+            if mode == .batteryCap && fillFraction <= 0.20 && !isActive {
                 fillColor = LittyAccent.caution.color(dark: dark)
             } else {
-                fillColor = dark ? NSColor(white: 0.88, alpha: 1) : NSColor(white: 0.22, alpha: 1)
+                fillColor = LittyTheme.monochromeActiveFill(dark: dark).withAlphaComponent(isActive ? 0.92 : 0.58)
             }
             ctx.addPath(CGPath(roundedRect: fillRect, cornerWidth: radius, cornerHeight: radius, transform: nil))
             ctx.setFillColor(fillColor.cgColor)
             ctx.fillPath()
         }
 
-        if isLimitActive || (isInteractive && isHovered) {
-            let limitFrac = CGFloat(limitPercent) / 100.0
-            let tickW: CGFloat = (isDragging || isHovered) ? 4.0 : 3.0
-            let tickH: CGFloat = (isDragging || isHovered) ? 14.0 : 12.0
-            let tickX = min(max(tickW / 2, barRect.minX + barRect.width * limitFrac), bounds.width - tickW / 2)
-            let tickRect = CGRect(x: tickX - tickW / 2, y: (bounds.height - tickH) / 2, width: tickW, height: tickH)
-            let alpha: CGFloat = isLimitActive ? 1.0 : 0.45
-            let tickColor = (dark ? NSColor.white : NSColor(white: 0.12, alpha: 1)).withAlphaComponent(alpha)
-            ctx.addPath(CGPath(roundedRect: tickRect, cornerWidth: tickW / 2, cornerHeight: tickW / 2, transform: nil))
-            ctx.setFillColor(tickColor.cgColor)
-            ctx.fillPath()
+        if isInteractive || isActive {
+            let knobD: CGFloat = (isDragging || isHovered) ? 12.0 : 10.5
+            let cx = trackRect.minX + trackW * thumbFraction
+            let knobRect = CGRect(x: cx - knobD / 2, y: (bounds.height - knobD) / 2, width: knobD, height: knobD)
+            let knobAlpha: CGFloat = isActive ? 1.0 : (isHovered ? 0.78 : 0.42)
+            let knobColor = LittyTheme.monochromeActiveFill(dark: dark).withAlphaComponent(knobAlpha)
+
+            ctx.saveGState()
+            ctx.setShadow(offset: CGSize(width: 0, height: -0.5), blur: 2.5, color: NSColor.black.withAlphaComponent(0.35).cgColor)
+            ctx.setFillColor(knobColor.cgColor)
+            ctx.fillEllipse(in: knobRect)
+            ctx.restoreGState()
+        }
+    }
+}
+
+final class LittyModePillButton: NSView {
+    private let onClick: () -> Void
+    private let label = NSTextField(labelWithString: "")
+    private var trackingArea: NSTrackingArea?
+    private var isHovered: Bool = false
+    private var isPressed: Bool = false
+
+    var isSelectedMode: Bool = false {
+        didSet {
+            if isSelectedMode != oldValue { updateColors() }
+        }
+    }
+
+    init(title: String, onClick: @escaping () -> Void) {
+        self.onClick = onClick
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 5
+        layer?.cornerCurve = .continuous
+        translatesAutoresizingMaskIntoConstraints = false
+
+        label.stringValue = title
+        label.font = NSFont.systemFont(ofSize: 10, weight: .semibold)
+        label.alignment = .center
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 18),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        updateColors()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingArea { removeTrackingArea(existing) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil {
+            isHovered = false
+            isPressed = false
+            updateColors()
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        updateColors()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        isPressed = false
+        updateColors()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        isPressed = true
+        updateColors()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        isPressed = false
+        updateColors()
+        if inside { onClick() }
+    }
+
+    private func updateColors() {
+        let dark = LittyTheme.isDark(effectiveAppearance)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            if isSelectedMode {
+                layer?.backgroundColor = LittyTheme.monochromeActiveFill(dark: dark).cgColor
+                label.textColor = LittyTheme.monochromeActiveInk(dark: dark)
+            } else if isPressed {
+                layer?.backgroundColor = LittyTheme.surfacePressed(dark: dark).cgColor
+                label.textColor = .labelColor
+            } else if isHovered {
+                layer?.backgroundColor = LittyTheme.surfaceHover(dark: dark).cgColor
+                label.textColor = .labelColor
+            } else {
+                layer?.backgroundColor = NSColor.clear.cgColor
+                label.textColor = .tertiaryLabelColor
+            }
+        }
+    }
+}
+
+final class LittyCaptureTileButton: NSView {
+    private let onClick: () -> Void
+    private let titleLabel = NSTextField(labelWithString: "")
+    private let shortcutLabel = NSTextField(labelWithString: "")
+    private var trackingArea: NSTrackingArea?
+    private var isHovered: Bool = false
+    private var isPressed: Bool = false
+
+    init(title: String, shortcut: String, onClick: @escaping () -> Void) {
+        self.onClick = onClick
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = LittyTheme.buttonRadius
+        layer?.cornerCurve = .continuous
+        translatesAutoresizingMaskIntoConstraints = false
+
+        titleLabel.stringValue = title
+        titleLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        titleLabel.textColor = .labelColor
+        titleLabel.alignment = .center
+
+        shortcutLabel.stringValue = shortcut
+        shortcutLabel.font = LittyTheme.compactShortcutFont
+        shortcutLabel.textColor = .tertiaryLabelColor
+        shortcutLabel.alignment = .center
+
+        let stack = NSStackView(views: [titleLabel, shortcutLabel])
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 44),
+            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        updateColors()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    func setShortcutDimmed(_ dimmed: Bool) {
+        shortcutLabel.alphaValue = dimmed ? 0.30 : 1.0
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingArea { removeTrackingArea(existing) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil {
+            isHovered = false
+            isPressed = false
+            layer?.removeAnimation(forKey: "littyTilePress")
+            layer?.transform = CATransform3DIdentity
+            updateColors()
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        updateColors()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        if isPressed {
+            isPressed = false
+            animatePress(pressed: false)
+        }
+        updateColors()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        isPressed = true
+        updateColors()
+        animatePress(pressed: true)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        isPressed = false
+        updateColors()
+        animatePress(pressed: false)
+        if inside { onClick() }
+    }
+
+    private func animatePress(pressed: Bool) {
+        guard !LittyTheme.shouldReduceMotion, let layer else { return }
+        let target: CGFloat = pressed ? 0.968 : 1.0
+        let cx = bounds.midX
+        let cy = bounds.midY
+        var t = CATransform3DIdentity
+        t = CATransform3DTranslate(t, cx, cy, 0)
+        t = CATransform3DScale(t, target, target, 1.0)
+        t = CATransform3DTranslate(t, -cx, -cy, 0)
+        let anim = CABasicAnimation(keyPath: "transform")
+        anim.fromValue = layer.presentation()?.transform ?? layer.transform
+        anim.toValue = t
+        anim.duration = LittyTheme.pressDuration
+        anim.timingFunction = LittyTheme.easeOutCurve
+        layer.transform = t
+        layer.add(anim, forKey: "littyTilePress")
+    }
+
+    private func updateColors() {
+        let dark = LittyTheme.isDark(effectiveAppearance)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            if isPressed {
+                layer?.backgroundColor = LittyTheme.surfacePressed(dark: dark).cgColor
+            } else if isHovered {
+                layer?.backgroundColor = LittyTheme.surfaceHover(dark: dark).cgColor
+            } else {
+                layer?.backgroundColor = LittyTheme.surfaceElevated(dark: dark).cgColor
+            }
         }
     }
 }
@@ -382,6 +779,7 @@ final class LittyDurationPillButton: NSView {
     private let options: [Option]
     private let onSelect: (Int) -> Void
     private var selectedValue: Int
+    private var customTint: LittyAccent?
 
     private let titleLabel = NSTextField(labelWithString: "")
     private let chevronView = NSImageView()
@@ -416,8 +814,8 @@ final class LittyDurationPillButton: NSView {
 
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: 21),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -5),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
 
@@ -435,6 +833,13 @@ final class LittyDurationPillButton: NSView {
         if let match = options.first(where: { $0.value == value }) {
             titleLabel.stringValue = match.title
         }
+    }
+
+    func setDisplay(text: String, selectedValue: Int, accent: LittyAccent?) {
+        self.selectedValue = selectedValue
+        self.titleLabel.stringValue = text
+        self.customTint = accent
+        updateColors()
     }
 
     override func updateTrackingAreas() {
@@ -488,118 +893,16 @@ final class LittyDurationPillButton: NSView {
     private func updateColors() {
         let dark = LittyTheme.isDark(effectiveAppearance)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = isHovered
-                ? LittyTheme.surfaceCardHover(dark: dark).cgColor
-                : NSColor.clear.cgColor
-            titleLabel.textColor = isHovered ? .labelColor : .secondaryLabelColor
-            chevronView.contentTintColor = isHovered ? .secondaryLabelColor : .tertiaryLabelColor
+            layer?.backgroundColor = isHovered ? LittyTheme.surfaceHover(dark: dark).cgColor : NSColor.clear.cgColor
+            if let accent = customTint {
+                let c = accent.color(dark: dark)
+                titleLabel.textColor = c
+                chevronView.contentTintColor = c.withAlphaComponent(0.75)
+            } else {
+                titleLabel.textColor = isHovered ? .labelColor : .secondaryLabelColor
+                chevronView.contentTintColor = isHovered ? .secondaryLabelColor : .tertiaryLabelColor
+            }
         }
-    }
-}
-
-final class LittyCapsuleSlider: NSView {
-    var onCommitPercent: ((Double) -> Void)?
-
-    private var currentPercent: Double = 0
-    private var isManualMode: Bool = false
-    private var displayLabel: String = "0 RPM"
-    private(set) var isDragging: Bool = false
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        translatesAutoresizingMaskIntoConstraints = false
-        heightAnchor.constraint(equalToConstant: 24).isActive = true
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) is not used")
-    }
-
-    override var isOpaque: Bool { false }
-
-    func update(percent: Double, isManual: Bool, label: String) {
-        guard !isDragging else { return }
-        let clamped = min(max(percent, 0), 100)
-        if abs(clamped - currentPercent) > 0.2 || isManual != isManualMode || label != displayLabel {
-            currentPercent = clamped
-            isManualMode = isManual
-            displayLabel = label
-            needsDisplay = true
-        }
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        isDragging = true
-        updateDrag(from: event)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard isDragging else { return }
-        updateDrag(from: event)
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        guard isDragging else { return }
-        updateDrag(from: event)
-        isDragging = false
-        onCommitPercent?(currentPercent.rounded())
-    }
-
-    private func updateDrag(from event: NSEvent) {
-        let loc = convert(event.locationInWindow, from: nil)
-        let frac = min(max(loc.x / max(1, bounds.width), 0), 1)
-        currentPercent = (Double(frac) * 100.0).rounded()
-        isManualMode = true
-        displayLabel = "\(Int(currentPercent))%"
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let dark = LittyTheme.isDark(effectiveAppearance)
-        let h = bounds.height
-        let r = h / 2
-
-        let trackFill = dark ? NSColor(white: 1, alpha: 0.085) : NSColor(white: 0, alpha: 0.075)
-        let trackBorder = LittyTheme.hairline(dark: dark)
-        ctx.addPath(CGPath(roundedRect: bounds, cornerWidth: r, cornerHeight: r, transform: nil))
-        ctx.setFillColor(trackFill.cgColor)
-        ctx.fillPath()
-        ctx.addPath(CGPath(roundedRect: bounds.insetBy(dx: 0.375, dy: 0.375), cornerWidth: r, cornerHeight: r, transform: nil))
-        ctx.setStrokeColor(trackBorder.cgColor)
-        ctx.setLineWidth(0.75)
-        ctx.strokePath()
-
-        let fraction = CGFloat(currentPercent / 100.0)
-        let showFill = isManualMode || fraction > 0.02
-        if showFill {
-            let fillW = max(h, bounds.width * fraction)
-            let fillRect = CGRect(x: 0, y: 0, width: fillW, height: h)
-            let fillColor = isManualMode
-                ? LittyAccent.control.color(dark: dark)
-                : (dark ? NSColor(white: 1, alpha: 0.22) : NSColor(white: 0, alpha: 0.16))
-            ctx.addPath(CGPath(roundedRect: fillRect, cornerWidth: r, cornerHeight: r, transform: nil))
-            ctx.setFillColor(fillColor.cgColor)
-            ctx.fillPath()
-        }
-
-        let iconColor: NSColor = isManualMode ? .white : .secondaryLabelColor
-        let cfg = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [iconColor]))
-        if let img = NSImage(systemSymbolName: "fan", accessibilityDescription: "Fans")?.withSymbolConfiguration(cfg) {
-            let sz = img.size
-            img.draw(in: NSRect(x: 7, y: (h - sz.height) / 2, width: sz.width, height: sz.height))
-        }
-
-        let textColor: NSColor = (isManualMode && fraction > 0.78) ? .white : .secondaryLabelColor
-        let attr = LittyTheme.attributed(
-            displayLabel,
-            font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold),
-            color: textColor
-        )
-        let tSize = attr.size()
-        attr.draw(at: NSPoint(x: bounds.width - tSize.width - 9, y: (h - tSize.height) / 2))
     }
 }
 
@@ -611,19 +914,19 @@ final class LittyInfoButton: NSView {
 
     init(tooltip: String, accent: LittyAccent? = nil) {
         self.customTint = accent
-        super.init(frame: NSRect(x: 0, y: 0, width: 15, height: 15))
+        super.init(frame: NSRect(x: 0, y: 0, width: 14, height: 14))
         translatesAutoresizingMaskIntoConstraints = false
         self.toolTip = tooltip
 
-        let cfg = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
+        let cfg = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .regular)
         iconView.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Info")?
             .withSymbolConfiguration(cfg)
         iconView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(iconView)
 
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 15),
-            heightAnchor.constraint(equalToConstant: 15),
+            widthAnchor.constraint(equalToConstant: 14),
+            heightAnchor.constraint(equalToConstant: 14),
             iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
@@ -682,36 +985,24 @@ final class LittyInfoButton: NSView {
     }
 }
 
-final class LittyMenuRowButton: NSView {
+final class LittyGhostActionRow: NSView {
     private let onClick: () -> Void
-    private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let trailingLabel = NSTextField(labelWithString: "")
-
     private var trackingArea: NSTrackingArea?
     private var isHovered: Bool = false
     private var isPressed: Bool = false
 
-    init(symbolName: String, title: String, trailing: String, onClick: @escaping () -> Void) {
+    init(title: String, trailing: String, onClick: @escaping () -> Void) {
         self.onClick = onClick
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = 8
         layer?.cornerCurve = .continuous
         translatesAutoresizingMaskIntoConstraints = false
 
-        let cfg = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
-        iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: title)?
-            .withSymbolConfiguration(cfg)
-        iconView.contentTintColor = .secondaryLabelColor
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            iconView.widthAnchor.constraint(equalToConstant: 16),
-            iconView.heightAnchor.constraint(equalToConstant: 16),
-        ])
-
         titleLabel.stringValue = title
-        titleLabel.font = LittyTheme.rowTitleFont
+        titleLabel.font = LittyTheme.rowTitleMediumFont
         titleLabel.textColor = .labelColor
 
         trailingLabel.stringValue = trailing
@@ -722,15 +1013,15 @@ final class LittyMenuRowButton: NSView {
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let row = NSStackView(views: [iconView, titleLabel, spacer, trailingLabel])
+        let row = NSStackView(views: [titleLabel, spacer, trailingLabel])
         row.orientation = .horizontal
         row.alignment = .centerY
-        row.spacing = 7
+        row.spacing = 6
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
 
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 26),
+            heightAnchor.constraint(equalToConstant: 28),
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -741,10 +1032,6 @@ final class LittyMenuRowButton: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not used")
-    }
-
-    func setShortcutDimmed(_ dimmed: Bool) {
-        trailingLabel.alphaValue = dimmed ? 0.35 : 1.0
     }
 
     override func updateTrackingAreas() {
@@ -796,13 +1083,161 @@ final class LittyMenuRowButton: NSView {
         let dark = LittyTheme.isDark(effectiveAppearance)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             if isPressed {
-                layer?.backgroundColor = LittyTheme.surfaceCardPressed(dark: dark).cgColor
+                layer?.backgroundColor = LittyTheme.surfacePressed(dark: dark).cgColor
             } else if isHovered {
-                layer?.backgroundColor = LittyTheme.surfaceCardHover(dark: dark).cgColor
+                layer?.backgroundColor = LittyTheme.surfaceElevated(dark: dark).cgColor
             } else {
                 layer?.backgroundColor = NSColor.clear.cgColor
             }
-            iconView.contentTintColor = isHovered ? .labelColor : .secondaryLabelColor
+            trailingLabel.textColor = isHovered ? .secondaryLabelColor : .tertiaryLabelColor
+        }
+    }
+}
+
+final class LittySegmentedTabs: NSView {
+    private let onSelect: (Int) -> Void
+    private var buttons: [SegmentTabButton] = []
+    private(set) var selectedIndex: Int = 0
+
+    init(titles: [String], onSelect: @escaping (Int) -> Void) {
+        self.onSelect = onSelect
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 0.75
+        translatesAutoresizingMaskIntoConstraints = false
+
+        let stack = NSStackView()
+        stack.orientation = .horizontal
+        stack.distribution = .fillEqually
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+
+        for (idx, title) in titles.enumerated() {
+            let btn = SegmentTabButton(title: title) { [weak self] in
+                self?.select(index: idx, notify: true)
+            }
+            buttons.append(btn)
+            stack.addArrangedSubview(btn)
+        }
+
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 28),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+        ])
+
+        select(index: 0, notify: false)
+        updateColors()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    func select(index: Int, notify: Bool) {
+        guard buttons.indices.contains(index) else { return }
+        selectedIndex = index
+        for (i, b) in buttons.enumerated() {
+            b.isSelectedTab = (i == index)
+        }
+        if notify { onSelect(index) }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private func updateColors() {
+        let dark = LittyTheme.isDark(effectiveAppearance)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = LittyTheme.surfaceElevated(dark: dark).cgColor
+            layer?.borderColor = LittyTheme.hairline(dark: dark).cgColor
+        }
+    }
+}
+
+private final class SegmentTabButton: NSView {
+    private let onClick: () -> Void
+    private let label = NSTextField(labelWithString: "")
+    private var trackingArea: NSTrackingArea?
+    private var isHovered: Bool = false
+
+    var isSelectedTab: Bool = false {
+        didSet { updateColors() }
+    }
+
+    init(title: String, onClick: @escaping () -> Void) {
+        self.onClick = onClick
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.cornerCurve = .continuous
+        translatesAutoresizingMaskIntoConstraints = false
+
+        label.stringValue = title
+        label.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        label.alignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        updateColors()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingArea { removeTrackingArea(existing) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        updateColors()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        updateColors()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) {
+            onClick()
+        }
+    }
+
+    private func updateColors() {
+        let dark = LittyTheme.isDark(effectiveAppearance)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            if isSelectedTab {
+                layer?.backgroundColor = LittyTheme.surfaceControlHover(dark: dark).cgColor
+                label.textColor = .labelColor
+            } else {
+                layer?.backgroundColor = NSColor.clear.cgColor
+                label.textColor = isHovered ? .labelColor : .secondaryLabelColor
+            }
         }
     }
 }
@@ -838,10 +1273,10 @@ final class LittyCardView: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             if let accent = statusAccent {
                 let c = accent.color(dark: dark)
-                layer?.backgroundColor = c.withAlphaComponent(dark ? 0.11 : 0.08).cgColor
-                layer?.borderColor = c.withAlphaComponent(dark ? 0.36 : 0.32).cgColor
+                layer?.backgroundColor = c.withAlphaComponent(dark ? 0.12 : 0.09).cgColor
+                layer?.borderColor = c.withAlphaComponent(dark ? 0.30 : 0.25).cgColor
             } else {
-                layer?.backgroundColor = LittyTheme.surfaceCard(dark: dark).cgColor
+                layer?.backgroundColor = LittyTheme.surfaceElevated(dark: dark).cgColor
                 layer?.borderColor = LittyTheme.hairline(dark: dark).cgColor
             }
         }
@@ -851,7 +1286,6 @@ final class LittyCardView: NSView {
 final class LittyTactileButton: NSView {
     enum Style {
         case compactPill(title: String)
-        case accentPill(title: String, accent: LittyAccent)
         case plainText(title: String)
     }
 
@@ -864,12 +1298,6 @@ final class LittyTactileButton: NSView {
 
     var titleText: String = "" {
         didSet { titleLabel.stringValue = titleText }
-    }
-
-    var isHighlightedState: Bool = false {
-        didSet {
-            if isHighlightedState != oldValue { updateColors() }
-        }
     }
 
     init(style: Style, onClick: @escaping () -> Void) {
@@ -911,30 +1339,13 @@ final class LittyTactileButton: NSView {
                 titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
 
-        case let .accentPill(title, _):
-            layer?.cornerRadius = 5.5
-            titleText = title
-            titleLabel.stringValue = title
-            titleLabel.font = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
-            titleLabel.alignment = .center
-            titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-            titleLabel.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(titleLabel)
-            setContentCompressionResistancePriority(.required, for: .horizontal)
-            NSLayoutConstraint.activate([
-                heightAnchor.constraint(equalToConstant: 20),
-                titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-                titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-                titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            ])
-
         case let .plainText(title):
             layer?.cornerRadius = 5
             layer?.borderWidth = 0
             titleText = title
             titleLabel.stringValue = title
-            titleLabel.font = NSFont.systemFont(ofSize: 12, weight: .regular)
-            titleLabel.textColor = .secondaryLabelColor
+            titleLabel.font = NSFont.systemFont(ofSize: 11.5, weight: .regular)
+            titleLabel.textColor = .tertiaryLabelColor
             titleLabel.translatesAutoresizingMaskIntoConstraints = false
             addSubview(titleLabel)
             NSLayoutConstraint.activate([
@@ -1023,7 +1434,7 @@ final class LittyTactileButton: NSView {
             switch style {
             case .compactPill:
                 if isPressed {
-                    layer?.backgroundColor = LittyTheme.surfaceCardPressed(dark: dark).cgColor
+                    layer?.backgroundColor = LittyTheme.surfacePressed(dark: dark).cgColor
                 } else if isHovered {
                     layer?.backgroundColor = LittyTheme.surfaceControlHover(dark: dark).cgColor
                 } else {
@@ -1031,32 +1442,27 @@ final class LittyTactileButton: NSView {
                 }
                 layer?.borderColor = (isHovered ? LittyTheme.hairlineStrong(dark: dark) : LittyTheme.hairline(dark: dark)).cgColor
 
-            case let .accentPill(_, accent):
-                let c = accent.color(dark: dark)
-                if isHighlightedState {
-                    layer?.backgroundColor = c.withAlphaComponent(dark ? 0.20 : 0.14).cgColor
-                    layer?.borderColor = c.withAlphaComponent(0.42).cgColor
-                    titleLabel.textColor = c
-                } else {
-                    layer?.backgroundColor = (isHovered ? LittyTheme.surfaceControlHover(dark: dark) : LittyTheme.surfaceControl(dark: dark)).cgColor
-                    layer?.borderColor = LittyTheme.hairline(dark: dark).cgColor
-                    titleLabel.textColor = isHovered ? .labelColor : .secondaryLabelColor
-                }
-
             case .plainText:
-                layer?.backgroundColor = (isHovered ? LittyTheme.surfaceCardHover(dark: dark) : NSColor.clear).cgColor
-                titleLabel.textColor = isHovered ? .labelColor : .secondaryLabelColor
+                layer?.backgroundColor = (isHovered ? LittyTheme.surfaceHover(dark: dark) : NSColor.clear).cgColor
+                titleLabel.textColor = isHovered ? .labelColor : .tertiaryLabelColor
             }
         }
     }
 }
 
 final class LittyHairlineDivider: NSView {
-    init() {
+    private let vertical: Bool
+
+    init(vertical: Bool = false) {
+        self.vertical = vertical
         super.init(frame: .zero)
         wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
-        heightAnchor.constraint(equalToConstant: 0.75).isActive = true
+        if vertical {
+            widthAnchor.constraint(equalToConstant: 1).isActive = true
+        } else {
+            heightAnchor.constraint(equalToConstant: 1).isActive = true
+        }
         updateColor()
     }
 

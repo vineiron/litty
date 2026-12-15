@@ -2,43 +2,40 @@ import AppKit
 import LittyCore
 
 final class SettingsWindowController: NSWindowController {
-    private var config: AppConfig
+    private let safetyLimits: SafetyLimits
     private let permissionManager: PermissionManager
-    private let onToggleScreenshotHotkeys: (Bool) -> Void
     private let onUninstallHelper: () -> Void
-    private let onConfigChanged: (AppConfig) -> Void
 
-    private let tabControl = NSSegmentedControl()
+    private lazy var tabControl = LittySegmentedTabs(titles: ["General", "Shortcuts", "Safety"]) { [weak self] index in
+        self?.selectTab(index)
+    }
     private let tabContainer = NSView()
     private var tabViews: [NSView] = []
 
-    private let menuBarPopup = NSPopUpButton()
-    private let screenshotHotkeysSwitch = NSSwitch()
-    private let launchAtLoginSwitch = NSSwitch()
+    private let launchAtLoginSwitch = LittySwitch()
     private let launchAtLoginHint = NSTextField(labelWithString: "")
 
     private let axDot = NSView()
+    private let axStatusLabel = NSTextField(labelWithString: "")
     private let screenDot = NSView()
+    private let screenStatusLabel = NSTextField(labelWithString: "")
     private let helperDot = NSView()
+    private let helperStatusLabel = NSTextField(labelWithString: "")
     private lazy var uninstallHelperBtn = LittyTactileButton(style: .compactPill(title: "Uninstall")) { [weak self] in
         self?.handleUninstallHelper()
     }
 
     init(
-        config: AppConfig,
+        safetyLimits: SafetyLimits,
         permissionManager: PermissionManager,
-        onToggleScreenshotHotkeys: @escaping (Bool) -> Void,
-        onUninstallHelper: @escaping () -> Void,
-        onConfigChanged: @escaping (AppConfig) -> Void
+        onUninstallHelper: @escaping () -> Void
     ) {
-        self.config = config
+        self.safetyLimits = safetyLimits
         self.permissionManager = permissionManager
-        self.onToggleScreenshotHotkeys = onToggleScreenshotHotkeys
         self.onUninstallHelper = onUninstallHelper
-        self.onConfigChanged = onConfigChanged
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 430, height: 356),
+            contentRect: NSRect(x: 0, y: 0, width: 430, height: 344),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -57,11 +54,6 @@ final class SettingsWindowController: NSWindowController {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not used")
-    }
-
-    func updateConfig(_ updated: AppConfig) {
-        self.config = updated
-        refreshState()
     }
 
     func showAndRefresh() {
@@ -100,18 +92,6 @@ final class SettingsWindowController: NSWindowController {
         root.material = .windowBackground
         root.blendingMode = .behindWindow
         root.state = .active
-
-        tabControl.segmentCount = 3
-        tabControl.setLabel("General", forSegment: 0)
-        tabControl.setLabel("Shortcuts", forSegment: 1)
-        tabControl.setLabel("Safety", forSegment: 2)
-        tabControl.trackingMode = .selectOne
-        tabControl.segmentStyle = .rounded
-        tabControl.controlSize = .regular
-        tabControl.selectedSegment = 0
-        tabControl.target = self
-        tabControl.action = #selector(tabChanged)
-        tabControl.translatesAutoresizingMaskIntoConstraints = false
 
         tabContainer.translatesAutoresizingMaskIntoConstraints = false
 
@@ -169,32 +149,15 @@ final class SettingsWindowController: NSWindowController {
         let appCard = LittyCardView()
         let appStack = makeCardStack(in: appCard)
 
-        for mode in MenuBarDisplayMode.allCases {
-            menuBarPopup.addItem(withTitle: mode.label)
-            menuBarPopup.lastItem?.representedObject = mode.rawValue
+        launchAtLoginSwitch.onToggle = { [weak self] desired in
+            self?.handleLaunchAtLogin(desired)
         }
-        menuBarPopup.controlSize = .small
-        menuBarPopup.target = self
-        menuBarPopup.action = #selector(menuBarModeChanged)
-
-        screenshotHotkeysSwitch.controlSize = .small
-        screenshotHotkeysSwitch.target = self
-        screenshotHotkeysSwitch.action = #selector(screenshotHotkeysChanged)
-
-        launchAtLoginSwitch.controlSize = .small
-        launchAtLoginSwitch.target = self
-        launchAtLoginSwitch.action = #selector(launchAtLoginChanged)
 
         launchAtLoginHint.font = NSFont.systemFont(ofSize: 10.5)
         launchAtLoginHint.isHidden = true
 
-        let row1 = makeSimpleRow("Menu Bar", control: menuBarPopup)
-        let row2 = makeSimpleRow("Capture Hotkeys", control: screenshotHotkeysSwitch)
-        let row3 = makeSimpleRow("Launch at Login", control: launchAtLoginSwitch)
-        let sep1 = LittyHairlineDivider()
-        let sep2 = LittyHairlineDivider()
-
-        for v in [row1, sep1, row2, sep2, row3, launchAtLoginHint] {
+        let launchRow = makeSimpleRow("Launch at Login", control: launchAtLoginSwitch)
+        for v in [launchRow, launchAtLoginHint] {
             appStack.addArrangedSubview(v)
             v.widthAnchor.constraint(equalTo: appStack.widthAnchor).isActive = true
         }
@@ -205,6 +168,7 @@ final class SettingsWindowController: NSWindowController {
         let pRow1 = makePermissionRow(
             dot: axDot,
             title: "Accessibility",
+            statusLabel: axStatusLabel,
             buttons: [
                 LittyTactileButton(style: .compactPill(title: "Open")) { [weak self] in
                     self?.permissionManager.openAccessibilitySettings()
@@ -214,6 +178,7 @@ final class SettingsWindowController: NSWindowController {
         let pRow2 = makePermissionRow(
             dot: screenDot,
             title: "Screen Recording",
+            statusLabel: screenStatusLabel,
             buttons: [
                 LittyTactileButton(style: .compactPill(title: "Open")) { [weak self] in
                     self?.permissionManager.openScreenRecordingSettings()
@@ -223,6 +188,7 @@ final class SettingsWindowController: NSWindowController {
         let pRow3 = makePermissionRow(
             dot: helperDot,
             title: "Hardware Helper",
+            statusLabel: helperStatusLabel,
             buttons: [
                 uninstallHelperBtn,
                 LittyTactileButton(style: .compactPill(title: "Login Items")) { [weak self] in
@@ -289,7 +255,7 @@ final class SettingsWindowController: NSWindowController {
     private func buildSafetyTab() -> NSView {
         let card = LittyCardView()
         let stack = makeCardStack(in: card, spacing: 10)
-        let limits = config.safetyLimits
+        let limits = safetyLimits
 
         let rules: [(String, String)] = [
             (
@@ -344,10 +310,6 @@ final class SettingsWindowController: NSWindowController {
         return card
     }
 
-    @objc private func tabChanged() {
-        selectTab(tabControl.selectedSegment)
-    }
-
     private func selectTab(_ index: Int) {
         for (i, view) in tabViews.enumerated() {
             view.isHidden = (i != index)
@@ -355,47 +317,42 @@ final class SettingsWindowController: NSWindowController {
     }
 
     private func refreshState() {
-        if let idx = MenuBarDisplayMode.allCases.firstIndex(of: config.menuBarMode) {
-            menuBarPopup.selectItem(at: idx)
-        }
-        screenshotHotkeysSwitch.state = config.screenshotEnabled ? .on : .off
-        launchAtLoginSwitch.state = permissionManager.isLaunchAtLoginEnabled ? .on : .off
+        launchAtLoginSwitch.setOn(permissionManager.isLaunchAtLoginEnabled, animated: false)
 
         let snap = permissionManager.currentSnapshot()
         let dark = LittyTheme.isDark(window?.effectiveAppearance)
-        applyDot(axDot, state: snap.accessibility, dark: dark)
-        applyDot(screenDot, state: snap.screenRecording, dark: dark)
-        applyDot(helperDot, state: snap.privilegedHelper, dark: dark)
+        applyPermissionStatus(dot: axDot, label: axStatusLabel, state: snap.accessibility, grantedWord: "Granted", dark: dark)
+        applyPermissionStatus(dot: screenDot, label: screenStatusLabel, state: snap.screenRecording, grantedWord: "Granted", dark: dark)
+        applyPermissionStatus(dot: helperDot, label: helperStatusLabel, state: snap.privilegedHelper, grantedWord: "Active", dark: dark)
         uninstallHelperBtn.isHidden = (snap.privilegedHelper == .notGranted)
     }
 
-    private func applyDot(_ dot: NSView, state: PermissionState, dark: Bool) {
-        let color: NSColor = switch state {
-        case .granted: LittyAccent.nominal.color(dark: dark)
-        case .requiresApproval: LittyAccent.caution.color(dark: dark)
-        case .notGranted: NSColor.tertiaryLabelColor.withAlphaComponent(0.55)
+    private func applyPermissionStatus(
+        dot: NSView,
+        label: NSTextField,
+        state: PermissionState,
+        grantedWord: String,
+        dark: Bool
+    ) {
+        switch state {
+        case .granted:
+            dot.layer?.backgroundColor = LittyAccent.nominal.color(dark: dark).cgColor
+            label.stringValue = grantedWord
+            label.textColor = .tertiaryLabelColor
+        case .requiresApproval:
+            dot.layer?.backgroundColor = LittyAccent.caution.color(dark: dark).cgColor
+            label.stringValue = "Needs Approval"
+            label.textColor = LittyAccent.caution.color(dark: dark)
+        case .notGranted:
+            dot.layer?.backgroundColor = NSColor.tertiaryLabelColor.withAlphaComponent(0.55).cgColor
+            label.stringValue = "Off"
+            label.textColor = .tertiaryLabelColor
         }
-        dot.layer?.backgroundColor = color.cgColor
     }
 
-    @objc private func menuBarModeChanged() {
-        guard let raw = menuBarPopup.selectedItem?.representedObject as? String,
-              let mode = MenuBarDisplayMode(rawValue: raw)
-        else { return }
-        config.menuBarMode = mode
-        onConfigChanged(config)
-    }
-
-    @objc private func screenshotHotkeysChanged() {
-        let enabled = (screenshotHotkeysSwitch.state == .on)
-        config.screenshotEnabled = enabled
-        onToggleScreenshotHotkeys(enabled)
-    }
-
-    @objc private func launchAtLoginChanged() {
-        let desired = (launchAtLoginSwitch.state == .on)
+    private func handleLaunchAtLogin(_ desired: Bool) {
         let res = permissionManager.setLaunchAtLogin(desired)
-        launchAtLoginSwitch.state = permissionManager.isLaunchAtLoginEnabled ? .on : .off
+        launchAtLoginSwitch.setOn(permissionManager.isLaunchAtLoginEnabled, animated: false)
         if let msg = res.message, !msg.isEmpty {
             launchAtLoginHint.stringValue = msg
             launchAtLoginHint.textColor = res.ok ? .systemOrange : .systemRed
@@ -440,7 +397,12 @@ final class SettingsWindowController: NSWindowController {
         return row
     }
 
-    private func makePermissionRow(dot: NSView, title: String, buttons: [NSView]) -> NSView {
+    private func makePermissionRow(
+        dot: NSView,
+        title: String,
+        statusLabel: NSTextField,
+        buttons: [NSView]
+    ) -> NSView {
         dot.wantsLayer = true
         dot.layer?.cornerRadius = 3
         dot.translatesAutoresizingMaskIntoConstraints = false
@@ -453,10 +415,13 @@ final class SettingsWindowController: NSWindowController {
         label.font = LittyTheme.rowTitleFont
         label.textColor = .labelColor
 
+        statusLabel.font = NSFont.systemFont(ofSize: 11, weight: .regular)
+        statusLabel.alignment = .right
+
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let row = NSStackView(views: [dot, label, spacer] + buttons)
+        let row = NSStackView(views: [dot, label, spacer, statusLabel] + buttons)
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = 7

@@ -65,10 +65,19 @@ final class SafetyWatchdog: @unchecked Sendable {
         }
     }
 
-    func status() -> (Bool, Bool, Bool, Int, String) {
+    func status() -> (Bool, Int, Bool, Bool, Int, String) {
         queue.sync {
-            (
+            let remainingSeconds: Int
+            if !lidAwakeActive {
+                remainingSeconds = 0
+            } else if let deadline = lidAwakeDeadlineUptime {
+                remainingSeconds = max(1, Int(ceil(deadline - ProcessInfo.processInfo.systemUptime)))
+            } else {
+                remainingSeconds = -1
+            }
+            return (
                 lidAwakeActive,
+                remainingSeconds,
                 fanManualActive,
                 batteryPolicy.isEnabled,
                 batteryPolicy.limitPercent,

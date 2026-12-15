@@ -6,7 +6,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let popover: NSPopover
     private let dashboardVC: DashboardViewController
 
-    private var config: AppConfig
     private let readTelemetry: () -> HardwareTelemetry?
     private let readPermissions: () -> PermissionSnapshot?
     private let readWindowTilingState: () -> (enabledInConfig: Bool, isTapActive: Bool)
@@ -22,13 +21,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var resignActiveObserver: NSObjectProtocol?
 
     init(
-        config: AppConfig,
         readTelemetry: @escaping () -> HardwareTelemetry?,
         readPermissions: @escaping () -> PermissionSnapshot?,
         readWindowTilingState: @escaping () -> (enabledInConfig: Bool, isTapActive: Bool),
         readScreenshotEnabled: @escaping () -> Bool,
         readHardwareControlState: @escaping () -> HardwareControlState?,
         onToggleWindowTiling: @escaping (Bool) -> Void,
+        onToggleScreenshotHotkeys: @escaping (Bool) -> Void,
         onCaptureScreenshot: @escaping (ScreenshotModule.CaptureKind) -> Void,
         onStartCleanMode: @escaping () -> Void,
         onEnableHelper: @escaping () -> Void,
@@ -40,7 +39,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         onOpenSettings: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
-        self.config = config
         self.readTelemetry = readTelemetry
         self.readPermissions = readPermissions
         self.readWindowTilingState = readWindowTilingState
@@ -58,10 +56,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             accessibilityDescription: "\(channelName) — Lid-Closed Awake Active"
         )
 
-        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         self.popover = NSPopover()
         self.dashboardVC = DashboardViewController(
             onToggleWindowTiling: onToggleWindowTiling,
+            onToggleScreenshotHotkeys: onToggleScreenshotHotkeys,
             onCaptureScreenshot: onCaptureScreenshot,
             onStartCleanMode: onStartCleanMode,
             onEnableHelper: onEnableHelper,
@@ -78,13 +77,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
         configureStatusItem()
         configurePopover()
-        updatePollingState()
-        refreshNow()
-    }
-
-    func applyConfig(_ newConfig: AppConfig) {
-        self.config = newConfig
-        updatePollingState()
         refreshNow()
     }
 
@@ -106,14 +98,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
         button.image = defaultBrandImage
-        button.imagePosition = .imageLeading
-        button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        button.imagePosition = .imageOnly
         button.target = self
         button.action = #selector(togglePopover(_:))
     }
 
     private func configurePopover() {
-        popover.contentSize = NSSize(width: LittyTheme.popoverWidth, height: 376)
+        popover.contentSize = NSSize(width: LittyTheme.popoverWidth, height: 396)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
@@ -132,7 +123,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
             refreshNow()
-            updatePollingState()
+            startTimerIfNeeded()
         }
     }
 
@@ -144,7 +135,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     func popoverDidClose(_ notification: Notification) {
         removeDismissMonitors()
-        updatePollingState()
+        stopTimer()
     }
 
     private func installDismissMonitors() {
@@ -176,19 +167,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         }
     }
 
-    private func updatePollingState() {
-        let shouldPoll = popover.isShown || config.menuBarMode != .iconOnly
-        if shouldPoll {
-            startTimerIfNeeded()
-        } else {
-            stopTimer()
-        }
-    }
-
     private func startTimerIfNeeded() {
         guard pollTimer == nil else { return }
-        let interval: TimeInterval = popover.isShown ? 1.5 : 4.0
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.refreshNow()
             }
@@ -207,44 +188,21 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         let hwState = readHardwareControlState()
         updateStatusBarIcon(lidAwakeActive: hwState?.lidAwakeEnabled == true)
 
-        guard let snapshot = readTelemetry() else { return }
-        updateStatusBarTitle(from: snapshot)
-        if popover.isShown {
-            let tilingState = readWindowTilingState()
-            dashboardVC.update(
-                telemetry: snapshot,
-                permissions: readPermissions(),
-                windowTilingEnabled: tilingState.enabledInConfig,
-                windowTilingActive: tilingState.isTapActive,
-                screenshotHotkeysEnabled: readScreenshotEnabled(),
-                hardwareControl: hwState
-            )
-        }
+        guard popover.isShown, let snapshot = readTelemetry() else { return }
+        let tilingState = readWindowTilingState()
+        dashboardVC.update(
+            telemetry: snapshot,
+            permissions: readPermissions(),
+            windowTilingEnabled: tilingState.enabledInConfig,
+            windowTilingActive: tilingState.isTapActive,
+            screenshotHotkeysEnabled: readScreenshotEnabled(),
+            hardwareControl: hwState
+        )
     }
 
     private func updateStatusBarIcon(lidAwakeActive: Bool) {
         guard lidAwakeActive != isLidAwakeIconActive else { return }
         isLidAwakeIconActive = lidAwakeActive
         statusItem.button?.image = lidAwakeActive ? lidAwakeBrandImage : defaultBrandImage
-    }
-
-    private func updateStatusBarTitle(from telemetry: HardwareTelemetry) {
-        guard let button = statusItem.button else { return }
-        switch config.menuBarMode {
-        case .iconOnly:
-            button.title = ""
-        case .batteryPercent:
-            if let pct = telemetry.battery?.chargePercent {
-                button.title = " \(pct)%"
-            } else {
-                button.title = ""
-            }
-        case .socTemp:
-            if let temp = telemetry.thermals.socPeakC ?? telemetry.battery?.temperatureC {
-                button.title = String(format: " %.0f°", temp)
-            } else {
-                button.title = ""
-            }
-        }
     }
 }

@@ -7,6 +7,7 @@ struct HardwareControlState: Equatable {
     var helperStatus: SMAppService.Status
     var lidAwakeEnabled: Bool
     var lidAwakeDurationSeconds: Int
+    var lidAwakeRemainingSeconds: Int
     var fanManualEnabled: Bool
     var fanManualPercent: Double
     var batteryLimitEnabled: Bool
@@ -38,6 +39,7 @@ final class HardwareControlModule {
             helperStatus: xpcClient.daemonStatus,
             lidAwakeEnabled: false,
             lidAwakeDurationSeconds: config.lidAwakeDurationSeconds,
+            lidAwakeRemainingSeconds: 0,
             fanManualEnabled: false,
             fanManualPercent: 40.0,
             batteryLimitEnabled: false,
@@ -56,13 +58,17 @@ final class HardwareControlModule {
     func syncFromHelper() {
         refreshHelperStatus()
         guard xpcClient.isDaemonEnabled, pendingMutationCount == 0 else { return }
-        xpcClient.getHelperStatus { [weak self] lidAwake, fanManual, batteryEnabled, batteryLimit, _ in
+        xpcClient.getHelperStatus { [weak self] lidAwake, lidRemaining, fanManual, batteryEnabled, batteryLimit, _ in
             guard let self, self.pendingMutationCount == 0 else { return }
+            let oldMin = (self.state.lidAwakeRemainingSeconds + 59) / 60
+            let newMin = (lidRemaining + 59) / 60
             let changed =
                 self.state.lidAwakeEnabled != lidAwake
+                || oldMin != newMin
                 || self.state.fanManualEnabled != fanManual
                 || self.state.batteryLimitEnabled != batteryEnabled
             self.state.lidAwakeEnabled = lidAwake
+            self.state.lidAwakeRemainingSeconds = lidRemaining
             self.state.fanManualEnabled = fanManual
             self.state.batteryLimitEnabled = batteryEnabled
             if batteryEnabled && batteryLimit >= 50 && batteryLimit <= 95 {
@@ -93,6 +99,7 @@ final class HardwareControlModule {
             self.pendingMutationCount = max(0, self.pendingMutationCount - 1)
             self.state.helperStatus = self.xpcClient.daemonStatus
             self.state.lidAwakeEnabled = false
+            self.state.lidAwakeRemainingSeconds = 0
             self.state.fanManualEnabled = false
             self.state.batteryLimitEnabled = false
             self.setStatusMessage(res.ok ? nil : res.message)
@@ -109,6 +116,7 @@ final class HardwareControlModule {
             return
         }
         state.lidAwakeEnabled = enabled
+        state.lidAwakeRemainingSeconds = enabled ? (durationSeconds > 0 ? durationSeconds : -1) : 0
         state.statusMessage = nil
         if enabled {
             xpcClient.setHeartbeatActive(true)
@@ -123,6 +131,9 @@ final class HardwareControlModule {
             guard let self else { return }
             self.pendingMutationCount = max(0, self.pendingMutationCount - 1)
             self.state.lidAwakeEnabled = ok ? enabled : false
+            if !self.state.lidAwakeEnabled {
+                self.state.lidAwakeRemainingSeconds = 0
+            }
             self.setStatusMessage(ok ? nil : msg)
             self.updateHeartbeatState()
             self.onStateChanged?()

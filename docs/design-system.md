@@ -1,69 +1,55 @@
-# Litty Design System (v2.1 — Pure Apple Native)
+# Litty Design System (v3.0 — Frameless Monochrome Instrument)
 
-> **Interactive Showcase:** Open [`docs/design-system/index.html`](design-system/index.html) in any browser to inspect live Dark/Light tokens, drag the Battery Cap Bar and Control Center Fan slider, preview the full-amber Lid-Closed Awake menu bar state, test S1 Tabbed Settings, and try the 2.5s Clean Mode unlock ring (zero build step, zero dependencies).
+> **Interactive Showcase:** Open [`docs/design-system/index.html`](design-system/index.html) in any browser to inspect live Dark/Light tokens, drag the Battery Cap and Fan sliders, test custom monochrome switches, preview the full-amber Lid-Closed Awake menu bar state, inspect unified Settings & Annotator HUD, and try the 2.5s Clean Mode unlock ring.
 
-> **North Star:** *Feels like Apple shipped it inside macOS.*  
-> Litty sits in the macOS menu bar beside Battery, Wi-Fi, and Control Center, running on 100% Pure AppKit (~1.1 MB binary, 0% idle CPU). Every visual, typographic, and motion decision serves four outcomes: **instant clarity (< 0.5s glance)**, **zero layout shift**, **crisp native typography**, and **unmistakable hardware safety**.
+> **North Star:** *Frameless precision instrument — zero nested box clutter, zero color clash, zero idle CPU.*  
+> Litty sits in the macOS menu bar as a pure **Icon-Only** `17 pt` **I-1** mark (flipping full amber `#FF9F0A` while Lid-Closed Awake is active) and opens into a calm `328 pt` frameless canvas backed by 100% Pure AppKit + Force Touch haptics.
 
 ---
 
 ## 1. Design Principles
 
-1. **Direct Manipulation Over Form Chrome**
-   - No stacked card boxes, no redundant dropdown menus, no routine success banners that shift the layout.
-   - Let visual instruments carry both state and control: a **draggable Battery Cap Bar** (`60–90%` in 5% snaps), a **draggable Control Center capsule Fan slider** paired with `Auto` / `Max` pills, a sleek **duration pill** for Lid-Closed Awake, and **grouped native macOS menu rows** separated by `1 px` hairlines.
-2. **Progressive Disclosure (`ⓘ`) Over Walls of Text**
-   - Primary surfaces stay whisper-clean. Crucial safety cutoffs, cycle counts, battery health, and SMC backend names live inside quiet `15 × 15 pt` `LittyInfoButton` (`ⓘ`) tooltips right next to each section—available on hover without bloating the menu.
-3. **Zero Layout Shift & Instant Dismissal**
-   - Routine hardware toggles never inject temporary confirmation text; the status line appears **strictly** for errors or safety cutoffs.
-   - Clicking anywhere outside the popover or switching apps (`⌘Tab`) dismisses the popover immediately—never leaving gray inactive controls floating on screen.
-4. **Monochrome Restraint, Semantic Signal Only**
-   - Default chrome and menu bar icon stay calm monochrome.
-   - Color is *earned* — it appears **only** to communicate a live hardware override, a permission needing attention, or a thermal threshold. When **Lid-Closed Awake** is active, the menu bar **I-1** glyph turns **full amber (`#FF9F0A`)** so you can tell at a glance without opening the popover.
-5. **Native SF Pro Shortcuts (Never Monospace Modifier Glyphs)**
-   - Small monospace fonts (`9.5 pt SF Mono`) fall back unevenly on macOS modifier glyphs (`⌘ ⇧ ⌃ ⌥ ↵ ← → ↑ ↓`).
-   - Litty renders all shortcuts right-aligned in crisp **`11.5 pt SF Pro Regular`** (`NSFont.systemFont(ofSize: 11.5, weight: .regular)`), matching native macOS `NSMenu` rendering.
+1. **Frameless Canvas Over Nested Boxes**
+   - Eliminate stacked gray boxes inside a gray box. Top hardware telemetry sits directly on frosted macOS vibrancy with bold optical typography (`26 pt` light tabular figures for Battery `%` and exact integer Fan `RPM` — never abbreviated `k`), separated cleanly from Tools below by a single hairline.
+2. **Monochrome Controls, Semantic Dots Only**
+   - Stock blue `NSSwitch` controls and electric-blue sliders create visual clash next to green battery and amber awake states.
+   - Litty v3.0 uses custom **`28 × 16 pt` monochrome switches (`LittySwitch`)**, razor-clean **hairline sliders (`LittyHairlineSlider`)**, and monochrome **`Auto` / `Max`** mode pills — reserving semantic color strictly for live `6 pt` status dots, the soft amber active Awake bar, and the full-amber menu bar icon.
+3. **Physical Tactile Craft**
+   - Force Touch trackpad haptics (`NSHapticFeedbackManager`) fire `.alignment` clicks on every `5%` Battery Cap snap (`60–90%`) and Fan slider endpoint (`0%` / `100%`), plus `.generic` feedback on toggle flips.
+   - All custom pills & buttons fire cleanly on `mouseUp` inside bounds with a crisp `110 ms` `0.965` press scale (`cubic-bezier(0.23, 1, 0.32, 1)`).
+4. **Honest Live Feedback & Zero Layout Shift**
+   - Lid-Closed Awake shows **live remaining time** (`47m left ▾`, `1h 12m ▾`, `∞ ▾`) synced directly from `LittyHelper` via `getHelperStatus`.
+   - Routine success confirmations never inject temporary text rows; errors and safety cutoffs only appear when genuinely triggered.
+5. **Icon-Only Menu Bar & 0% Idle CPU**
+   - No background menu bar text polling — when the popover is closed and no override is active, Litty uses **0% idle CPU**.
+   - Clicking outside or switching apps immediately dismisses the popover; Settings & Annotator always open on your active Desktop Space and active display.
 
 ---
 
 ## 2. Brand Mark & Menu Bar States
 
-- **Canonical Mark:** **I-1 ("Sharp Classic" Gauge Arc)** — 270° bold flat-cap precision arc open at the top-right quadrant with an optically balanced circular orbit point at 1:30 (`-45°`).
+- **Canonical Mark:** **I-1 ("Sharp Classic" Gauge Arc)** — 270° flat-cap arc + circular orbit dot at 1:30 (`-45°`).
   - Vector source: [`Resources/litty-mark.svg`](../Resources/litty-mark.svg)
-  - macOS App Icon: [`Resources/AppIcon.icns`](../Resources/AppIcon.icns) (824×824 obsidian squircle `#0B0B0D` on 1024×1024 HIG grid, 12% white hairline rim, pure `#FFFFFF` mark).
-  - **Default Menu Bar State:** 17×17 vector `NSImage` (`isTemplate = true`), adapting automatically to Dark/Light menu bars.
-  - **Lid-Closed Awake Active State:** Full amber `#FF9F0A` 17×17 vector `NSImage` (`isTemplate = false`), updated immediately on state change with 0% idle polling.
-- **Prod vs. Dev Parity:** Both `Litty` and `Litty Dev` share the exact same monochrome **I-1** mark; `Litty Dev` differentiates cleanly via app name (`Quit Litty Dev`, `Litty Dev Settings`).
+  - App Icon: [`Resources/AppIcon.icns`](../Resources/AppIcon.icns) (824×824 obsidian `#0B0B0D` squircle on 1024×1024 HIG grid, pure `#FFFFFF` mark).
+  - **Default Menu Bar State:** `17 × 17 pt` template glyph (`isTemplate = true`), pure Icon-Only.
+  - **Lid-Closed Awake Active State:** `17 × 17 pt` full amber `#FF9F0A` glyph (`isTemplate = false`), automatically resetting to monochrome within ≤4s when a timed session or safety cutoff ends.
 
 ---
 
-## 3. Color & Material Tokens
-
-All colors resolve dynamically in [`DesignSystem.swift`](../Sources/LittyApp/UI/DesignSystem.swift) for **Dark Mode**, **Light Mode**, **Reduce Transparency**, and **Increase Contrast**.
-
-### Surfaces & Borders
+## 3. Color & Material Tokens (`Sources/LittyApp/UI/DesignSystem.swift`)
 
 | Token | Dark Mode | Light Mode | Usage |
 | :--- | :--- | :--- | :--- |
-| `popoverMaterial` | `NSVisualEffectView(.popover)` | `NSVisualEffectView(.popover)` | Menu bar popover backdrop |
-| `settingsMaterial` | `NSVisualEffectView(.windowBackground)` | `NSVisualEffectView(.windowBackground)` | Settings window backdrop |
-| `hudMaterial` | `NSVisualEffectView(.hudWindow)` | `NSVisualEffectView(.hudWindow)` | Annotator toolbar & OCR floating toast |
-| `surfaceCard` | `rgba(255, 255, 255, 0.052)` | `rgba(0, 0, 0, 0.036)` | Grouped card surface in Settings |
-| `surfaceCardHover` | `rgba(255, 255, 255, 0.088)` | `rgba(0, 0, 0, 0.062)` | Native menu row & pill hover |
-| `surfaceCardPressed` | `rgba(255, 255, 255, 0.135)` | `rgba(0, 0, 0, 0.095)` | Instant `mouseDown` active state |
-| `surfaceControl` | `rgba(255, 255, 255, 0.078)` | `rgba(255, 255, 255, 0.86)` | Compact pill buttons & controls |
-| `surfaceControlHover` | `rgba(255, 255, 255, 0.13)` | `rgba(255, 255, 255, 0.98)` | Compact pill button hover |
-| `hairline` | `rgba(255, 255, 255, 0.09)` | `rgba(0, 0, 0, 0.085)` | `1 px` section dividers & card borders |
-| `hairlineStrong` | `rgba(255, 255, 255, 0.17)` | `rgba(0, 0, 0, 0.14)` | Focused / hovered pill border |
-
-### Semantic Status Accents *(Used ONLY for live active states or warnings)*
-
-| Token | Dark Mode | Light Mode | Meaning |
-| :--- | :--- | :--- | :--- |
-| `nominal` | `#30D158` | `#248A3D` | Battery Charge Limit active · Permission granted · OCR copied |
-| `caution` | `#FF9F0A` | `#B85E00` | Lid-Closed Awake active (popover & full menu bar icon) · Warm thermal (`≥ 80°C`) |
-| `control` | `#0A84FF` | `#007AFF` | Manual Fan slider fill · `Auto` / `Max` active pill · Window Tiling icon · OCR selection box |
-| `danger` | `#FF453A` | `#D70015` | Thermal ceiling warning (`≥ 90°C`) · Destructive action |
+| `monochromeActiveFill` | `#FFFFFF` | `#141414` | Active `LittySwitch`, `LittyModePillButton`, slider fill & thumb |
+| `monochromeActiveInk` | `#0D0D0D` | `#FFFFFF` | Knob / text ink inside monochrome active fills |
+| `surfaceElevated` | `rgba(255, 255, 255, 0.055)` | `rgba(0, 0, 0, 0.042)` | Capture tiles, Settings cards, idle Awake strip |
+| `surfaceHover` | `rgba(255, 255, 255, 0.10)` | `rgba(0, 0, 0, 0.075)` | Tactile tile & row hover |
+| `surfacePressed` | `rgba(255, 255, 255, 0.145)` | `rgba(0, 0, 0, 0.11)` | Instant `mouseDown` press state |
+| `trackFill` | `rgba(255, 255, 255, 0.12)` | `rgba(0, 0, 0, 0.09)` | Hairline slider track & off-state switch track |
+| `hairline` | `rgba(255, 255, 255, 0.085)` | `rgba(0, 0, 0, 0.08)` | `1 px` horizontal/vertical dividers & card edges |
+| `nominal` | `#30D158` | `#248A3D` | Battery Charge Limit dot · Permission granted |
+| `caution` | `#FF9F0A` | `#B85E00` | Lid-Closed Awake active strip, countdown & menu bar icon · Warm thermal (`≥ 80°C`) |
+| `danger` | `#FF453A` | `#D70015` | Critical thermal ceiling (`≥ 90°C`) |
 
 ---
 
@@ -71,55 +57,48 @@ All colors resolve dynamically in [`DesignSystem.swift`](../Sources/LittyApp/UI/
 
 | Token | Font | Size | Weight | Usage |
 | :--- | :--- | :--- | :--- | :--- |
-| `blockTitleFont` | `systemFont` | `12.5 pt` | Semibold | Popover block headers (`Battery`, `Fans`) & Safety headings |
-| `rowTitleMediumFont` | `systemFont` | `12.5 pt` | Medium | Primary power toggle rows (`Lid-Closed Awake`, `Hardware Helper`) |
-| `rowTitleFont` | `systemFont` | `12.5 pt` | Regular | Native menu action rows & Settings rows |
-| `monoValueFont` | `monospacedDigitSystemFont` | `12 pt` | Medium | Live telemetry (`80% · Cap 80%`, `71°`) — zero width jitter |
-| `shortcutFont` | `systemFont` | `11.5 pt` | Regular | Native macOS keyboard shortcuts (`⌘ ⇧ 2`, `⌃ ⌥ ⌘ O`, `⌃ ⌥ ↵`) |
-| `rowSubFont` | `systemFont` | `11 pt` | Regular | Secondary labels & compact pill labels |
-| `microBadgeFont` | `systemFont` | `10 pt` | Semibold | Micro labels & capsule readouts |
+| `heroMetricFont` | `monospacedDigitSystemFont` | `26 pt` | Light | Optical Battery `%` (`64%`) & exact full integer Fan RPM (`4512`) |
+| `blockTitleFont` | `systemFont` | `12.5 pt` | Semibold | Settings section headings |
+| `rowTitleMediumFont` | `systemFont` | `12.5 pt` | Medium | Primary Tool & Awake titles (`Capture`, `Window Tiling`, `Clean Mode`) |
+| `rowTitleFont` | `systemFont` | `12.5 pt` | Regular | Settings rows |
+| `shortcutFont` | `systemFont` | `11.5 pt` | Regular | Crisp native SF Pro shortcuts (`⌃ ⌥`, `Lock Mac →`) |
+| `rowSubFont` | `systemFont` | `11 pt` | Medium | Hardware column headers (`Battery`, `Fans · 69°`) |
+| `compactShortcutFont` | `systemFont` | `10.5 pt` | Regular | Capture tile shortcuts (`⌘ ⇧ 2`, `⌘ ⇧ 1`, `⌃ ⌥ ⌘ O`) |
 
 ---
 
 ## 5. Pure AppKit Component Catalog (`Sources/LittyApp/UI/DesignSystem.swift`)
 
-All views are lightweight `NSView` subclasses backed by CoreGraphics / `CALayer` (zero SwiftUI runtime):
-
-1. **`LittyBatteryBarView`** — Direct-manipulation `16 pt` visual battery gauge (`7 pt` bar + draggable `3–4 pt` vertical cap handle). Drag anywhere along the bar to snap Charge Limit in `5%` increments (`60%–90%`), previewing live in the header and committing on release.
-2. **`LittyCapsuleSlider`** — Authentic `24 pt` tall macOS Control Center capsule slider with embedded `fan` SF Symbol, 1:1 pointer drag tracking, control-blue fill in Manual mode, and right-aligned tabular RPM / `%` readout.
-3. **`LittyDurationPillButton`** — Clean, borderless hover-pill (`1h ▾`, `2h ▾`, `4h ▾`, `∞ ▾`) popping a crisp native `NSMenu` with zero vertical layout shift and exact switch alignment.
-4. **`LittyInfoButton`** — Quiet `15 × 15 pt` `info.circle` progressive-disclosure icon carrying multi-line hover tooltips.
-5. **`LittyMenuRowButton`** — `26 pt` tall native macOS menu row with `16 × 16 pt` SF Symbol, `12.5 pt` regular label, and right-aligned `11.5 pt SF Pro` shortcut. Resets hover/press cleanly on popover close.
-6. **`LittyCardView`** — Rounded `10 pt` hairline-bordered card used inside Settings tabs.
-7. **`LittyTactileButton`** — Custom `NSView` button supporting `.compactPill`, `.accentPill` (`Auto`, `Max`), and `.plainText` (`Settings…`, `Quit Litty`) with `0.965` tactile press animation.
-8. **`LittyHairlineDivider`** — `1 pt` crisp adaptive hairline separating functional groups.
+1. **`LittySwitch`** — `28 × 16 pt` custom monochrome pill toggle with `160 ms ease-out` slide animation and `.generic` Force Touch haptic.
+2. **`LittyHairlineSlider`** — `16 pt` hit target (`3.5 pt` track + `10.5–12 pt` draggable circular thumb) supporting Battery Cap (`60–90%` in 5% haptic snaps) and Fan Speed (`0–100%` with endpoint haptic snaps).
+3. **`LittyModePillButton`** — Explicit `18 pt` compact pill (`Auto`, `Max`) with crisp monochrome active inversion.
+4. **`LittyCaptureTileButton`** — `44 pt` tactile action tile (`Area`, `Screen`, `Text`) with SF Pro shortcut subtitle and `0.968` press scale.
+5. **`LittyDurationPillButton`** — Minimal hover-pill displaying live remaining Awake time (`47m left ▾`, `∞ ▾`) or saved preset (`1h ▾`), popping a native `NSMenu`.
+6. **`LittyGhostActionRow`** — Full-width frameless hover row (`Clean Mode` · `Lock Mac →`).
+7. **`LittySegmentedTabs`** — Frosted monochrome segmented tab bar (`General | Shortcuts | Safety`) for Settings.
+8. **`LittyInfoButton`**, **`LittyCardView`**, **`LittyTactileButton`**, **`LittyHairlineDivider`** (horizontal & vertical).
 
 ---
 
-## 6. Surface-by-Surface UX Architecture
+## 6. Surface Architecture
 
-### A. Menu Bar Popover — Option 3: Pure Apple Native Menu (`304 pt` wide)
-1. **Battery Block (2 lines):** `Battery ⓘ` + right-aligned tabular readout (`63% · +66.5W` or `80% · Cap 80%`) + inline Charge Limit switch → full-width draggable **`LittyBatteryBarView`** (`60–90%` in 5% steps).
-2. **Fans Block (2 lines):** `Fans` + tabular SoC peak temp (`71°`) + `ⓘ` + right-aligned **`Auto`** & **`Max`** pills → full-width draggable **`LittyCapsuleSlider`**. Automatically hides slider/pills on fanless MacBook Airs.
-3. **Lid-Closed Awake / Helper Opt-In:** Single crisp row (`moon.fill` + `Lid-Closed Awake ⓘ` + `LittyDurationPillButton` + switch) when Helper is enabled, or `Hardware Helper ⓘ [Enable]` before opt-in. Error/cutoff line stays hidden during normal use (zero layout shift).
-4. **Capture Group (3 rows):**
-   - `Capture Area` (`⌘ ⇧ 2`)
-   - `Capture Screen` (`⌘ ⇧ 1`)
-   - `Capture Text` (`⌃ ⌥ ⌘ O` — Apple Vision OCR -> clipboard + floating frosted toast)
-5. **Clean Mode Row (separated by hairline):** `Clean Mode` (`Lock`).
-6. **Window Tiling Row (separated by hairline):** `Window Tiling` (`⌃ ⌥` + switch, or `Grant AX` pill if Accessibility is missing).
-7. **Minimal Footer:** Left-aligned `Settings…` and right-aligned `Quit Litty`.
+### A. Menu Bar Popover — Final A: Frameless Canvas (`328 pt` wide)
+- **Hardware Zone:**
+  - Two side-by-side frameless hero columns divided by a `1 px` vertical hairline: **Battery** (`• Battery ⓘ` + `LittySwitch` · `64%` `≤80%` · draggable Cap slider) | **Fans** (`Fans · 69° ⓘ` + explicit `Auto` / `Max` · exact `4512 RPM` · draggable Fan slider).
+  - Full-width **`Lid-Closed Awake`** strip (soft amber tint when active + live **`47m left ▾`** + `LittySwitch`, or `Hardware Helper ⓘ [Enable]` prior to opt-in).
+- **Tools Zone (separated by crisp hairline — both toggles upfront, strictly separate domains):**
+  - **Capture:** `Capture` + `Hotkeys [LittySwitch]` → 3 side-by-side tiles (`Area ⌘ ⇧ 2` · `Screen ⌘ ⇧ 1` · `Text ⌃ ⌥ ⌘ O`).
+  - **Window Tiling:** `Window Tiling` `⌃ ⌥` + `LittySwitch` (or `Grant AX` pill if missing Accessibility).
+  - **Clean Mode:** `Clean Mode` · `Lock Mac →`.
+- **Footer:** `Settings…` | `Quit Litty`.
 
-### B. Settings Window — S1: Native Segmented Tabs (`430 × 356 pt`)
-1. **General:** `Menu Bar` display style, `Capture Hotkeys` switch, `Launch at Login` switch + Permissions card (`Accessibility`, `Screen Recording`, `Hardware Helper`).
-2. **Shortcuts:** Clean 8-row reference card in crisp `11.5 pt SF Pro` (`⌃ ⌥ Arrows`, `⌃ ⌥ ↵`, `⌘ ⇧ 2`, `⌘ ⇧ 1`, `⌃ ⌥ ⌘ O`, `V L A R D B · [ ]`, `Esc · ⌘ S`, `Hold Esc (2.5s)`).
-3. **Safety:** Concise `Dead-Man's Switch`, `Thermal & Battery Cutoffs`, and `Boot Recovery & MIT License` blocks populated from `SafetyLimits`.
+### B. Settings Window (`430 × 344 pt`, Active-Space Aware)
+- Frosted monochrome `LittySegmentedTabs` (`General | Shortcuts | Safety`).
+- **General:** `Launch at Login` (`LittySwitch`) + Permissions card with explicit accessible status labels (`Granted`, `Active`, `Needs Approval`, `Off`).
+- **Shortcuts & Safety:** Clean SF Pro reference table and hardware safety contract.
 
-### C. Screenshot Annotator & OCR Toast
-- **Annotator (`AnnotatorWindowController.swift`):** `48 pt` frosted `.hudWindow` toolbar with icon+letter `AnnotatorToolPill`s (`V L A R D B`), ringed swatches, `S M L XL`, Undo/Redo/Delete, and `Copy Esc` / high-contrast white `Save ⌘S` pills.
-- **OCR Toast (`TextOCRService.swift`):** Non-activating floating frosted HUD capsule near top-center (`Copied text · 3 lines` or `No text found`) fading cleanly after `1.5 s` without stealing focus.
+### C. Screenshot Annotator (`AnnotatorWindowController.swift`)
+- 100% unified dark frosted HUD bar over seamless `#121316` canvas: monochrome active white tool pills (`V L A R D B`), ringed swatches, unified dark `S M L XL` bar, unified dark Undo/Redo/Delete icon pills, `Copy Esc`, and solid white `Save ⌘S` — all firing on `mouseUp` inside bounds with `0.965` tactile press scale.
 
 ### D. Physical Clean Mode Overlay (`CleanOverlayWindow.swift`)
-- Pure `#000000` dust-inspection surface spanning all connected displays.
-- Centered calm, panic-proof monochrome HUD: **I-1** gauge ring (`72 × 72 pt`), `Clean Mode`, `Keyboard & trackpad locked`, and `Hold Esc for 2.5s to unlock` (which illuminates and updates to `Unlocking…` while holding `Esc`).
-- Backed by a silent 5-minute safety failsafe enforced directly on the `CGEventTap` thread — zero stressful countdown on screen.
+- Pure `#000000` full-screen overlay with centered **I-1** progress ring, `Clean Mode`, `Keyboard & trackpad locked`, and `Hold Esc for 2.5s to unlock` (`Unlocking…` while holding), backed by a silent 5-minute tap-thread safety failsafe.

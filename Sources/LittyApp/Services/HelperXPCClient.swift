@@ -110,12 +110,12 @@ final class HelperXPCClient {
     }
 
     func getHelperStatus(
-        completion: @escaping @MainActor @Sendable (Bool, Bool, Bool, Int, String) -> Void
+        completion: @escaping @MainActor @Sendable (Bool, Int, Bool, Bool, Int, String) -> Void
     ) {
         guard let proxy = remoteProxy(onError: { _ in }) else { return }
-        proxy.getHelperStatus { lidAwake, fanManual, batteryEnabled, batteryLimit, backend in
+        proxy.getHelperStatus { lidAwake, lidRemaining, fanManual, batteryEnabled, batteryLimit, backend in
             Task { @MainActor in
-                completion(lidAwake, fanManual, batteryEnabled, batteryLimit, backend)
+                completion(lidAwake, lidRemaining, fanManual, batteryEnabled, batteryLimit, backend)
             }
         }
     }
