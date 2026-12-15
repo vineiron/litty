@@ -1,7 +1,7 @@
 import AppKit
 
-/// Pure-black borderless overlay covering a single display at `.screenSaver` level.
-/// Makes screen dust and smudges immediately visible while showing a subtle hold-to-unlock HUD.
+/// Pure-black borderless overlay covering a single display above normal apps & menu bar.
+/// Makes screen dust and smudges immediately visible while showing a restrained, centered I-1 unlock ring.
 final class CleanOverlayWindow: NSWindow {
     private let hudView: CleanModeHUDView?
 
@@ -44,13 +44,13 @@ final class CleanOverlayWindow: NSWindow {
     }
 }
 
-/// Pure AppKit / CoreGraphics HUD drawn centered on the pure-black overlay.
+/// Pure AppKit / CoreGraphics HUD drawn centered on the pure-black overlay using Litty's I-1 gauge mark.
 private final class CleanModeHUDView: NSView {
-    private let ringView = UnlockProgressRingView()
+    private let ringView = BrandUnlockGaugeView()
     private let titleLabel = NSTextField(labelWithString: "Clean Mode")
     private let instructionLabel = NSTextField(labelWithString: "Hold Esc for 2.5s to unlock")
     private let countdownLabel = NSTextField(labelWithString: "")
-    private let caveatLabel = NSTextField(labelWithString: "Avoid pressing Touch ID / Power button")
+    private let caveatLabel = NSTextField(labelWithString: "⌘⌥⌃ Esc instant exit · Avoid Touch ID / Power")
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -67,24 +67,28 @@ private final class CleanModeHUDView: NSView {
     private func setupLayout() {
         ringView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            ringView.widthAnchor.constraint(equalToConstant: 64),
-            ringView.heightAnchor.constraint(equalToConstant: 64),
+            ringView.widthAnchor.constraint(equalToConstant: 72),
+            ringView.heightAnchor.constraint(equalToConstant: 72),
         ])
 
-        titleLabel.font = .systemFont(ofSize: 18, weight: .semibold)
-        titleLabel.textColor = NSColor.white.withAlphaComponent(0.45)
+        titleLabel.attributedStringValue = LittyTheme.attributed(
+            "Clean Mode",
+            font: .systemFont(ofSize: 17, weight: .semibold),
+            color: NSColor.white.withAlphaComponent(0.45),
+            tracking: -0.25
+        )
         titleLabel.alignment = .center
 
-        instructionLabel.font = .monospacedSystemFont(ofSize: 13, weight: .medium)
+        instructionLabel.font = .monospacedSystemFont(ofSize: 12.5, weight: .medium)
         instructionLabel.textColor = NSColor.white.withAlphaComponent(0.55)
         instructionLabel.alignment = .center
 
         countdownLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        countdownLabel.textColor = NSColor.white.withAlphaComponent(0.30)
+        countdownLabel.textColor = NSColor.white.withAlphaComponent(0.28)
         countdownLabel.alignment = .center
 
-        caveatLabel.font = .systemFont(ofSize: 11, weight: .regular)
-        caveatLabel.textColor = NSColor.white.withAlphaComponent(0.24)
+        caveatLabel.font = .systemFont(ofSize: 10.5, weight: .regular)
+        caveatLabel.textColor = NSColor.white.withAlphaComponent(0.22)
         caveatLabel.alignment = .center
 
         let stack = NSStackView(views: [
@@ -96,9 +100,9 @@ private final class CleanModeHUDView: NSView {
         ])
         stack.orientation = .vertical
         stack.alignment = .centerX
-        stack.spacing = 8
-        stack.setCustomSpacing(14, after: ringView)
-        stack.setCustomSpacing(14, after: instructionLabel)
+        stack.spacing = 7
+        stack.setCustomSpacing(16, after: ringView)
+        stack.setCustomSpacing(16, after: instructionLabel)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         addSubview(stack)
@@ -112,8 +116,12 @@ private final class CleanModeHUDView: NSView {
         ringView.progress = progress
 
         let isHolding = progress > 0.001
-        let activeAlpha: CGFloat = isHolding ? 0.90 : 0.48
-        titleLabel.textColor = NSColor.white.withAlphaComponent(activeAlpha)
+        titleLabel.attributedStringValue = LittyTheme.attributed(
+            "Clean Mode",
+            font: .systemFont(ofSize: 17, weight: .semibold),
+            color: NSColor.white.withAlphaComponent(isHolding ? 0.92 : 0.45),
+            tracking: -0.25
+        )
         instructionLabel.textColor = NSColor.white.withAlphaComponent(isHolding ? 0.95 : 0.55)
         instructionLabel.stringValue = isHolding
             ? "Keep holding Esc…"
@@ -125,8 +133,8 @@ private final class CleanModeHUDView: NSView {
     }
 }
 
-/// Crisp CoreGraphics circular progress ring for hold-to-unlock feedback.
-private final class UnlockProgressRingView: NSView {
+/// Renders Litty's canonical I-1 ("Sharp Classic" Gauge Arc) as a live hold-to-unlock progress gauge.
+private final class BrandUnlockGaugeView: NSView {
     var progress: Double = 0 {
         didSet {
             if abs(progress - oldValue) > 0.002 {
@@ -135,48 +143,17 @@ private final class UnlockProgressRingView: NSView {
         }
     }
 
+    override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-
-        let lineWidth: CGFloat = 3.5
-        let inset = lineWidth / 2.0 + 2.0
-        let radius = (min(bounds.width, bounds.height) / 2.0) - inset
-        let center = CGPoint(x: bounds.midX, y: bounds.midY)
-
-        // Subtle background track
-        ctx.setLineWidth(lineWidth)
-        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.16).cgColor)
-        ctx.addArc(center: center, radius: radius, startAngle: 0, endAngle: .pi * 2, clockwise: false)
-        ctx.strokePath()
-
-        // Active unlock progress arc (clockwise from 12 o'clock)
-        if progress > 0.001 {
-            let startAngle = CGFloat.pi / 2.0
-            let endAngle = startAngle - CGFloat(min(1.0, progress)) * (.pi * 2.0)
-            ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.92).cgColor)
-            ctx.setLineCap(.round)
-            ctx.addArc(center: center, radius: radius, startAngle: startAngle, endAngle: endAngle, clockwise: true)
-            ctx.strokePath()
-        }
-
-        // Minimal lock glyph centered inside ring
-        let symbolName = progress > 0.001 ? "lock.open.fill" : "sparkles"
-        let tintAlpha: CGFloat = progress > 0.001 ? 0.90 : 0.42
-        let cfg = NSImage.SymbolConfiguration(pointSize: 18, weight: .medium)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor.white.withAlphaComponent(tintAlpha)]))
-        if let img = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
-            .withSymbolConfiguration(cfg)
-        {
-            let imgSize = img.size
-            let drawRect = NSRect(
-                x: center.x - imgSize.width / 2.0,
-                y: center.y - imgSize.height / 2.0,
-                width: imgSize.width,
-                height: imgSize.height
-            )
-            img.draw(in: drawRect, from: .zero, operation: .sourceOver, fraction: 1.0)
-        }
+        let box = bounds.insetBy(dx: 4, dy: 4)
+        LittyTheme.drawBrandMark(
+            in: ctx,
+            rect: box,
+            color: NSColor.white.withAlphaComponent(0.94).cgColor,
+            progress: progress
+        )
     }
 }

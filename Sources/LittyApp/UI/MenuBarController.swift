@@ -90,7 +90,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
         let channel = LittyChannel.currentMainBundle
-        let image = Self.makeBrandMenuBarImage(accessibilityDescription: channel.displayName)
+        let image = LittyTheme.makeBrandTemplateImage(
+            pointSize: 17,
+            accessibilityDescription: channel.displayName
+        )
 
         button.image = image
         button.imagePosition = .imageLeading
@@ -99,53 +102,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         button.action = #selector(togglePopover(_:))
     }
 
-    /// Draws Litty's canonical I-1 ("Sharp Classic" Gauge Arc) directly as a crisp vector template image.
-    /// Automatically adapts to Dark/Light macOS menu bars and @1x/@2x/@3x Retina displays.
-    private static func makeBrandMenuBarImage(accessibilityDescription: String) -> NSImage {
-        let size = NSSize(width: 17, height: 17)
-        let image = NSImage(size: size, flipped: true) { rect in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            ctx.setAllowsAntialiasing(true)
-            ctx.setShouldAntialias(true)
-
-            let inset: CGFloat = 1.25
-            let box = rect.insetBy(dx: inset, dy: inset)
-            let center = CGPoint(x: box.midX, y: box.midY)
-            let radius = box.width * 0.375
-            let strokeW = box.width * 0.165
-
-            let arc = CGMutablePath()
-            arc.addArc(
-                center: center,
-                radius: radius,
-                startAngle: 0.14,
-                endAngle: -.pi / 2 - 0.14,
-                clockwise: false
-            )
-            ctx.addPath(arc)
-            ctx.setStrokeColor(NSColor.labelColor.cgColor)
-            ctx.setLineWidth(strokeW)
-            ctx.setLineCap(.butt)
-            ctx.strokePath()
-
-            let dotD = box.width * 0.215
-            let dotX = center.x + radius * cos(-.pi / 4) - dotD / 2
-            let dotY = center.y + radius * sin(-.pi / 4) - dotD / 2
-            ctx.setFillColor(NSColor.labelColor.cgColor)
-            ctx.fillEllipse(in: CGRect(x: dotX, y: dotY, width: dotD, height: dotD))
-            return true
-        }
-        image.isTemplate = true
-        image.accessibilityDescription = accessibilityDescription
-        return image
-    }
-
     private func configurePopover() {
-        popover.contentSize = NSSize(width: 336, height: 675)
+        popover.contentSize = NSSize(width: LittyTheme.popoverWidth, height: 500)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
         popover.contentViewController = dashboardVC
+        dashboardVC.onPreferredHeightChanged = { [weak self] height in
+            self?.popover.contentSize = NSSize(width: LittyTheme.popoverWidth, height: height)
+        }
     }
 
     @objc private func togglePopover(_ sender: AnyObject?) {

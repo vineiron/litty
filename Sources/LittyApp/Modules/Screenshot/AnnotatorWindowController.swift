@@ -20,6 +20,8 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     private let deleteButton = NSButton()
     private let statusBadge = NSTextField(labelWithString: "Esc: Copy & Close")
     private var colorButtons: [ColorSwatchButton] = []
+    private let toastView = AnnotatorToastPill()
+    private var toastHideWorkItem: DispatchWorkItem?
 
     init(captured: CapturedImage, onClosed: @escaping () -> Void) {
         self.captured = captured
@@ -42,7 +44,9 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             defer: false
         )
         window.title = "Litty Screenshot (\(captured.cgImage.width) × \(captured.cgImage.height))"
+        window.titlebarAppearsTransparent = true
         window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = NSColor(red: 0.075, green: 0.078, blue: 0.088, alpha: 1)
         window.minSize = NSSize(width: 780, height: 340)
         window.center()
         window.isReleasedWhenClosed = false
@@ -93,20 +97,20 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         let toolbar = buildToolbar()
         toolbar.translatesAutoresizingMaskIntoConstraints = false
         canvasView.translatesAutoresizingMaskIntoConstraints = false
+        toastView.translatesAutoresizingMaskIntoConstraints = false
 
-        let divider = NSBox()
-        divider.boxType = .separator
-        divider.translatesAutoresizingMaskIntoConstraints = false
+        let divider = LittyHairlineDivider()
 
         root.addSubview(toolbar)
         root.addSubview(divider)
         root.addSubview(canvasView)
+        root.addSubview(toastView)
 
         NSLayoutConstraint.activate([
             toolbar.topAnchor.constraint(equalTo: root.topAnchor),
             toolbar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             toolbar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            toolbar.heightAnchor.constraint(equalToConstant: 44),
+            toolbar.heightAnchor.constraint(equalToConstant: 46),
 
             divider.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
             divider.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -116,6 +120,9 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             canvasView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             canvasView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             canvasView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+
+            toastView.centerXAnchor.constraint(equalTo: canvasView.centerXAnchor),
+            toastView.bottomAnchor.constraint(equalTo: canvasView.bottomAnchor, constant: -16),
         ])
 
         window.contentView = root
@@ -123,7 +130,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
 
     private func buildToolbar() -> NSView {
         let container = NSVisualEffectView()
-        container.material = .headerView
+        container.material = .hudWindow
         container.blendingMode = .withinWindow
         container.state = .active
 
@@ -354,8 +361,19 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         guard let flattened = canvasView.renderFlattenedImage() else { return }
         if ClipboardExporter.copyPNGToPasteboard(flattened, scaleFactor: captured.scaleFactor) {
             statusBadge.stringValue = "Copied ✓"
-            statusBadge.textColor = .systemGreen
+            statusBadge.textColor = LittyAccent.nominal.color(dark: true)
+            showToast("Copied Retina PNG")
         }
+    }
+
+    private func showToast(_ text: String) {
+        toastHideWorkItem?.cancel()
+        toastView.show(message: text)
+        let work = DispatchWorkItem { [weak self] in
+            self?.toastView.hide()
+        }
+        toastHideWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.35, execute: work)
     }
 
     /// Saves crisp Retina PNG to disk and closes immediately WITHOUT touching the clipboard.
@@ -475,5 +493,97 @@ private final class ColorSwatchButton: NSButton {
             ctx.setLineWidth(0.75)
             ctx.strokeEllipse(in: circle)
         }
+    }
+}
+
+/// Restrained frosted HUD micro-toast for instant copy feedback inside the Annotator canvas.
+private final class AnnotatorToastPill: NSView {
+    private let visual = NSVisualEffectView()
+    private let dot = NSView()
+    private let label = NSTextField(labelWithString: "")
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        alphaValue = 0
+        isHidden = true
+
+        visual.material = .hudWindow
+        visual.blendingMode = .withinWindow
+        visual.state = .active
+        visual.wantsLayer = true
+        visual.layer?.cornerRadius = 14
+        visual.layer?.cornerCurve = .continuous
+        visual.layer?.borderWidth = 0.75
+        visual.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
+        visual.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(visual)
+
+        dot.wantsLayer = true
+        dot.layer?.cornerRadius = 3
+        dot.layer?.backgroundColor = LittyAccent.nominal.color(dark: true).cgColor
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 6),
+            dot.heightAnchor.constraint(equalToConstant: 6),
+        ])
+
+        label.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+        label.textColor = NSColor.white.withAlphaComponent(0.95)
+
+        let row = NSStackView(views: [dot, label])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 6
+        row.translatesAutoresizingMaskIntoConstraints = false
+        visual.addSubview(row)
+
+        NSLayoutConstraint.activate([
+            visual.topAnchor.constraint(equalTo: topAnchor),
+            visual.leadingAnchor.constraint(equalTo: leadingAnchor),
+            visual.trailingAnchor.constraint(equalTo: trailingAnchor),
+            visual.bottomAnchor.constraint(equalTo: bottomAnchor),
+            visual.heightAnchor.constraint(equalToConstant: 28),
+            row.leadingAnchor.constraint(equalTo: visual.leadingAnchor, constant: 12),
+            row.trailingAnchor.constraint(equalTo: visual.trailingAnchor, constant: -12),
+            row.centerYAnchor.constraint(equalTo: visual.centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    func show(message: String) {
+        label.stringValue = message
+        isHidden = false
+        if LittyTheme.shouldReduceMotion {
+            alphaValue = 1
+            return
+        }
+        alphaValue = 0
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.16
+            ctx.timingFunction = LittyTheme.easeOutCurve
+            animator().alphaValue = 1
+        }
+    }
+
+    func hide() {
+        if LittyTheme.shouldReduceMotion {
+            alphaValue = 0
+            isHidden = true
+            return
+        }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.14
+            ctx.timingFunction = LittyTheme.easeOutCurve
+            animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            Task { @MainActor in
+                self?.isHidden = true
+            }
+        })
     }
 }
