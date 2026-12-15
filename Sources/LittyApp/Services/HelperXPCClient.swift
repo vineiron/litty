@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LittyCore
 import OSLog
@@ -9,6 +10,27 @@ final class HelperXPCClient {
     private let logger = Logger(subsystem: LittyChannel.currentMainBundle.appBundleIdentifier, category: "xpc-client")
     private var connection: NSXPCConnection?
     private var heartbeatTimer: Timer?
+    private var activeOverrideActivity: NSObjectProtocol?
+    private nonisolated(unsafe) var wakeObserver: NSObjectProtocol?
+
+    init() {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.heartbeatTimer != nil else { return }
+                self.sendHeartbeat()
+            }
+        }
+    }
+
+    deinit {
+        if let obs = wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(obs)
+        }
+    }
 
     private var daemonService: SMAppService {
         SMAppService.daemon(plistName: channel.daemonPlistName)
@@ -45,8 +67,8 @@ final class HelperXPCClient {
     }
 
     func unregisterDaemon() async -> (ok: Bool, message: String) {
-        stopHeartbeat()
-        invalidateConnection()
+        // Always revert any active overrides BEFORE unregistering the daemon.
+        revertAllOverridesSync()
         do {
             try await daemonService.unregister()
             logger.notice("LittyHelper daemon unregistered cleanly")
@@ -57,10 +79,18 @@ final class HelperXPCClient {
         }
     }
 
-    // MARK: - Heartbeat (Active ONLY While Manual Fans Are Engaged)
+    // MARK: - Universal Dead-Man's Switch Heartbeat (Active ONLY While Any Override Is Engaged)
 
     func setHeartbeatActive(_ active: Bool) {
         if active {
+            if activeOverrideActivity == nil {
+                // Prevent macOS App Nap from throttling our 4s heartbeat and prevent
+                // Sudden Termination from bypassing clean hardware revert on quit.
+                activeOverrideActivity = ProcessInfo.processInfo.beginActivity(
+                    options: [.userInitiatedAllowingIdleSystemSleep, .suddenTerminationDisabled],
+                    reason: "Litty active hardware override safety heartbeat"
+                )
+            }
             guard heartbeatTimer == nil else { return }
             let timer = Timer(timeInterval: 4.0, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -79,9 +109,24 @@ final class HelperXPCClient {
     func stopHeartbeat() {
         heartbeatTimer?.invalidate()
         heartbeatTimer = nil
+        if let token = activeOverrideActivity {
+            ProcessInfo.processInfo.endActivity(token)
+            activeOverrideActivity = nil
+        }
     }
 
     // MARK: - Typed XPC Calls
+
+    func getHelperStatus(
+        completion: @escaping @MainActor @Sendable (Bool, Bool, Bool, Int, String) -> Void
+    ) {
+        guard let proxy = remoteProxy(onError: { _ in }) else { return }
+        proxy.getHelperStatus { lidAwake, fanManual, batteryEnabled, batteryLimit, backend in
+            Task { @MainActor in
+                completion(lidAwake, fanManual, batteryEnabled, batteryLimit, backend)
+            }
+        }
+    }
 
     func setLidClosedAwake(
         enabled: Bool,
@@ -123,7 +168,6 @@ final class HelperXPCClient {
     }
 
     func restoreAutoFans(completion: @escaping @MainActor @Sendable (Bool, String) -> Void) {
-        stopHeartbeat()
         guard let proxy = remoteProxy(onError: { msg in completion(false, msg) }) else {
             completion(false, "Hardware Helper not enabled")
             return

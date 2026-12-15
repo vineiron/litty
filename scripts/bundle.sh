@@ -71,6 +71,9 @@ mkdir -p "${APP_BUNDLE}/Contents/Library/LaunchDaemons"
 
 cp "${MAIN_BIN}" "${APP_BUNDLE}/Contents/MacOS/Litty"
 cp "${HELPER_BIN}" "${APP_BUNDLE}/Contents/Resources/LittyHelper"
+if [[ -f "${ROOT_DIR}/Resources/AppIcon.icns" ]]; then
+    cp "${ROOT_DIR}/Resources/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+fi
 cp "${INFO_PLIST}" "${APP_BUNDLE}/Contents/Info.plist"
 cp "${HELPER_PLIST}" "${APP_BUNDLE}/Contents/Library/LaunchDaemons/${HELPER_PLIST_NAME}"
 chmod +x "${APP_BUNDLE}/Contents/MacOS/Litty" "${APP_BUNDLE}/Contents/Resources/LittyHelper"

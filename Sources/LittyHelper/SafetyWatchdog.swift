@@ -4,6 +4,8 @@ import OSLog
 
 /// Unified hardware safety watchdog inside `LittyHelper`.
 /// Runs a low-power 3-second DispatchSourceTimer ONLY while at least one hardware override is active (0% idle CPU).
+/// Enforces a universal fail-safe dead-man's switch: if `Litty.app` crashes or hangs, ALL active
+/// overrides (Fans, Battery Limit, and Lid-Closed Awake) revert cleanly to Apple factory defaults.
 /// All mutable state is strictly serialized on `queue`.
 final class SafetyWatchdog: @unchecked Sendable {
     private let logger = Logger(subsystem: "dev.litty.helper", category: "watchdog")
@@ -12,6 +14,7 @@ final class SafetyWatchdog: @unchecked Sendable {
     private let telemetryReader = HardwareTelemetryReader()
     private let smcController: SMCController
     private let sleepController: SleepController
+    private let batteryMarkerURL: URL
 
     private var timer: DispatchSourceTimer?
 
@@ -26,18 +29,44 @@ final class SafetyWatchdog: @unchecked Sendable {
     private var batteryPolicy = BatteryLimitPolicy(isEnabled: false)
     private var isChargingInhibited: Bool = false
 
-    init(smcController: SMCController, sleepController: SleepController) {
+    init(
+        smcController: SMCController,
+        sleepController: SleepController,
+        channel: LittyChannel = .prod
+    ) {
         self.smcController = smcController
         self.sleepController = sleepController
+        let dir = URL(fileURLWithPath: "/Library/Application Support/Litty", isDirectory: true)
+        self.batteryMarkerURL = dir.appendingPathComponent("battery_override.\(channel.rawValue).marker")
     }
 
-    /// Startup hygiene: if a previous crash left macOS `SleepDisabled == true`, revert immediately.
+    /// Boot / cold-launch hygiene:
+    /// Reverts any stale hardware state Litty left behind after a hard power-cut, kernel panic, or `kill -9`.
+    /// Uses ownership markers so we NEVER interfere with another tool or Apple's native settings.
     func sanitizeStaleStateOnLaunch() {
         queue.sync {
             let snap = telemetryReader.readSnapshot()
-            if snap.clamshell?.isSleepDisabled == true {
-                logger.warning("Detected stale SleepDisabled=1 on daemon launch — restoring normal sleep")
+
+            // 1. Stale Lid-Closed Awake (`pmset disablesleep 1` persists across hard power-cuts).
+            if sleepController.hasStaleOwnershipMarker {
+                logger.warning("Detected stale Litty sleep override marker on launch — restoring normal sleep")
                 _ = sleepController.setSleepDisabled(false)
+            } else if snap.clamshell?.isSleepDisabled == true {
+                logger.info("SleepDisabled=1 present without Litty ownership marker; leaving untouched")
+            }
+
+            // 2. Stale Manual Fan mode if LittyHelper itself was forcibly killed mid-override.
+            if snap.fans.contains(where: { $0.isManualMode }) {
+                logger.warning("Detected manual fan mode on cold daemon launch — restoring macOS Auto fans")
+                _ = smcController.restoreAutoFans()
+            }
+
+            // 3. Stale Battery Charge Limit if LittyHelper itself was forcibly killed while inhibiting charging.
+            if FileManager.default.fileExists(atPath: batteryMarkerURL.path) {
+                logger.warning("Detected stale Litty battery override marker on launch — restoring normal charging")
+                _ = smcController.setChargingInhibited(false)
+                smcController.setMagSafeLED(.systemAuto)
+                try? FileManager.default.removeItem(at: batteryMarkerURL)
             }
         }
     }
@@ -79,6 +108,7 @@ final class SafetyWatchdog: @unchecked Sendable {
             let limits = SafetyLimits(
                 fanThermalCutoffC: 95.0,
                 fanHeartbeatTimeoutSeconds: 10.0,
+                overrideHeartbeatTimeoutSeconds: 15.0,
                 clamshellBatteryFloorPercent: min(max(batteryFloorPercent, 10), 80),
                 clamshellMaxBatteryTempC: min(max(maxBatteryTempC, 35.0), 45.0),
                 clamshellMaxSoCTempC: min(max(maxSoCTempC, 80.0), 100.0)
@@ -99,6 +129,7 @@ final class SafetyWatchdog: @unchecked Sendable {
             if res.ok {
                 lidAwakeActive = true
                 lidSafetyLimits = limits
+                lastHeartbeatUptime = ProcessInfo.processInfo.systemUptime
                 lidAwakeDeadlineUptime = durationSeconds > 0
                     ? ProcessInfo.processInfo.systemUptime + TimeInterval(durationSeconds)
                     : nil
@@ -146,6 +177,7 @@ final class SafetyWatchdog: @unchecked Sendable {
         queue.sync {
             if enabled && smcController.batteryBackend == .readOnlyNativeFallback {
                 batteryPolicy = BatteryLimitPolicy(isEnabled: false)
+                removeBatteryMarker()
                 updateTimerState()
                 return (
                     false,
@@ -160,6 +192,13 @@ final class SafetyWatchdog: @unchecked Sendable {
                 syncMagSafeLED: syncMagSafeLED
             )
 
+            if enabled {
+                lastHeartbeatUptime = ProcessInfo.processInfo.systemUptime
+                writeBatteryMarker()
+            } else {
+                removeBatteryMarker()
+            }
+
             let snap = telemetryReader.readSnapshot()
             let applyMsg = applyBatteryPolicy(battery: snap.battery)
             updateTimerState()
@@ -169,24 +208,29 @@ final class SafetyWatchdog: @unchecked Sendable {
 
     func revertAllOverrides() {
         queue.sync {
-            logger.notice("Reverting ALL privileged hardware overrides")
-            if lidAwakeActive || sleepController.isSleepDisabled {
-                lidAwakeActive = false
-                lidAwakeDeadlineUptime = nil
-                _ = sleepController.setSleepDisabled(false)
-            }
-            if fanManualActive {
-                fanManualActive = false
-                _ = smcController.restoreAutoFans()
-            }
-            if batteryPolicy.isEnabled || isChargingInhibited {
-                batteryPolicy = BatteryLimitPolicy(isEnabled: false)
-                _ = smcController.setChargingInhibited(false)
-                smcController.setMagSafeLED(.systemAuto)
-                isChargingInhibited = false
-            }
-            stopTimer()
+            revertAllOverridesLocked(reason: "explicit revert")
         }
+    }
+
+    private func revertAllOverridesLocked(reason: String) {
+        logger.notice("Reverting ALL privileged hardware overrides (\(reason, privacy: .public))")
+        if lidAwakeActive || sleepController.isSleepDisabled || sleepController.hasStaleOwnershipMarker {
+            lidAwakeActive = false
+            lidAwakeDeadlineUptime = nil
+            _ = sleepController.setSleepDisabled(false)
+        }
+        if fanManualActive {
+            fanManualActive = false
+            _ = smcController.restoreAutoFans()
+        }
+        if batteryPolicy.isEnabled || isChargingInhibited {
+            batteryPolicy = BatteryLimitPolicy(isEnabled: false)
+            _ = smcController.setChargingInhibited(false)
+            smcController.setMagSafeLED(.systemAuto)
+            isChargingInhibited = false
+            removeBatteryMarker()
+        }
+        stopTimer()
     }
 
     // MARK: - Watchdog Loop (Runs on `queue` ONLY while an override is active)
@@ -219,11 +263,26 @@ final class SafetyWatchdog: @unchecked Sendable {
 
     private func tick() {
         let now = ProcessInfo.processInfo.systemUptime
+        let elapsed = max(0, now - lastHeartbeatUptime)
+
+        // 0. Universal dead-man's switch: if Litty.app disappeared / crashed / hung,
+        // revert ALL active hardware overrides back to Apple factory defaults.
+        if lidAwakeActive || fanManualActive || batteryPolicy.isEnabled {
+            let hbVerdict = SafetyEvaluator.evaluateUniversalHeartbeat(
+                secondsSinceLastHeartbeat: elapsed,
+                limits: lidSafetyLimits
+            )
+            if case .revertAllOverrides = hbVerdict {
+                logger.warning("SafetyWatchdog universal heartbeat timeout (\(Int(elapsed))s) — reverting ALL overrides")
+                revertAllOverridesLocked(reason: "client heartbeat timeout")
+                return
+            }
+        }
+
         let snap = telemetryReader.readSnapshot()
 
-        // 1. Fan thermal & heartbeat watchdog
+        // 1. Fan thermal & fast 10s heartbeat watchdog
         if fanManualActive {
-            let elapsed = max(0, now - lastHeartbeatUptime)
             let verdict = SafetyEvaluator.evaluateFanOverride(
                 socPeakC: snap.thermals.socPeakC,
                 secondsSinceLastHeartbeat: elapsed
@@ -304,5 +363,15 @@ final class SafetyWatchdog: @unchecked Sendable {
                 ? "Charge limit active (\(batteryPolicy.limitPercent)%, resume \(batteryPolicy.resumePercent)%)"
                 : "Charge limit off"
         }
+    }
+
+    private func writeBatteryMarker() {
+        let dir = batteryMarkerURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? Data("1".utf8).write(to: batteryMarkerURL, options: .atomic)
+    }
+
+    private func removeBatteryMarker() {
+        try? FileManager.default.removeItem(at: batteryMarkerURL)
     }
 }

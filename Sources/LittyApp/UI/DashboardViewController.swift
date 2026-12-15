@@ -28,8 +28,10 @@ final class DashboardViewController: NSViewController {
     private let screenshotHintLabel = makeSecondaryLabel()
 
     // Opt-in Privileged Helper banner & feedback
+    private let helperBannerWrapper = NSStackView()
     private let helperBannerRow = NSStackView()
     private let helperBannerLabel = makeSecondaryLabel()
+    private let helperDisclaimerLabel = makeSecondaryLabel()
     private let helperEnableBtn = NSButton(title: "Enable Helper", target: nil, action: nil)
     private let helperStatusMessageLabel = makeSecondaryLabel()
 
@@ -180,6 +182,7 @@ final class DashboardViewController: NSViewController {
         // Helper opt-in state
         let helperEnabled = (hardwareControl?.helperStatus == .enabled)
         helperBannerRow.isHidden = helperEnabled
+        helperDisclaimerLabel.isHidden = helperEnabled
         if let status = hardwareControl?.helperStatus {
             if status == .requiresApproval {
                 helperBannerLabel.stringValue = "Approve Litty in Login Items to unlock hardware controls"
@@ -407,13 +410,16 @@ final class DashboardViewController: NSViewController {
     }
 
     private func buildHelperBannerSection() -> NSView {
-        let wrapper = NSStackView()
-        wrapper.orientation = .vertical
-        wrapper.alignment = .leading
-        wrapper.spacing = 4
+        helperBannerWrapper.orientation = .vertical
+        helperBannerWrapper.alignment = .leading
+        helperBannerWrapper.spacing = 3
 
         helperBannerLabel.stringValue = "Hardware Controls (Opt-in Root Helper)"
         helperBannerLabel.lineBreakMode = .byTruncatingTail
+
+        helperDisclaimerLabel.stringValue = "Auto-reverts on quit/crash · Provided as-is (MIT)"
+        helperDisclaimerLabel.font = .systemFont(ofSize: 10)
+        helperDisclaimerLabel.textColor = .tertiaryLabelColor
 
         helperEnableBtn.bezelStyle = .rounded
         helperEnableBtn.controlSize = .small
@@ -434,11 +440,13 @@ final class DashboardViewController: NSViewController {
         helperStatusMessageLabel.maximumNumberOfLines = 2
         helperStatusMessageLabel.isHidden = true
 
-        wrapper.addArrangedSubview(helperBannerRow)
-        wrapper.addArrangedSubview(helperStatusMessageLabel)
-        helperBannerRow.widthAnchor.constraint(equalTo: wrapper.widthAnchor).isActive = true
-        helperStatusMessageLabel.widthAnchor.constraint(equalTo: wrapper.widthAnchor).isActive = true
-        return wrapper
+        helperBannerWrapper.addArrangedSubview(helperBannerRow)
+        helperBannerWrapper.addArrangedSubview(helperDisclaimerLabel)
+        helperBannerWrapper.addArrangedSubview(helperStatusMessageLabel)
+        helperBannerRow.widthAnchor.constraint(equalTo: helperBannerWrapper.widthAnchor).isActive = true
+        helperDisclaimerLabel.widthAnchor.constraint(equalTo: helperBannerWrapper.widthAnchor).isActive = true
+        helperStatusMessageLabel.widthAnchor.constraint(equalTo: helperBannerWrapper.widthAnchor).isActive = true
+        return helperBannerWrapper
     }
 
     private func buildBatterySection() -> NSView {

@@ -1,13 +1,19 @@
 import Dispatch
 import Foundation
+import LittyCore
 import OSLog
 
 let logger = Logger(subsystem: "dev.litty.helper", category: "main")
-logger.notice("LittyHelper daemon starting (uid=\(getuid()))")
+let selfIdentity = HelperServer.inspectSelfCodeSigning()
+logger.notice("LittyHelper daemon starting (uid=\(getuid()), channel=\(selfIdentity.channel.rawValue, privacy: .public))")
 
 let smcController = SMCController()
-let sleepController = SleepController()
-let watchdog = SafetyWatchdog(smcController: smcController, sleepController: sleepController)
+let sleepController = SleepController(channel: selfIdentity.channel)
+let watchdog = SafetyWatchdog(
+    smcController: smcController,
+    sleepController: sleepController,
+    channel: selfIdentity.channel
+)
 watchdog.sanitizeStaleStateOnLaunch()
 
 // Guarantee clean hardware revert on SIGTERM / SIGINT (system shutdown, daemon disable, or restart).

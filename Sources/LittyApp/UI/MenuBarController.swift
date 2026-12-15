@@ -90,19 +90,54 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
         let channel = LittyChannel.currentMainBundle
-        let symbolName = channel.isDev ? "hammer.circle.fill" : "bolt.shield.fill"
-        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
-        let image = NSImage(
-            systemSymbolName: symbolName,
-            accessibilityDescription: channel.displayName
-        )?.withSymbolConfiguration(symbolConfig)
-        image?.isTemplate = true
+        let image = Self.makeBrandMenuBarImage(accessibilityDescription: channel.displayName)
 
         button.image = image
         button.imagePosition = .imageLeading
         button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         button.target = self
         button.action = #selector(togglePopover(_:))
+    }
+
+    /// Draws Litty's canonical I-1 ("Sharp Classic" Gauge Arc) directly as a crisp vector template image.
+    /// Automatically adapts to Dark/Light macOS menu bars and @1x/@2x/@3x Retina displays.
+    private static func makeBrandMenuBarImage(accessibilityDescription: String) -> NSImage {
+        let size = NSSize(width: 17, height: 17)
+        let image = NSImage(size: size, flipped: true) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.setAllowsAntialiasing(true)
+            ctx.setShouldAntialias(true)
+
+            let inset: CGFloat = 1.25
+            let box = rect.insetBy(dx: inset, dy: inset)
+            let center = CGPoint(x: box.midX, y: box.midY)
+            let radius = box.width * 0.375
+            let strokeW = box.width * 0.165
+
+            let arc = CGMutablePath()
+            arc.addArc(
+                center: center,
+                radius: radius,
+                startAngle: 0.14,
+                endAngle: -.pi / 2 - 0.14,
+                clockwise: false
+            )
+            ctx.addPath(arc)
+            ctx.setStrokeColor(NSColor.labelColor.cgColor)
+            ctx.setLineWidth(strokeW)
+            ctx.setLineCap(.butt)
+            ctx.strokePath()
+
+            let dotD = box.width * 0.215
+            let dotX = center.x + radius * cos(-.pi / 4) - dotD / 2
+            let dotY = center.y + radius * sin(-.pi / 4) - dotD / 2
+            ctx.setFillColor(NSColor.labelColor.cgColor)
+            ctx.fillEllipse(in: CGRect(x: dotX, y: dotY, width: dotD, height: dotD))
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = accessibilityDescription
+        return image
     }
 
     private func configurePopover() {

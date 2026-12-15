@@ -4,6 +4,7 @@ import Foundation
 public struct SafetyLimits: Sendable, Equatable {
     public let fanThermalCutoffC: Double
     public let fanHeartbeatTimeoutSeconds: TimeInterval
+    public let overrideHeartbeatTimeoutSeconds: TimeInterval
     public let clamshellBatteryFloorPercent: Int
     public let clamshellMaxBatteryTempC: Double
     public let clamshellMaxSoCTempC: Double
@@ -11,18 +12,25 @@ public struct SafetyLimits: Sendable, Equatable {
     public init(
         fanThermalCutoffC: Double = 95.0,
         fanHeartbeatTimeoutSeconds: TimeInterval = 10.0,
+        overrideHeartbeatTimeoutSeconds: TimeInterval = 15.0,
         clamshellBatteryFloorPercent: Int = 20,
         clamshellMaxBatteryTempC: Double = 42.0,
         clamshellMaxSoCTempC: Double = 95.0
     ) {
         self.fanThermalCutoffC = fanThermalCutoffC
         self.fanHeartbeatTimeoutSeconds = fanHeartbeatTimeoutSeconds
+        self.overrideHeartbeatTimeoutSeconds = overrideHeartbeatTimeoutSeconds
         self.clamshellBatteryFloorPercent = clamshellBatteryFloorPercent
         self.clamshellMaxBatteryTempC = clamshellMaxBatteryTempC
         self.clamshellMaxSoCTempC = clamshellMaxSoCTempC
     }
 
     public static let `default` = SafetyLimits()
+}
+
+public enum OverrideHeartbeatVerdict: Sendable, Equatable {
+    case alive
+    case revertAllOverrides(elapsedSeconds: TimeInterval)
 }
 
 public enum FanSafetyVerdict: Sendable, Equatable {
@@ -48,6 +56,18 @@ public enum ClamshellRevertReason: Sendable, Equatable {
 
 /// Pure, side-effect-free safety evaluation shared between LittyApp and LittyHelper.
 public enum SafetyEvaluator {
+    /// Universal fail-safe dead-man's switch: if Litty.app crashes or hangs while ANY hardware
+    /// override (Fans, Battery Limit, or Lid-Closed Awake) is active, revert ALL overrides.
+    public static func evaluateUniversalHeartbeat(
+        secondsSinceLastHeartbeat: TimeInterval,
+        limits: SafetyLimits = .default
+    ) -> OverrideHeartbeatVerdict {
+        if secondsSinceLastHeartbeat > limits.overrideHeartbeatTimeoutSeconds {
+            return .revertAllOverrides(elapsedSeconds: secondsSinceLastHeartbeat)
+        }
+        return .alive
+    }
+
     public static func evaluateFanOverride(
         socPeakC: Double?,
         secondsSinceLastHeartbeat: TimeInterval,

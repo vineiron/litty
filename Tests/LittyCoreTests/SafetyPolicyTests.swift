@@ -68,6 +68,14 @@ struct SafetyPolicyTests {
         #expect(verdict == .disableKeepAwake(reason: .batteryOverheated(tempC: 42.5, limitC: 42.0)))
     }
 
+    @Test func `Universal dead-man switch stays alive inside 15s and reverts all overrides past 15s`() {
+        let alive = SafetyEvaluator.evaluateUniversalHeartbeat(secondsSinceLastHeartbeat: 8.0)
+        #expect(alive == .alive)
+
+        let expired = SafetyEvaluator.evaluateUniversalHeartbeat(secondsSinceLastHeartbeat: 16.5)
+        #expect(expired == .revertAllOverrides(elapsedSeconds: 16.5))
+    }
+
     @Test func `Battery health and signed power math match real hardware probe`() throws {
         let signedAmps = Double(Int64(bitPattern: 18446744073709550151)) / 1000.0
         #expect(abs(signedAmps - (-1.465)) < 0.0001)

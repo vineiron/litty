@@ -49,6 +49,29 @@ final class HardwareControlModule {
         state.helperStatus = xpcClient.daemonStatus
     }
 
+    /// Queries the live helper daemon (only if already enabled) so UI toggles always reflect ground truth.
+    func syncFromHelper() {
+        refreshHelperStatus()
+        guard xpcClient.isDaemonEnabled else { return }
+        xpcClient.getHelperStatus { [weak self] lidAwake, fanManual, batteryEnabled, batteryLimit, _ in
+            guard let self else { return }
+            let changed =
+                self.state.lidAwakeEnabled != lidAwake
+                || self.state.fanManualEnabled != fanManual
+                || self.state.batteryLimitEnabled != batteryEnabled
+            self.state.lidAwakeEnabled = lidAwake
+            self.state.fanManualEnabled = fanManual
+            self.state.batteryLimitEnabled = batteryEnabled
+            if batteryEnabled && batteryLimit >= 50 && batteryLimit <= 95 {
+                self.state.batteryLimitPercent = batteryLimit
+            }
+            self.updateHeartbeatState()
+            if changed {
+                self.onStateChanged?()
+            }
+        }
+    }
+
     func enableHelper() {
         let result = xpcClient.registerDaemon()
         state.helperStatus = result.status
@@ -68,6 +91,7 @@ final class HardwareControlModule {
             self.state.fanManualEnabled = false
             self.state.batteryLimitEnabled = false
             self.state.statusMessage = res.message
+            self.updateHeartbeatState()
             self.onStateChanged?()
         }
     }
@@ -76,6 +100,9 @@ final class HardwareControlModule {
 
     func setLidClosedAwake(enabled: Bool, durationSeconds: Int) {
         state.lidAwakeDurationSeconds = durationSeconds
+        if enabled {
+            xpcClient.setHeartbeatActive(true)
+        }
         xpcClient.setLidClosedAwake(
             enabled: enabled,
             durationSeconds: durationSeconds,
@@ -84,6 +111,7 @@ final class HardwareControlModule {
             guard let self else { return }
             self.state.lidAwakeEnabled = ok ? enabled : false
             self.state.statusMessage = msg
+            self.updateHeartbeatState()
             self.onStateChanged?()
         }
     }
@@ -92,9 +120,11 @@ final class HardwareControlModule {
 
     func setFansAuto() {
         state.fanManualEnabled = false
+        updateHeartbeatState()
         xpcClient.restoreAutoFans { [weak self] ok, msg in
             guard let self else { return }
             self.state.statusMessage = ok ? msg : "Auto restore: \(msg)"
+            self.updateHeartbeatState()
             self.onStateChanged?()
         }
     }
@@ -112,9 +142,9 @@ final class HardwareControlModule {
                 guard let self else { return }
                 if !ok {
                     self.state.fanManualEnabled = false
-                    self.xpcClient.setHeartbeatActive(false)
                 }
                 self.state.statusMessage = msg
+                self.updateHeartbeatState()
                 self.onStateChanged?()
             }
         }
@@ -125,6 +155,9 @@ final class HardwareControlModule {
     func setBatteryChargeLimit(enabled: Bool, limitPercent: Int) {
         let clamped = min(max(limitPercent, 50), 95)
         state.batteryLimitPercent = clamped
+        if enabled {
+            xpcClient.setHeartbeatActive(true)
+        }
         xpcClient.setBatteryChargeLimit(
             enabled: enabled,
             limitPercent: clamped,
@@ -134,6 +167,7 @@ final class HardwareControlModule {
             guard let self else { return }
             self.state.batteryLimitEnabled = ok ? enabled : false
             self.state.statusMessage = msg
+            self.updateHeartbeatState()
             self.onStateChanged?()
         }
     }
@@ -145,5 +179,10 @@ final class HardwareControlModule {
         } else {
             xpcClient.stopHeartbeat()
         }
+    }
+
+    private func updateHeartbeatState() {
+        let anyOverrideActive = state.fanManualEnabled || state.lidAwakeEnabled || state.batteryLimitEnabled
+        xpcClient.setHeartbeatActive(anyOverrideActive)
     }
 }

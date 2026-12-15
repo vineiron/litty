@@ -121,7 +121,7 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
 
     /// Derives both the build channel (Prod vs Dev) and strict client code-signing requirement
     /// directly from LittyHelper's own signed binary so zero Team IDs are hardcoded and Dev/Prod never cross-talk.
-    private static func inspectSelfCodeSigning() -> (channel: LittyChannel, clientRequirement: String?) {
+    static func inspectSelfCodeSigning() -> (channel: LittyChannel, clientRequirement: String?) {
         var selfCode: SecCode?
         guard SecCodeCopySelf(SecCSFlags(), &selfCode) == errSecSuccess, let code = selfCode else {
             return (.prod, nil)

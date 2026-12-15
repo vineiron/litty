@@ -38,6 +38,29 @@ final class PermissionManager {
         CGPreflightScreenCaptureAccess()
     }
 
+    var isLaunchAtLoginEnabled: Bool {
+        SMAppService.mainApp.status == .enabled
+    }
+
+    /// Official opt-in Launch at Login via `SMAppService.mainApp` (no legacy LaunchAgent plists).
+    @discardableResult
+    func setLaunchAtLogin(_ enabled: Bool) -> (ok: Bool, message: String?) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+                if SMAppService.mainApp.status == .requiresApproval {
+                    return (true, "Approve in System Settings -> Login Items")
+                }
+                return (true, nil)
+            } else {
+                try SMAppService.mainApp.unregister()
+                return (true, nil)
+            }
+        } catch {
+            return (false, error.localizedDescription)
+        }
+    }
+
     /// Explicitly triggers the system Accessibility trust prompt.
     /// Called ONLY when the user opts into Window Tiling or Clean Mode.
     func requestAccessibilityPrompt() {

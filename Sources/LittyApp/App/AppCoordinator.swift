@@ -53,6 +53,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             self?.menuBarController?.refreshNow()
         }
         self.hardwareControlModule = hwControl
+        hwControl.syncFromHelper()
 
         // Restore saved user-space modules silently (never prompt on launch).
         if config.windowTilingEnabled {
@@ -77,7 +78,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                 self?.config.screenshotEnabled ?? false
             },
             readHardwareControlState: { [weak self] in
-                self?.hardwareControlModule?.refreshHelperStatus()
+                self?.hardwareControlModule?.syncFromHelper()
                 return self?.hardwareControlModule?.state
             },
             onToggleWindowTiling: { [weak self] enabled in

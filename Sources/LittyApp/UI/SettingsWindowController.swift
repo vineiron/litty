@@ -9,6 +9,8 @@ final class SettingsWindowController: NSWindowController {
     private let onConfigChanged: (AppConfig) -> Void
 
     private let menuBarPopup = NSPopUpButton()
+    private let launchAtLoginSwitch = NSSwitch()
+    private let launchAtLoginHint = NSTextField(labelWithString: "")
     private let axStatusLabel = NSTextField(labelWithString: "—")
     private let screenStatusLabel = NSTextField(labelWithString: "—")
     private let helperStatusLabel = NSTextField(labelWithString: "—")
@@ -26,7 +28,7 @@ final class SettingsWindowController: NSWindowController {
         self.onConfigChanged = onConfigChanged
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 490, height: 470),
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 530),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -69,8 +71,8 @@ final class SettingsWindowController: NSWindowController {
             stack.bottomAnchor.constraint(lessThanOrEqualTo: root.bottomAnchor, constant: -20),
         ])
 
-        // Menu Bar Display
-        stack.addArrangedSubview(makeHeader("Menu Bar"))
+        // General & Menu Bar
+        stack.addArrangedSubview(makeHeader("General & Menu Bar"))
         for mode in MenuBarDisplayMode.allCases {
             menuBarPopup.addItem(withTitle: mode.label)
             menuBarPopup.lastItem?.representedObject = mode.rawValue
@@ -84,6 +86,19 @@ final class SettingsWindowController: NSWindowController {
         let modeRow = makeLabeledRow("Display Style", control: menuBarPopup)
         stack.addArrangedSubview(modeRow)
         modeRow.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+
+        launchAtLoginSwitch.controlSize = .small
+        launchAtLoginSwitch.target = self
+        launchAtLoginSwitch.action = #selector(launchAtLoginChanged)
+
+        launchAtLoginHint.font = .systemFont(ofSize: 11)
+        launchAtLoginHint.textColor = .secondaryLabelColor
+        launchAtLoginHint.isHidden = true
+
+        let loginRow = makeLabeledRow("Launch at Login (Hardware overrides always start OFF)", control: launchAtLoginSwitch)
+        stack.addArrangedSubview(loginRow)
+        loginRow.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        stack.addArrangedSubview(launchAtLoginHint)
 
         stack.addArrangedSubview(makeSeparator())
 
@@ -127,9 +142,10 @@ final class SettingsWindowController: NSWindowController {
         let limits = config.safetyLimits
         let safetyNote = NSTextField(
             wrappingLabelWithString: String(
-                format: "• Fan manual override auto-reverts to macOS Auto at ≥ %.0f °C or if heartbeat drops (%.0fs).\n• Lid-Closed Keep-Awake auto-reverts if battery ≤ %d%% (unplugged), battery ≥ %.0f °C, or SoC ≥ %.0f °C.",
-                limits.fanThermalCutoffC,
+                format: "• Universal dead-man's switch: quitting or crashing reverts ALL active overrides (Fans, Battery Limit, Lid-Closed Awake) to Apple defaults within %.0fs (%.0fs for Manual Fans).\n• Thermal & battery ceilings: Manual Fans revert at ≥ %.0f °C; Lid-Closed Awake reverts at ≤ %d%% (unplugged), ≥ %.0f °C battery, or ≥ %.0f °C SoC.\n• Boot crash recovery: stale sleep overrides are auto-cleared on next boot via ownership marker.\n• Open-source MIT License: opt-in hardware controls are provided as-is without warranty.",
+                limits.overrideHeartbeatTimeoutSeconds,
                 limits.fanHeartbeatTimeoutSeconds,
+                limits.fanThermalCutoffC,
                 limits.clamshellBatteryFloorPercent,
                 limits.clamshellMaxBatteryTempC,
                 limits.clamshellMaxSoCTempC
@@ -144,11 +160,25 @@ final class SettingsWindowController: NSWindowController {
     }
 
     private func refreshPermissions() {
+        launchAtLoginSwitch.state = permissionManager.isLaunchAtLoginEnabled ? .on : .off
         let snap = permissionManager.currentSnapshot()
         styleStatus(axStatusLabel, state: snap.accessibility)
         styleStatus(screenStatusLabel, state: snap.screenRecording)
         styleStatus(helperStatusLabel, state: snap.privilegedHelper)
         uninstallHelperBtn.isHidden = (snap.privilegedHelper == .notGranted)
+    }
+
+    @objc private func launchAtLoginChanged() {
+        let desired = launchAtLoginSwitch.state == .on
+        let res = permissionManager.setLaunchAtLogin(desired)
+        launchAtLoginSwitch.state = permissionManager.isLaunchAtLoginEnabled ? .on : .off
+        if let msg = res.message, !msg.isEmpty {
+            launchAtLoginHint.stringValue = msg
+            launchAtLoginHint.textColor = res.ok ? .systemOrange : .systemRed
+            launchAtLoginHint.isHidden = false
+        } else {
+            launchAtLoginHint.isHidden = true
+        }
     }
 
     private func styleStatus(_ label: NSTextField, state: PermissionState) {
