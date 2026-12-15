@@ -37,4 +37,19 @@ struct BatteryChargePolicyTests {
         let unsynced = BatteryLimitPolicy(isEnabled: true, limitPercent: 80, syncMagSafeLED: false)
         #expect(unsynced.desiredLEDMode(isChargingInhibited: true) == nil)
     }
+
+    @Test func `LittyChannel isolates Prod and Dev bundle IDs, helpers, and preferences`() {
+        let prod = LittyChannel.from(identifier: "dev.litty.app")
+        let dev = LittyChannel.from(identifier: "dev.litty.app.dev")
+        let helperDev = LittyChannel.from(identifier: "dev.litty.helper.dev")
+
+        #expect(prod == .prod)
+        #expect(dev == .dev)
+        #expect(helperDev == .dev)
+
+        #expect(prod.appBundleIdentifier != dev.appBundleIdentifier)
+        #expect(prod.machServiceName != dev.machServiceName)
+        #expect(prod.daemonPlistName != dev.daemonPlistName)
+        #expect(prod.configPrefix != dev.configPrefix)
+    }
 }

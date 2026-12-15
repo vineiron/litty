@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import LittyCore
 import ServiceManagement
 
 enum PermissionState: Equatable {
@@ -25,7 +26,9 @@ struct PermissionSnapshot: Equatable {
 
 /// Strictly lazy permission checker — never triggers macOS prompts during read-only inspection.
 final class PermissionManager {
-    private static let helperPlistName = "dev.litty.helper.plist"
+    private var helperPlistName: String {
+        LittyChannel.currentMainBundle.daemonPlistName
+    }
 
     var isAccessibilityGranted: Bool {
         AXIsProcessTrusted()
@@ -52,7 +55,7 @@ final class PermissionManager {
         let axState: PermissionState = AXIsProcessTrusted() ? .granted : .notGranted
         let screenState: PermissionState = CGPreflightScreenCaptureAccess() ? .granted : .notGranted
 
-        let helperService = SMAppService.daemon(plistName: Self.helperPlistName)
+        let helperService = SMAppService.daemon(plistName: helperPlistName)
         let helperState: PermissionState = switch helperService.status {
         case .enabled: .granted
         case .requiresApproval: .requiresApproval

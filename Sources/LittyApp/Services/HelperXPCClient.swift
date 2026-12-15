@@ -5,12 +5,13 @@ import ServiceManagement
 
 /// Lazy Mach XPC client talking to the opt-in `LittyHelper` root daemon (`SMAppService.daemon`).
 final class HelperXPCClient {
-    private let logger = Logger(subsystem: "dev.litty.app", category: "xpc-client")
+    private let channel = LittyChannel.currentMainBundle
+    private let logger = Logger(subsystem: LittyChannel.currentMainBundle.appBundleIdentifier, category: "xpc-client")
     private var connection: NSXPCConnection?
     private var heartbeatTimer: Timer?
 
     private var daemonService: SMAppService {
-        SMAppService.daemon(plistName: LittyXPCConstants.daemonPlistName)
+        SMAppService.daemon(plistName: channel.daemonPlistName)
     }
 
     var daemonStatus: SMAppService.Status {
@@ -193,7 +194,7 @@ final class HelperXPCClient {
             return existing
         }
         let conn = NSXPCConnection(
-            machServiceName: LittyXPCConstants.machServiceName,
+            machServiceName: channel.machServiceName,
             options: .privileged
         )
         conn.remoteObjectInterface = NSXPCInterface(with: LittyHelperProtocol.self)

@@ -1,10 +1,46 @@
 import Foundation
 
-public enum LittyXPCConstants {
-    public static let machServiceName = "dev.litty.helper"
-    public static let daemonPlistName = "dev.litty.helper.plist"
-    public static let appBundleIdentifier = "dev.litty.app"
-    public static let cliBundleIdentifier = "dev.litty.cli"
+/// Clean build-channel isolation so `Litty.app` (Prod) and `Litty Dev.app` (Dev)
+/// can coexist side-by-side with completely separate TCC permissions, UserDefaults,
+/// LaunchDaemon Mach services, and menu bar identities.
+public enum LittyChannel: String, Sendable, Equatable {
+    case prod
+    case dev
+
+    public static func from(identifier: String?) -> LittyChannel {
+        guard let id = identifier else { return .prod }
+        return id.hasSuffix(".dev") ? .dev : .prod
+    }
+
+    public static var currentMainBundle: LittyChannel {
+        from(identifier: Bundle.main.bundleIdentifier)
+    }
+
+    public var isDev: Bool { self == .dev }
+
+    public var displayName: String {
+        self == .dev ? "Litty Dev" : "Litty"
+    }
+
+    public var appBundleIdentifier: String {
+        self == .dev ? "dev.litty.app.dev" : "dev.litty.app"
+    }
+
+    public var cliBundleIdentifier: String {
+        self == .dev ? "dev.litty.cli.dev" : "dev.litty.cli"
+    }
+
+    public var machServiceName: String {
+        self == .dev ? "dev.litty.helper.dev" : "dev.litty.helper"
+    }
+
+    public var daemonPlistName: String {
+        "\(machServiceName).plist"
+    }
+
+    public var configPrefix: String {
+        self == .dev ? "dev.litty.dev.config." : "dev.litty.config."
+    }
 }
 
 /// Strictly typed, least-privilege Mach XPC contract between `Litty.app` (and future `litty` CLI)

@@ -7,19 +7,23 @@ import Security
 /// Enforces caller code-signing identity via `NSXPCConnection.setCodeSigningRequirement(_:)`.
 final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
     private let logger = Logger(subsystem: "dev.litty.helper", category: "xpc")
+    private let channel: LittyChannel
     private let watchdog: SafetyWatchdog
     private let listener: NSXPCListener
     private let clientRequirement: String?
 
     init(watchdog: SafetyWatchdog) {
+        let identity = Self.inspectSelfCodeSigning()
+        self.channel = identity.channel
         self.watchdog = watchdog
-        self.listener = NSXPCListener(machServiceName: LittyXPCConstants.machServiceName)
-        self.clientRequirement = Self.deriveClientCodeSigningRequirement()
+        self.listener = NSXPCListener(machServiceName: identity.channel.machServiceName)
+        self.clientRequirement = identity.clientRequirement
         super.init()
         self.listener.delegate = self
     }
 
     func start() {
+        logger.notice("LittyHelper channel=\(self.channel.rawValue, privacy: .public) service=\(self.channel.machServiceName, privacy: .public)")
         if let req = clientRequirement {
             logger.notice("LittyHelper XPC listening with code-signing requirement: \(req, privacy: .public)")
         } else {
@@ -115,19 +119,19 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
 
     // MARK: - Dynamic Code-Signing Requirement Derivation
 
-    /// Derives the strict client code-signing requirement from LittyHelper's own signing identity
-    /// so we never hardcode a Team ID in open-source code while locking XPC strictly to Litty.app / litty CLI.
-    private static func deriveClientCodeSigningRequirement() -> String? {
+    /// Derives both the build channel (Prod vs Dev) and strict client code-signing requirement
+    /// directly from LittyHelper's own signed binary so zero Team IDs are hardcoded and Dev/Prod never cross-talk.
+    private static func inspectSelfCodeSigning() -> (channel: LittyChannel, clientRequirement: String?) {
         var selfCode: SecCode?
         guard SecCodeCopySelf(SecCSFlags(), &selfCode) == errSecSuccess, let code = selfCode else {
-            return nil
+            return (.prod, nil)
         }
 
         var staticCode: SecStaticCode?
         guard SecCodeCopyStaticCode(code, SecCSFlags(), &staticCode) == errSecSuccess,
               let sCode = staticCode
         else {
-            return nil
+            return (.prod, nil)
         }
 
         var infoCF: CFDictionary?
@@ -137,14 +141,16 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
             &infoCF
         )
         guard status == errSecSuccess, let info = infoCF as? [String: Any] else {
-            return nil
+            return (.prod, nil)
         }
 
-        let appIDs = "(identifier \"\(LittyXPCConstants.appBundleIdentifier)\" or identifier \"\(LittyXPCConstants.cliBundleIdentifier)\")"
+        let selfID = info[kSecCodeInfoIdentifier as String] as? String
+        let channel = LittyChannel.from(identifier: selfID)
+        let appIDs = "(identifier \"\(channel.appBundleIdentifier)\" or identifier \"\(channel.cliBundleIdentifier)\")"
 
         // Case 1: Official Apple Developer ID / Development certificate -> pin to Team ID + Apple anchor.
         if let teamID = info[kSecCodeInfoTeamIdentifier as String] as? String, !teamID.isEmpty {
-            return "\(appIDs) and anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
+            return (channel, "\(appIDs) and anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\"")
         }
 
         // Case 2: Local self-signed Keychain Code Signing certificate -> pin to leaf subject CN.
@@ -156,10 +162,10 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
                let cn = cnRef as String?, !cn.isEmpty
             {
                 let escaped = cn.replacingOccurrences(of: "\"", with: "\\\"")
-                return "\(appIDs) and certificate leaf[subject.CN] = \"\(escaped)\""
+                return (channel, "\(appIDs) and certificate leaf[subject.CN] = \"\(escaped)\"")
             }
         }
 
-        return nil
+        return (channel, nil)
     }
 }

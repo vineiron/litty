@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.litty.helper.dev</string>
+    <key>BundleProgram</key>
+    <string>Resources/LittyHelper</string>
+    <key>MachServices</key>
+    <dict>
+        <key>dev.litty.helper.dev</key>
+        <true/>
+    </dict>
+    <key>AssociatedBundleIdentifiers</key>
+    <array>
+        <string>dev.litty.app.dev</string>
+    </array>
+</dict>
+</plist>

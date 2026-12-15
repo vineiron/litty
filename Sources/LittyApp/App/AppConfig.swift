@@ -24,7 +24,9 @@ struct AppConfig: Sendable, Equatable {
     var lidAwakeDurationSeconds: Int
     var safetyLimits: SafetyLimits
 
-    static let defaultsKeyPrefix = "dev.litty.config."
+    static var defaultsKeyPrefix: String {
+        LittyChannel.currentMainBundle.configPrefix
+    }
 
     static func load(from defaults: UserDefaults = .standard) -> AppConfig {
         let modeRaw = defaults.string(forKey: defaultsKeyPrefix + "menuBarMode") ?? MenuBarDisplayMode.iconOnly.rawValue

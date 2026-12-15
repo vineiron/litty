@@ -276,12 +276,13 @@ final class DashboardViewController: NSViewController {
     // MARK: - Section Builders
 
     private func buildHeaderRow() -> NSView {
-        let title = NSTextField(labelWithString: "Litty")
+        let channel = LittyChannel.currentMainBundle
+        let title = NSTextField(labelWithString: channel.displayName)
         title.font = .systemFont(ofSize: 15, weight: .semibold)
 
-        let badge = NSTextField(labelWithString: "v0.1 · M4")
-        badge.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
-        badge.textColor = .secondaryLabelColor
+        let badge = NSTextField(labelWithString: channel.isDev ? "DEV · v0.1" : "v0.1")
+        badge.font = .monospacedSystemFont(ofSize: 10, weight: .semibold)
+        badge.textColor = channel.isDev ? .systemOrange : .secondaryLabelColor
 
         let leftStack = NSStackView(views: [title, badge])
         leftStack.orientation = .horizontal

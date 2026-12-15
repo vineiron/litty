@@ -89,10 +89,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
+        let channel = LittyChannel.currentMainBundle
+        let symbolName = channel.isDev ? "hammer.circle.fill" : "bolt.shield.fill"
         let symbolConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
         let image = NSImage(
-            systemSymbolName: "bolt.shield.fill",
-            accessibilityDescription: "Litty"
+            systemSymbolName: symbolName,
+            accessibilityDescription: channel.displayName
         )?.withSymbolConfiguration(symbolConfig)
         image?.isTemplate = true
 

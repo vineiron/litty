@@ -21,8 +21,12 @@
 # Run unit tests (Swift Testing)
 swift test
 
-# Build & sign Litty.app bundle (ad-hoc by default)
-./scripts/bundle.sh debug
+# Build Development channel (dist/Litty Dev.app — isolated bundle ID, prefs & helper)
+./scripts/bundle.sh dev
+open "dist/Litty Dev.app"
+
+# Build Production release (dist/Litty.app — optimized release build)
+./scripts/bundle.sh prod
 open dist/Litty.app
 ```
 

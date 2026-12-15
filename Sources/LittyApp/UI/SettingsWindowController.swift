@@ -31,7 +31,7 @@ final class SettingsWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "Litty Settings"
+        window.title = "\(LittyChannel.currentMainBundle.displayName) Settings"
         window.center()
         window.isReleasedWhenClosed = false
 
