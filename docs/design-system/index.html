@@ -170,22 +170,24 @@
       box-shadow: 0 1px 3px rgba(0,0,0,0.4); pointer-events: none;
     }
 
+    .mode-seg {
+      display: inline-flex; align-items: center; gap: 1.5px; padding: 2px; height: 20px; border-radius: 6px;
+      background: var(--elev); border: 0.75px solid var(--hair);
+    }
     .mode-pill {
       border: none; background: transparent; color: var(--ink-3); font-family: var(--font-sans);
-      font-size: 10px; font-weight: 600; height: 18px; padding: 0 6px; border-radius: 5px; cursor: pointer;
+      font-size: 10px; font-weight: 500; height: 100%; padding: 0 6px; border-radius: 4.25px; cursor: pointer;
     }
-    .mode-pill.active { background: var(--fill-hi); color: var(--fill-hi-ink); }
+    .mode-pill:hover { background: var(--elev-h); color: var(--ink-2); }
+    [data-theme="dark"] .mode-pill.active { background: rgba(255, 255, 255, 0.165); color: var(--ink-1); font-weight: 600; box-shadow: 0 0.5px 1.5px rgba(0,0,0,0.22); }
+    [data-theme="light"] .mode-pill.active { background: #FFFFFF; color: var(--ink-1); font-weight: 600; box-shadow: 0 0.5px 2px rgba(0,0,0,0.12); }
 
-    .awake-strip {
-      height: 36px; padding: 0 10px 0 11px; border-radius: 10px;
-      background: var(--elev); border: 0.75px solid var(--hair);
-      display: flex; align-items: center; gap: 6px;
-      transition: background var(--dur-state) var(--ease-out), border-color var(--dur-state) var(--ease-out);
-    }
-    .awake-strip.on { background: var(--amber-bg); border-color: var(--amber-bd); }
+    .awake-row { height: 24px; display: flex; align-items: center; gap: 6px; }
+    .awake-title { font-size: 12.5px; font-weight: 500; color: var(--ink-1); transition: color var(--dur-state) var(--ease-out); }
+    .awake-row.on .awake-title { color: var(--caution); }
     .dur-btn { border: none; background: transparent; font-family: var(--font-sans); font-size: 11.5px; font-weight: 500; color: var(--ink-2); cursor: pointer; padding: 2px 5px; border-radius: 5px; }
     .dur-btn:hover { background: var(--elev-h); }
-    .awake-strip.on .dur-btn { color: var(--caution); }
+    .awake-row.on .dur-btn { color: var(--caution); }
 
     .cap-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .cap-tile {
@@ -301,8 +303,7 @@
             <div class="hero-cols">
               <!-- Battery Column -->
               <div class="col">
-                <div class="row">
-                  <span class="dot" id="batDot" style="background:var(--nominal)"></span>
+                <div class="row" style="height:20px;">
                   <span class="sub-hd">Battery</span>
                   <span class="sp"></span>
                   <button class="l-sw on" id="batSw"></button>
@@ -321,15 +322,19 @@
 
               <!-- Fans Column -->
               <div class="col">
-                <div class="row" style="gap:3px;">
-                  <span class="sub-hd tabnum" id="fanTitle">Fans · 69°</span>
+                <div class="row" style="height:20px;gap:4px;">
+                  <span class="sub-hd">Fans</span>
                   <span class="sp"></span>
-                  <button class="mode-pill" id="fanAuto">Auto</button>
-                  <button class="mode-pill active" id="fanMax">Max</button>
+                  <div class="mode-seg">
+                    <button class="mode-pill" id="fanAuto">Auto</button>
+                    <button class="mode-pill active" id="fanMax">Max</button>
+                  </div>
                 </div>
                 <div class="row" style="align-items:baseline;gap:4px;">
                   <span class="hero-num tabnum" id="fanRpm">4512</span>
                   <span class="hero-unit">RPM</span>
+                  <span class="sp"></span>
+                  <span class="sub-hd tabnum" id="fanTemp" style="color:var(--ink-3);">69°</span>
                 </div>
                 <div class="h-slider" id="fanBar">
                   <div class="h-track"><div class="h-fill" id="fanFill" style="width:100%"></div></div>
@@ -338,12 +343,13 @@
               </div>
             </div>
 
-            <!-- Awake Strip -->
-            <div class="awake-strip on" id="awakeStrip">
-              <span class="dot" id="awakeDot" style="background:var(--caution)"></span>
-              <span style="font-size:12.5px;font-weight:500;">Lid-Closed Awake</span>
+            <div class="h-div"></div>
+
+            <!-- Frameless Awake Row -->
+            <div class="awake-row on" id="awakeStrip">
+              <span class="awake-title">Lid-Closed Awake</span>
               <span class="sp"></span>
-              <button class="dur-btn tabnum" id="durBtn">47m left ▾</button>
+              <button class="dur-btn tabnum" id="durBtn">47m left ↕</button>
               <button class="l-sw on" id="awakeSw"></button>
             </div>
 
@@ -354,8 +360,7 @@
               <div class="row">
                 <span style="font-size:12.5px;font-weight:500;">Capture</span>
                 <span class="sp"></span>
-                <span style="font-size:10.5px;color:var(--ink-3);">Hotkeys</span>
-                <button class="l-sw on" id="capSw"></button>
+                <button class="l-sw on" id="capSw" title="Enable global capture shortcuts"></button>
               </div>
               <div class="cap-grid">
                 <button class="cap-tile" data-act="Capture Area (⌘ ⇧ 2)"><span class="t">Area</span><span class="k">⌘ ⇧ 2</span></button>
@@ -378,7 +383,7 @@
 
             <!-- Clean Mode -->
             <button class="ghost-row" data-act="Clean Mode active (Hold Esc 2.5s)">
-              <span>Clean Mode</span><span class="sp"></span><span style="font-size:11.5px;color:var(--ink-3);font-weight:400;">Lock Mac →</span>
+              <span>Clean Mode</span><span class="sp"></span><span style="font-size:11.5px;color:var(--ink-3);font-weight:400;">Start →</span>
             </button>
 
             <div class="h-div"></div>
@@ -522,10 +527,10 @@
       g('batThumb').style.left = `${batCap}%`;
       g('batThumb').style.opacity = batOn ? '1' : '0.4';
       g('batSw').classList.toggle('on', batOn);
-      g('batDot').style.background = batOn ? 'var(--nominal)' : 'var(--ink-3)';
       g('batSub').textContent = batOn ? (batPct >= batCap ? `Cap ${batCap}%` : `≤${batCap}%`) : '+42W';
 
-      g('fanTitle').textContent = `Fans · ${temp}°`;
+      g('fanTemp').textContent = `${temp}°`;
+      g('fanTemp').style.color = temp >= 90 ? 'var(--danger)' : (temp >= 80 ? 'var(--caution)' : 'var(--ink-3)');
       const pct = fanManual ? fanPct : Math.max(0, Math.min(100, (temp - 60) * 3));
       const rpm = pct > 2 ? Math.round(1499 + (pct / 100) * 3013) : 0;
       g('fanRpm').textContent = rpm;
@@ -536,8 +541,7 @@
 
       g('awakeSw').classList.toggle('on', awakeOn);
       g('awakeStrip').classList.toggle('on', awakeOn);
-      g('awakeDot').style.background = awakeOn ? 'var(--caution)' : 'var(--ink-3)';
-      g('durBtn').textContent = awakeOn ? (durIdx === 3 ? '∞ ▾' : '47m left ▾') : `${durs[durIdx]} ▾`;
+      g('durBtn').textContent = awakeOn ? (durIdx === 3 ? '∞ ↕' : '47m left ↕') : `${durs[durIdx]} ↕`;
       g('mbPill').classList.toggle('awake', awakeOn);
       g('mbTxt').textContent = awakeOn ? 'Icon-Only · Full Amber (Awake)' : 'Icon-Only · Monochrome';
 

@@ -529,36 +529,111 @@ final class LittyHairlineSlider: NSView {
     }
 }
 
-final class LittyModePillButton: NSView {
-    private let onClick: () -> Void
+final class LittyModeSegmentControl: NSView {
+    enum Selection: Equatable {
+        case first
+        case second
+    }
+
+    private let onSelect: (Selection) -> Void
+    private let firstButton: MiniModeSegmentButton
+    private let secondButton: MiniModeSegmentButton
+
+    var selection: Selection? {
+        didSet {
+            if selection != oldValue {
+                firstButton.isSelectedSegment = (selection == .first)
+                secondButton.isSelectedSegment = (selection == .second)
+            }
+        }
+    }
+
+    init(firstTitle: String, secondTitle: String, onSelect: @escaping (Selection) -> Void) {
+        self.onSelect = onSelect
+        self.firstButton = MiniModeSegmentButton(title: firstTitle)
+        self.secondButton = MiniModeSegmentButton(title: secondTitle)
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 0.75
+        translatesAutoresizingMaskIntoConstraints = false
+
+        firstButton.onClick = { [weak self] in
+            guard let self else { return }
+            LittyTheme.performHaptic(.generic)
+            self.onSelect(.first)
+        }
+        secondButton.onClick = { [weak self] in
+            guard let self else { return }
+            LittyTheme.performHaptic(.generic)
+            self.onSelect(.second)
+        }
+
+        let stack = NSStackView(views: [firstButton, secondButton])
+        stack.orientation = .horizontal
+        stack.distribution = .fillEqually
+        stack.spacing = 1.5
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 20),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+        ])
+        updateColors()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private func updateColors() {
+        let dark = LittyTheme.isDark(effectiveAppearance)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = LittyTheme.surfaceElevated(dark: dark).cgColor
+            layer?.borderColor = LittyTheme.hairline(dark: dark).cgColor
+        }
+    }
+}
+
+private final class MiniModeSegmentButton: NSView {
+    var onClick: (() -> Void)?
     private let label = NSTextField(labelWithString: "")
     private var trackingArea: NSTrackingArea?
     private var isHovered: Bool = false
     private var isPressed: Bool = false
 
-    var isSelectedMode: Bool = false {
+    var isSelectedSegment: Bool = false {
         didSet {
-            if isSelectedMode != oldValue { updateColors() }
+            if isSelectedSegment != oldValue { updateColors() }
         }
     }
 
-    init(title: String, onClick: @escaping () -> Void) {
-        self.onClick = onClick
+    init(title: String) {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 5
+        layer?.cornerRadius = 4.25
         layer?.cornerCurve = .continuous
         translatesAutoresizingMaskIntoConstraints = false
 
         label.stringValue = title
-        label.font = NSFont.systemFont(ofSize: 10, weight: .semibold)
+        label.font = NSFont.systemFont(ofSize: 10, weight: .medium)
         label.alignment = .center
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
 
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 18),
             label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -613,24 +688,33 @@ final class LittyModePillButton: NSView {
         let inside = bounds.contains(convert(event.locationInWindow, from: nil))
         isPressed = false
         updateColors()
-        if inside { onClick() }
+        if inside { onClick?() }
     }
 
     private func updateColors() {
         let dark = LittyTheme.isDark(effectiveAppearance)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            if isSelectedMode {
-                layer?.backgroundColor = LittyTheme.monochromeActiveFill(dark: dark).cgColor
-                label.textColor = LittyTheme.monochromeActiveInk(dark: dark)
-            } else if isPressed {
-                layer?.backgroundColor = LittyTheme.surfacePressed(dark: dark).cgColor
-                label.textColor = .labelColor
-            } else if isHovered {
-                layer?.backgroundColor = LittyTheme.surfaceHover(dark: dark).cgColor
+            if isSelectedSegment {
+                layer?.backgroundColor = (dark ? NSColor(white: 1.0, alpha: 0.165) : NSColor.white).cgColor
+                layer?.shadowColor = NSColor.black.cgColor
+                layer?.shadowOpacity = dark ? 0.18 : 0.12
+                layer?.shadowRadius = 1.2
+                layer?.shadowOffset = CGSize(width: 0, height: -0.5)
+                label.font = NSFont.systemFont(ofSize: 10, weight: .semibold)
                 label.textColor = .labelColor
             } else {
-                layer?.backgroundColor = NSColor.clear.cgColor
-                label.textColor = .tertiaryLabelColor
+                layer?.shadowOpacity = 0
+                label.font = NSFont.systemFont(ofSize: 10, weight: .medium)
+                if isPressed {
+                    layer?.backgroundColor = LittyTheme.surfacePressed(dark: dark).cgColor
+                    label.textColor = .labelColor
+                } else if isHovered {
+                    layer?.backgroundColor = LittyTheme.surfaceHover(dark: dark).cgColor
+                    label.textColor = .secondaryLabelColor
+                } else {
+                    layer?.backgroundColor = NSColor.clear.cgColor
+                    label.textColor = .tertiaryLabelColor
+                }
             }
         }
     }
