@@ -172,6 +172,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     }
 
     private func showSettings() {
+        menuBarController?.closePopover()
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController(
                 config: config,

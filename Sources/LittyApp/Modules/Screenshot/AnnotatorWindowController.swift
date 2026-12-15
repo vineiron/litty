@@ -20,7 +20,11 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         self.canvasView = AnnotatorCanvasView(captured: captured)
         self.onClosed = onClosed
 
-        let screenVisible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
+        let mouse = NSEvent.mouseLocation
+        let activeScreen = NSScreen.screens.first(where: { $0.frame.contains(mouse) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+        let screenVisible = activeScreen?.visibleFrame
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let logicalW = CGFloat(captured.cgImage.width) / max(1.0, captured.scaleFactor)
         let logicalH = CGFloat(captured.cgImage.height) / max(1.0, captured.scaleFactor)
@@ -40,7 +44,12 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0.075, green: 0.078, blue: 0.088, alpha: 1)
         window.minSize = NSSize(width: 740, height: 340)
-        window.center()
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        let origin = NSPoint(
+            x: round(screenVisible.midX - targetW / 2),
+            y: round(screenVisible.midY - targetH / 2)
+        )
+        window.setFrameOrigin(origin)
         window.isReleasedWhenClosed = false
 
         super.init(window: window)

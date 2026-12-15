@@ -45,7 +45,7 @@ final class SettingsWindowController: NSWindowController {
         )
         window.title = "\(LittyChannel.currentMainBundle.displayName) Settings"
         window.titlebarAppearsTransparent = true
-        window.center()
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.isReleasedWhenClosed = false
 
         super.init(window: window)
@@ -66,9 +66,33 @@ final class SettingsWindowController: NSWindowController {
 
     func showAndRefresh() {
         refreshState()
-        showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        if let win = window {
+            if !win.isOnActiveSpace {
+                win.orderOut(nil)
+            }
+            if !win.isVisible {
+                centerOnActiveScreen(win)
+            }
+            NSApp.activate()
+            win.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private func centerOnActiveScreen(_ window: NSWindow) {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+        guard let visible = screen?.visibleFrame else {
+            window.center()
+            return
+        }
+        let size = window.frame.size
+        let origin = NSPoint(
+            x: round(visible.midX - size.width / 2),
+            y: round(visible.midY - size.height / 2)
+        )
+        window.setFrameOrigin(origin)
     }
 
     private func buildContent(in window: NSWindow) {
