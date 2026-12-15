@@ -11,6 +11,7 @@ final class HelperXPCClient {
     private var heartbeatTimer: Timer?
     private var activeOverrideActivity: NSObjectProtocol?
     private nonisolated(unsafe) var wakeObserver: NSObjectProtocol?
+    var onHeartbeatTick: (() -> Void)?
 
     init() {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -212,7 +213,11 @@ final class HelperXPCClient {
 
     private func sendHeartbeat() {
         guard let proxy = remoteProxy(onError: { _ in }) else { return }
-        proxy.heartbeat { _ in }
+        proxy.heartbeat { [weak self] _ in
+            Task { @MainActor in
+                self?.onHeartbeatTick?()
+            }
+        }
     }
 
     private func remoteProxy(onError: @escaping @MainActor @Sendable (String) -> Void) -> LittyHelperProtocol? {

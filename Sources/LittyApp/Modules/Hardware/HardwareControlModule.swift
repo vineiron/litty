@@ -44,6 +44,9 @@ final class HardwareControlModule {
             batteryLimitPercent: config.batteryLimitPercent,
             statusMessage: nil
         )
+        self.xpcClient.onHeartbeatTick = { [weak self] in
+            self?.syncFromHelper()
+        }
     }
 
     func refreshHelperStatus() {
