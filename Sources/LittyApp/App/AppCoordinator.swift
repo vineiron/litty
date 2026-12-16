@@ -92,7 +92,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                 self?.handleStartCleanMode()
             },
             onEnableHelper: { [weak self] in
-                self?.hardwareControlModule?.enableHelper()
+                self?.handleEnableHelper()
             },
             onToggleBatteryLimit: { [weak self] enabled, limit in
                 guard let self else { return }
@@ -171,6 +171,35 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private func handleStartCleanMode() {
         menuBarController?.closePopover()
         _ = cleanModeModule?.activate()
+    }
+
+    private func handleEnableHelper() {
+        guard let hw = hardwareControlModule else { return }
+        hw.refreshHelperStatus()
+        if hw.state.helperStatus == .enabled || hw.state.helperStatus == .requiresApproval {
+            hw.enableHelper()
+            return
+        }
+
+        menuBarController?.closePopover()
+        NSApp.activate()
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Enable Hardware Helper?"
+        alert.informativeText = """
+        This installs an optional root helper to write AppleSMC battery and fan registers and pmset sleep settings.
+
+        Litty enforces automatic thermal and battery cutoffs and reverts overrides on quit or crash, but hardware controls interact directly with low-level system registers and vary across Mac models and macOS updates.
+
+        Provided "AS IS", without warranty of any kind, under the MIT License. The author and contributors are not responsible for system crashes, overheating, battery wear, data loss, or hardware damage. You use hardware controls at your own risk.
+        """
+        alert.addButton(withTitle: "I Understand, Enable")
+        alert.addButton(withTitle: "Cancel")
+
+        if alert.runModal() == .alertFirstButtonReturn {
+            hw.enableHelper()
+        }
     }
 
     private func showSettings() {

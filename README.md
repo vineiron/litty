@@ -58,6 +58,9 @@ If you can't see Litty running, Litty isn't touching your Mac.
 - **Power-Loss Recovery:** SMC fan/battery state is volatile; for `pmset disablesleep`, `LittyHelper` tracks a channel-scoped marker and restores normal sleep on next boot without touching third-party `pmset` overrides.
 - **Lazy, Opt-In Permissions:** Zero permission prompts on launch. Capture hotkeys use Carbon (`RegisterEventHotKey`) and require no Accessibility permission.
 
+> [!WARNING]
+> **Use hardware controls at your own risk.** Battery Charge Limit, Fan Speed Control, and Lid-Closed Awake write directly to AppleSMC registers and `pmset` sleep settings, which can behave differently across Mac models and macOS versions. All hardware features are strictly opt-in and provided **"AS IS", without warranty of any kind** under the [MIT License](LICENSE). The author and contributors accept no liability for hardware damage, overheating, battery wear, data loss, or system crashes.
+
 Full privilege boundaries and XPC caller verification are documented in [`SECURITY.md`](SECURITY.md).
 
 ---
@@ -94,4 +97,4 @@ open "dist/Litty.app"
 
 - **Code:** [MIT License](LICENSE).
 - **Name & Mark:** The **Litty** name and custom **I-1** mark (`Resources/litty-mark.svg`, `Resources/AppIcon.icns`) are not covered by the MIT grant for third-party redistribution. If you fork and distribute your own build, use a distinct name and icon.
-- **Disclaimer:** Opt-in hardware controls are provided **"AS IS", WITHOUT WARRANTY OF ANY KIND** under the MIT License.
+- **Disclaimer:** Litty and its opt-in hardware controls are provided **"AS IS", without warranty of any kind** under the MIT License. The author and contributors are not responsible for any hardware damage, system crashes, or data loss.

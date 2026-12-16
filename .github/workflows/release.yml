@@ -122,12 +122,15 @@ jobs:
           SIGNED: ${{ steps.meta.outputs.signed }}
           IS_DRAFT: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
         run: |
-          FLAGS=(--title "Litty ${TAG}" --generate-notes)
+          DISCLAIMER="Disclaimer: Opt-in hardware controls (SMC battery/fan writes and pmset sleep overrides) are provided \"AS IS\", without warranty of any kind under the MIT License, at your own risk."
+          if [[ "$SIGNED" != "true" ]]; then
+            NOTES="Built with ad-hoc signing (no Developer ID certificate configured). Hardware Helper registration via SMAppService requires building locally with a Keychain signing certificate. See README.md."$'\n\n'"${DISCLAIMER}"
+          else
+            NOTES="${DISCLAIMER}"
+          fi
+          FLAGS=(--title "Litty ${TAG}" --notes "${NOTES}" --generate-notes)
           if [[ "$IS_DRAFT" == "true" ]]; then
             FLAGS+=(--draft)
-          fi
-          if [[ "$SIGNED" != "true" ]]; then
-            FLAGS+=(--notes "Built with ad-hoc signing (no Developer ID certificate configured). Hardware Helper registration via SMAppService requires building locally with a Keychain signing certificate. See README.md.")
           fi
           gh release create "${TAG}" dist/*.dmg dist/*.zip dist/SHA256SUMS.txt "${FLAGS[@]}"
 
