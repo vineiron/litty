@@ -11,6 +11,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let readWindowTilingState: () -> (enabledInConfig: Bool, isTapActive: Bool)
     private let readScreenshotEnabled: () -> Bool
     private let readHardwareControlState: () -> HardwareControlState?
+    private let readAvailableUpdateVersion: () -> String?
+    private let onPopoverOpened: () -> Void
 
     private let defaultBrandImage: NSImage
     private let lidAwakeBrandImage: NSImage
@@ -26,6 +28,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         readWindowTilingState: @escaping () -> (enabledInConfig: Bool, isTapActive: Bool),
         readScreenshotEnabled: @escaping () -> Bool,
         readHardwareControlState: @escaping () -> HardwareControlState?,
+        readAvailableUpdateVersion: @escaping () -> String?,
         onToggleWindowTiling: @escaping (Bool) -> Void,
         onToggleScreenshotHotkeys: @escaping (Bool) -> Void,
         onCaptureScreenshot: @escaping (ScreenshotModule.CaptureKind) -> Void,
@@ -37,6 +40,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         onToggleLidAwake: @escaping (Bool, Int) -> Void,
         onOpenAccessibilitySettings: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
+        onOpenUpdate: @escaping () -> Void,
+        onPopoverOpened: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.readTelemetry = readTelemetry
@@ -44,6 +49,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.readWindowTilingState = readWindowTilingState
         self.readScreenshotEnabled = readScreenshotEnabled
         self.readHardwareControlState = readHardwareControlState
+        self.readAvailableUpdateVersion = readAvailableUpdateVersion
+        self.onPopoverOpened = onPopoverOpened
 
         let channelName = LittyChannel.currentMainBundle.displayName
         self.defaultBrandImage = LittyTheme.makeBrandTemplateImage(
@@ -70,6 +77,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             onToggleLidAwake: onToggleLidAwake,
             onOpenAccessibilitySettings: onOpenAccessibilitySettings,
             onOpenSettings: onOpenSettings,
+            onOpenUpdate: onOpenUpdate,
             onQuit: onQuit
         )
 
@@ -131,6 +139,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         NSApp.activate()
         popover.contentViewController?.view.window?.makeKey()
         installDismissMonitors()
+        onPopoverOpened()
     }
 
     func popoverDidClose(_ notification: Notification) {
@@ -196,7 +205,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             windowTilingEnabled: tilingState.enabledInConfig,
             windowTilingActive: tilingState.isTapActive,
             screenshotHotkeysEnabled: readScreenshotEnabled(),
-            hardwareControl: hwState
+            hardwareControl: hwState,
+            availableUpdateVersion: readAvailableUpdateVersion()
         )
     }
 

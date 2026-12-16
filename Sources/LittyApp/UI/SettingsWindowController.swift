@@ -4,6 +4,12 @@ import LittyCore
 final class SettingsWindowController: NSWindowController {
     private let safetyLimits: SafetyLimits
     private let permissionManager: PermissionManager
+    private let readAutoCheckUpdates: () -> Bool
+    private let onToggleAutoCheckUpdates: (Bool) -> Void
+    private let readUpdateStatus: () -> UpdateStatus
+    private let currentVersionString: String
+    private let onCheckForUpdates: () -> Void
+    private let onOpenUpdate: () -> Void
     private let onUninstallHelper: () -> Void
 
     private lazy var tabControl = LittySegmentedTabs(titles: ["General", "Shortcuts", "Safety"]) { [weak self] index in
@@ -14,6 +20,11 @@ final class SettingsWindowController: NSWindowController {
 
     private let launchAtLoginSwitch = LittySwitch()
     private let launchAtLoginHint = NSTextField(labelWithString: "")
+    private let autoUpdatesSwitch = LittySwitch()
+    private let updateStatusLabel = NSTextField(labelWithString: "")
+    private lazy var updateActionBtn = LittyTactileButton(style: .compactPill(title: "Check Now")) { [weak self] in
+        self?.handleUpdateAction()
+    }
 
     private let axDot = NSView()
     private let axStatusLabel = NSTextField(labelWithString: "")
@@ -28,14 +39,26 @@ final class SettingsWindowController: NSWindowController {
     init(
         safetyLimits: SafetyLimits,
         permissionManager: PermissionManager,
+        readAutoCheckUpdates: @escaping () -> Bool,
+        onToggleAutoCheckUpdates: @escaping (Bool) -> Void,
+        readUpdateStatus: @escaping () -> UpdateStatus,
+        currentVersionString: String,
+        onCheckForUpdates: @escaping () -> Void,
+        onOpenUpdate: @escaping () -> Void,
         onUninstallHelper: @escaping () -> Void
     ) {
         self.safetyLimits = safetyLimits
         self.permissionManager = permissionManager
+        self.readAutoCheckUpdates = readAutoCheckUpdates
+        self.onToggleAutoCheckUpdates = onToggleAutoCheckUpdates
+        self.readUpdateStatus = readUpdateStatus
+        self.currentVersionString = currentVersionString
+        self.onCheckForUpdates = onCheckForUpdates
+        self.onOpenUpdate = onOpenUpdate
         self.onUninstallHelper = onUninstallHelper
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 430, height: 344),
+            contentRect: NSRect(x: 0, y: 0, width: 430, height: 386),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -96,7 +119,7 @@ final class SettingsWindowController: NSWindowController {
         tabContainer.translatesAutoresizingMaskIntoConstraints = false
 
         let footerLabel = NSTextField(
-            labelWithString: "\(LittyChannel.currentMainBundle.displayName) v0.1 · Open Source (MIT)"
+            labelWithString: "\(LittyChannel.currentMainBundle.displayName) v\(currentVersionString), Open Source (MIT)"
         )
         footerLabel.font = NSFont.systemFont(ofSize: 10.5)
         footerLabel.textColor = .tertiaryLabelColor
@@ -156,8 +179,29 @@ final class SettingsWindowController: NSWindowController {
         launchAtLoginHint.font = NSFont.systemFont(ofSize: 10.5)
         launchAtLoginHint.isHidden = true
 
+        autoUpdatesSwitch.onToggle = { [weak self] desired in
+            self?.onToggleAutoCheckUpdates(desired)
+        }
+
+        updateStatusLabel.font = NSFont.systemFont(ofSize: 11, weight: .regular)
+        updateStatusLabel.textColor = .tertiaryLabelColor
+        updateStatusLabel.alignment = .right
+
         let launchRow = makeSimpleRow("Launch at Login", control: launchAtLoginSwitch)
-        for v in [launchRow, launchAtLoginHint] {
+        let appSep1 = LittyHairlineDivider()
+        let autoUpdateRow = makeSimpleRow("Check Updates Daily", control: autoUpdatesSwitch)
+        let appSep2 = LittyHairlineDivider()
+        let updateTitle = NSTextField(labelWithString: "Updates")
+        updateTitle.font = LittyTheme.rowTitleFont
+        updateTitle.textColor = .labelColor
+        let updateSpacer = NSView()
+        updateSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let updateRow = NSStackView(views: [updateTitle, updateSpacer, updateStatusLabel, updateActionBtn])
+        updateRow.orientation = .horizontal
+        updateRow.alignment = .centerY
+        updateRow.spacing = 8
+
+        for v in [launchRow, launchAtLoginHint, appSep1, autoUpdateRow, appSep2, updateRow] {
             appStack.addArrangedSubview(v)
             v.widthAnchor.constraint(equalTo: appStack.widthAnchor).isActive = true
         }
@@ -316,8 +360,47 @@ final class SettingsWindowController: NSWindowController {
         }
     }
 
+    func refreshUpdateState() {
+        autoUpdatesSwitch.setOn(readAutoCheckUpdates(), animated: false)
+        let dark = LittyTheme.isDark(window?.effectiveAppearance)
+        switch readUpdateStatus() {
+        case .idle:
+            updateStatusLabel.stringValue = "v\(currentVersionString)"
+            updateStatusLabel.textColor = .tertiaryLabelColor
+            updateActionBtn.titleText = "Check Now"
+        case .checking:
+            updateStatusLabel.stringValue = "Checking…"
+            updateStatusLabel.textColor = .secondaryLabelColor
+            updateActionBtn.titleText = "Checking…"
+        case .upToDate:
+            updateStatusLabel.stringValue = "Up to date"
+            updateStatusLabel.textColor = .tertiaryLabelColor
+            updateActionBtn.titleText = "Check Now"
+        case let .available(version, _):
+            updateStatusLabel.stringValue = "v\(version) available"
+            updateStatusLabel.textColor = LittyAccent.caution.color(dark: dark)
+            updateActionBtn.titleText = "Download ↗"
+        case let .failed(reason):
+            updateStatusLabel.stringValue = reason
+            updateStatusLabel.textColor = .tertiaryLabelColor
+            updateActionBtn.titleText = "Retry"
+        }
+    }
+
+    private func handleUpdateAction() {
+        switch readUpdateStatus() {
+        case .checking:
+            return
+        case .available:
+            onOpenUpdate()
+        case .idle, .upToDate, .failed:
+            onCheckForUpdates()
+        }
+    }
+
     private func refreshState() {
         launchAtLoginSwitch.setOn(permissionManager.isLaunchAtLoginEnabled, animated: false)
+        refreshUpdateState()
 
         let snap = permissionManager.currentSnapshot()
         let dark = LittyTheme.isDark(window?.effectiveAppearance)

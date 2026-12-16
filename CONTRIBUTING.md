@@ -65,5 +65,5 @@ Before opening a PR, verify:
 ```bash
 swift test
 ./scripts/bundle.sh prod
-grep -rnE "(//|/\*)" Sources Tests || true
+grep -rnE '(^|[[:space:]])//|/\*' Sources Tests || true
 ```

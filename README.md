@@ -74,7 +74,7 @@ git clone https://github.com/vineiron/litty.git
 cd litty
 
 swift test                # Run unit tests
-./scripts/bundle.sh prod  # Build Release bundle -> dist/Litty.app (1.9 MB)
+./scripts/bundle.sh prod  # Build Release bundle -> dist/Litty.app (2.0 MB)
 ./scripts/bundle.sh dev   # Build isolated Dev bundle -> dist/Litty Dev.app
 open "dist/Litty.app"
 ```

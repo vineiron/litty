@@ -8,6 +8,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private let permissionManager = PermissionManager()
     private let inputTapEngine = InputTapEngine()
     private let helperXPCClient = HelperXPCClient()
+    private let updateChecker = UpdateChecker()
     private var windowTilingModule: WindowTilingModule?
     private var cleanModeModule: CleanModeModule?
     private var screenshotModule: ScreenshotModule?
@@ -55,6 +56,12 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         self.hardwareControlModule = hwControl
         hwControl.syncFromHelper()
 
+        updateChecker.onStatusChanged = { [weak self] in
+            self?.menuBarController?.refreshNow()
+            self?.settingsWindowController?.refreshUpdateState()
+        }
+        updateChecker.checkIfDue(autoEnabled: config.autoCheckUpdates)
+
         if config.windowTilingEnabled {
             _ = tiling.setEnabled(true, promptIfNeeded: false)
         }
@@ -78,6 +85,9 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             readHardwareControlState: { [weak self] in
                 self?.hardwareControlModule?.syncFromHelper()
                 return self?.hardwareControlModule?.state
+            },
+            readAvailableUpdateVersion: { [weak self] in
+                self?.updateChecker.status.availableVersion
             },
             onToggleWindowTiling: { [weak self] enabled in
                 self?.handleToggleWindowTiling(enabled)
@@ -117,6 +127,14 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             },
             onOpenSettings: { [weak self] in
                 self?.showSettings()
+            },
+            onOpenUpdate: { [weak self] in
+                self?.menuBarController?.closePopover()
+                self?.updateChecker.openReleasePage()
+            },
+            onPopoverOpened: { [weak self] in
+                guard let self else { return }
+                self.updateChecker.checkIfDue(autoEnabled: self.config.autoCheckUpdates)
             },
             onQuit: {
                 NSApplication.shared.terminate(nil)
@@ -208,6 +226,28 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             settingsWindowController = SettingsWindowController(
                 safetyLimits: config.safetyLimits,
                 permissionManager: permissionManager,
+                readAutoCheckUpdates: { [weak self] in
+                    self?.config.autoCheckUpdates ?? true
+                },
+                onToggleAutoCheckUpdates: { [weak self] enabled in
+                    guard let self else { return }
+                    self.config.autoCheckUpdates = enabled
+                    self.config.save()
+                    if enabled {
+                        self.updateChecker.checkIfDue(autoEnabled: true)
+                    }
+                    self.settingsWindowController?.refreshUpdateState()
+                },
+                readUpdateStatus: { [weak self] in
+                    self?.updateChecker.status ?? .idle
+                },
+                currentVersionString: updateChecker.currentVersionString,
+                onCheckForUpdates: { [weak self] in
+                    self?.updateChecker.checkManually()
+                },
+                onOpenUpdate: { [weak self] in
+                    self?.updateChecker.openReleasePage()
+                },
                 onUninstallHelper: { [weak self] in
                     self?.hardwareControlModule?.uninstallHelper()
                 }

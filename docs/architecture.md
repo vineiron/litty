@@ -119,6 +119,8 @@ litty/
 │   │   │   ├── WindowAction.swift
 │   │   │   ├── WindowGeometry.swift
 │   │   │   └── WindowRestoreState.swift
+│   │   ├── Updates/
+│   │   │   └── ReleaseVersion.swift
 │   │   └── XPC/
 │   │       └── LittyHelperProtocol.swift
 │   ├── LittyHelper/                    # Headless root executable (Contents/Resources/LittyHelper)
@@ -141,7 +143,8 @@ litty/
 │       ├── Services/
 │       │   ├── CarbonHotkeyEngine.swift
 │       │   ├── InputTapEngine.swift
-│       │   └── HelperXPCClient.swift
+│       │   ├── HelperXPCClient.swift
+│       │   └── UpdateChecker.swift
 │       └── Modules/
 │           ├── WindowTiling/
 │           │   ├── WindowTilingModule.swift
@@ -165,6 +168,7 @@ litty/
         ├── ArrowChordMachineTests.swift
         ├── BatteryChargePolicyTests.swift
         ├── CleanModeUnlockMachineTests.swift
+        ├── ReleaseVersionTests.swift
         ├── SMCKeySchemaTests.swift
         ├── SafetyPolicyTests.swift
         └── WindowGeometryTests.swift

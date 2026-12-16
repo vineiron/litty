@@ -32,7 +32,7 @@ Installed exclusively via Apple's modern `SMAppService.daemon` API (embedded at 
   - Automatic revert of Manual Fans at `≥ 95 °C` SoC peak
   - Automatic disable of Lid-Closed Keep-Awake at `≤ 20%` battery (unplugged), `≥ 42 °C` battery temperature, or `≥ 95 °C` SoC peak
   - Channel-scoped `pmset` ownership marker so a hard power loss restores normal sleep on next boot without disturbing third-party `pmset` settings
-- **Zero Network Access & Zero Telemetry:** Litty makes no outbound network requests and collects no analytics.
+- **Zero Telemetry & Minimal Network Access:** Litty collects zero analytics or usage data. Its only outbound request is a lightweight `HEAD` check to `https://github.com/vineiron/litty/releases/latest` (ephemeral session, no cookies, no user data) at most once every 24 hours to detect new releases (can be disabled in Settings) or when you click **Check Now**.
 
 ### Out of Scope / Non-Goals
 - `Litty.app` is a local desktop utility, not a sandboxed multi-tenant boundary against an already-compromised root account.

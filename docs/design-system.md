@@ -91,11 +91,11 @@
   - **Capture:** `Capture` + `LittySwitch` (tooltip: global capture shortcuts) with 3 side-by-side tiles (`Area ⌘ ⇧ 2`, `Screen ⌘ ⇧ 1`, `Text ⌃ ⌥ ⌘ O`).
   - **Window Tiling:** `Window Tiling` `⌃ ⌥` + `LittySwitch` (or `Grant AX` pill if missing Accessibility).
   - **Clean Mode:** `Clean Mode` / `Start →` (flush `18 pt` rail alignment, `6 pt` hover bleed).
-- **Footer:** `Settings…` | `Quit Litty` (flush `18 pt` rail alignment, `6 pt` hover bleed).
+- **Footer:** `Settings…` | optional `Update X.Y.Z ↗` (shown only when a newer GitHub release exists) | `Quit Litty` (flush `18 pt` rail alignment, `6 pt` hover bleed).
 
-### B. Settings Window (`430 × 344 pt`, Active-Space Aware)
+### B. Settings Window (`430 × 386 pt`, Active-Space Aware)
 - Frosted monochrome `LittySegmentedTabs` (`General | Shortcuts | Safety`).
-- **General:** `Launch at Login` (`LittySwitch`) + Permissions card with explicit accessible status labels (`Granted`, `Active`, `Needs Approval`, `Off`).
+- **General:** `Launch at Login` (`LittySwitch`), `Check Updates Daily` (`LittySwitch`, default ON), `Updates` (`Check Now` / `Download ↗` pill), plus Permissions card with explicit accessible status labels (`Granted`, `Active`, `Needs Approval`, `Off`).
 - **Shortcuts & Safety:** Clean SF Pro reference table and hardware safety contract.
 
 ### C. Screenshot Annotator (`AnnotatorWindowController.swift`)

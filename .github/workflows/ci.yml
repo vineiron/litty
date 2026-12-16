@@ -43,7 +43,7 @@ jobs:
 
       - name: Enforce zero code comments in Sources and Tests
         run: |
-          if grep -rnE '(//|/\*)' Sources Tests; then
+          if grep -rnE '(^|[[:space:]])//|/\*' Sources Tests; then
             echo "Error: Code comments found in Sources/ or Tests/. Code must be self-documenting."
             exit 1
           fi

@@ -14,6 +14,7 @@ final class DashboardViewController: NSViewController {
     private let onToggleLidAwake: (Bool, Int) -> Void
     private let onOpenAccessibilitySettings: () -> Void
     private let onOpenSettings: () -> Void
+    private let onOpenUpdate: () -> Void
     private let onQuit: () -> Void
 
     var onPreferredHeightChanged: ((CGFloat) -> Void)?
@@ -98,6 +99,9 @@ final class DashboardViewController: NSViewController {
     private lazy var cleanRow = LittyGhostActionRow(title: "Clean Mode", trailing: "Start →") { [weak self] in
         self?.onStartCleanMode()
     }
+    private lazy var updateBadgeButton = LittyTactileButton(style: .plainText(title: "")) { [weak self] in
+        self?.onOpenUpdate()
+    }
 
     init(
         onToggleWindowTiling: @escaping (Bool) -> Void,
@@ -111,6 +115,7 @@ final class DashboardViewController: NSViewController {
         onToggleLidAwake: @escaping (Bool, Int) -> Void,
         onOpenAccessibilitySettings: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
+        onOpenUpdate: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.onToggleWindowTiling = onToggleWindowTiling
@@ -124,6 +129,7 @@ final class DashboardViewController: NSViewController {
         self.onToggleLidAwake = onToggleLidAwake
         self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
         self.onOpenSettings = onOpenSettings
+        self.onOpenUpdate = onOpenUpdate
         self.onQuit = onQuit
         super.init(nibName: nil, bundle: nil)
     }
@@ -206,7 +212,8 @@ final class DashboardViewController: NSViewController {
         windowTilingEnabled: Bool,
         windowTilingActive: Bool,
         screenshotHotkeysEnabled: Bool,
-        hardwareControl: HardwareControlState?
+        hardwareControl: HardwareControlState?,
+        availableUpdateVersion: String? = nil
     ) {
         latestFans = telemetry.fans
         latestBattery = telemetry.battery
@@ -362,6 +369,13 @@ final class DashboardViewController: NSViewController {
         let needsAX = windowTilingEnabled && !windowTilingActive
         grantAXButton.isHidden = !needsAX
         tilingShortcutLabel.isHidden = needsAX
+
+        if let version = availableUpdateVersion {
+            updateBadgeButton.titleText = "Update \(version) ↗"
+            updateBadgeButton.isHidden = false
+        } else {
+            updateBadgeButton.isHidden = true
+        }
 
         notifyDynamicHeightIfNeeded()
     }
@@ -630,15 +644,21 @@ final class DashboardViewController: NSViewController {
         }
         quitBtn.toolTip = "Quit and revert all hardware overrides"
 
+        updateBadgeButton.isHidden = true
+        updateBadgeButton.toolTip = "Open latest Litty release on GitHub"
+
         let container = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
         container.clipsToBounds = false
         container.addSubview(settingsBtn)
+        container.addSubview(updateBadgeButton)
         container.addSubview(quitBtn)
         NSLayoutConstraint.activate([
             container.heightAnchor.constraint(equalToConstant: 22),
             settingsBtn.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: -6),
             settingsBtn.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            updateBadgeButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            updateBadgeButton.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             quitBtn.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: 6),
             quitBtn.centerYAnchor.constraint(equalTo: container.centerYAnchor),
         ])
