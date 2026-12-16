@@ -5,14 +5,10 @@
 <h1 align="center">Litty</h1>
 
 <p align="center">
-  Lightweight macOS menu bar utility in pure AppKit, Swift 6, and thin C (<code>IOKit</code>).<br/>
-  Zero SwiftUI, zero third-party dependencies, 1.9 MB <code>.app</code>, 0% idle CPU.
+  Lightweight macOS menu bar app for window tiling, screenshots, OCR, clean mode, battery limits, fan control, and lid-closed awake.
 </p>
 
 <p align="center">
-  <a href="https://github.com/vineiron/litty/actions/workflows/ci.yml"><img src="https://github.com/vineiron/litty/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <img src="https://img.shields.io/badge/macOS-14.0%2B-111111" alt="macOS 14.0+" />
-  <img src="https://img.shields.io/badge/Swift-6.2%2B-111111" alt="Swift 6.2+" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-111111" alt="MIT License" /></a>
 </p>
 
