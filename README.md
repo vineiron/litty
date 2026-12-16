@@ -5,7 +5,7 @@
 <h1 align="center">Litty</h1>
 
 <p align="center">
-  Lightweight macOS menu bar app for window tiling, screenshots, OCR, clean mode, battery limits, fan control, and lid-closed awake.
+  Lightweight macOS menu bar utility for window tiling, screenshots, OCR, clean mode, battery limits, fan control, and lid-closed awake.
 </p>
 
 <p align="center">
