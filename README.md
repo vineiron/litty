@@ -20,7 +20,7 @@
 
 ## What You Get
 
-Six utilities in one Icon-Only menu bar app. Workspace tools need **no root privileges**; hardware controls use an **opt-in** `SMAppService` root helper.
+Everything lives in one Icon-Only menu bar app. Workspace tools need **no root privileges**; hardware controls use an **opt-in** `SMAppService` root helper.
 
 | Module | Shortcut / Control | What it does |
 | :--- | :--- | :--- |
@@ -29,7 +29,8 @@ Six utilities in one Icon-Only menu bar app. Workspace tools need **no root priv
 | **Instant Vision OCR** | `⌃⌥⌘O` | Select any region on screen to run on-device Apple Vision OCR and copy text straight to clipboard. |
 | **Physical Clean Mode** | Popover → **Start** | Pure-black overlay locking keyboard, media keys, and trackpad for wiping. Hold `Esc` for `2.5s` to unlock (silent 5-minute failsafe). |
 | **Battery Charge Limit** *(opt-in)* | Draggable `60%–90%` slider | Caps charging with 5% sailing hysteresis and automatic MagSafe LED sync. |
-| **Fan Control & Lid-Closed Awake** *(opt-in)* | `Auto \| Max` + slider, `1h / 2h / 4h / ∞` | Live exact RPM & SoC temperature, hardware-clamped manual fan control, and timed clamshell keep-awake with amber menu bar indicator. |
+| **Fan Speed Control** *(opt-in)* | `Auto \| Max` + slider | Live exact RPM and SoC temperature with hardware-clamped manual speed control. |
+| **Lid-Closed Awake** *(opt-in)* | `1h / 2h / 4h / ∞` | Keep background workloads running with the lid closed, live countdown, and amber menu bar icon while active. |
 
 <details>
 <summary><strong>Preview: Popover Demo & Fast Annotator</strong></summary>
