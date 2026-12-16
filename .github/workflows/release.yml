@@ -127,7 +127,7 @@ jobs:
             FLAGS+=(--draft)
           fi
           if [[ "$SIGNED" != "true" ]]; then
-            FLAGS+=(--notes "Built with ad-hoc signing (no Developer ID certificate configured). Hardware Helper registration via SMAppService requires building locally with a Keychain signing certificate — see README.md.")
+            FLAGS+=(--notes "Built with ad-hoc signing (no Developer ID certificate configured). Hardware Helper registration via SMAppService requires building locally with a Keychain signing certificate. See README.md.")
           fi
           gh release create "${TAG}" dist/*.dmg dist/*.zip dist/SHA256SUMS.txt "${FLAGS[@]}"
 

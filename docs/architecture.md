@@ -1,8 +1,8 @@
-# Litty — System Architecture
+# Litty System Architecture
 
 > **License:** MIT  
-> **Platform:** macOS 14.0+ (Sonoma and later), Apple Silicon primary (`arm64`), Intel compatible  
-> **Stack:** Swift 6.2+ · Thin C (`IOKit`) · 100% Pure AppKit (zero SwiftUI runtime) · Zero third-party dependencies · SwiftPM + `scripts/bundle.sh`
+> **Platform:** macOS 14.0+ (Sonoma and later), Apple Silicon primary (`arm64`), Intel untested  
+> **Stack:** Swift 6.2+, Thin C (`IOKit`), 100% Pure AppKit (zero SwiftUI runtime), zero third-party dependencies, SwiftPM + `scripts/bundle.sh`
 
 ---
 
@@ -10,16 +10,16 @@
 
 Litty is split into **two strictly isolated processes** and **four SwiftPM targets**:
 
-- **Process 1 — `Litty` (Unprivileged Menu Bar App — Pure AppKit):** Owns all UI (`NSStatusItem`, `NSPopover`, Settings, Overlays, Annotator Canvas), unprivileged hardware telemetry reading, Window Tiling, Physical Clean Mode, and Screenshot / Vision OCR / Fast Annotator. Targets ~15–22 MB idle RAM and **0% idle CPU** (Icon-Only menu bar with zero closed-popover polling).
-- **Process 2 — `LittyHelper` (Opt-In Privileged `SMAppService.daemon`):** Minimal headless root binary embedded at `Contents/Resources/LittyHelper`. Registered **only** if the user explicitly opts into hardware controls (Battery Charge Limit, Fan Speed Control, Lid-Closed Keep-Awake). Enforces independent hardware safety watchdogs outside the UI process.
+- **Process 1: `Litty` (Unprivileged Menu Bar App, Pure AppKit):** Owns all UI (`NSStatusItem`, `NSPopover`, Settings, Overlays, Annotator Canvas), unprivileged hardware telemetry reading, Window Tiling, Physical Clean Mode, and Screenshot / Vision OCR / Fast Annotator. Targets ~15-22 MB idle RAM and **0% idle CPU** (Icon-Only menu bar with zero closed-popover polling).
+- **Process 2: `LittyHelper` (Opt-In Privileged `SMAppService.daemon`):** Minimal headless root binary embedded at `Contents/Resources/LittyHelper`. Registered **only** if the user explicitly opts into hardware controls (Battery Charge Limit, Fan Speed Control, Lid-Closed Keep-Awake). Enforces independent hardware safety watchdogs outside the UI process.
 
 ```mermaid
 flowchart TB
-    subgraph UserSpace["Litty.app (Unprivileged — Pure AppKit, MainActor UI)"]
+    subgraph UserSpace["Litty.app (Unprivileged, Pure AppKit, MainActor UI)"]
         Shell["MenuBarController + DashboardViewController"]
         Settings["SettingsWindowController"]
         Perms["PermissionManager (Lazy TCC + SMAppService)"]
-        CarbonHK["CarbonHotkeyEngine (RegisterEventHotKey — Zero AX)"]
+        CarbonHK["CarbonHotkeyEngine (RegisterEventHotKey, Zero AX)"]
         TapEngine["InputTapEngine (Dedicated-Thread CGEventTap)"]
         Telemetry["HardwareTelemetryReader (Unprivileged IOKit / AppleSMC)"]
 
@@ -27,16 +27,16 @@ flowchart TB
             M1["WindowTilingModule (AXUIElement)"]
             M2["CleanModeModule (Overlay + Lock Mask)"]
             M3["ScreenshotModule (ScreenCaptureKit + Metal CIContext + Vision OCR)"]
-            M4["HardwareControlModule (Battery Limit · Fan Control · Lid-Closed Awake)"]
+            M4["HardwareControlModule (Battery Limit, Fan Control, Lid-Closed Awake)"]
         end
 
         XPCClient["HelperXPCClient (NSXPCConnection + nonisolated XPCBridge)"]
     end
 
-    subgraph RootSpace["LittyHelper (Opt-In SMAppService.daemon — Root)"]
+    subgraph RootSpace["LittyHelper (Opt-In SMAppService.daemon, Root)"]
         XPCServer["HelperServer (NSXPCListener + setCodeSigningRequirement)"]
-        Watchdog["SafetyWatchdog (95C Fan Ceiling · 42C/20% Clamshell Cutoff · 10s/15s Heartbeat)"]
-        SMCDriver["SMCController (Dynamic CHTE/CH0B+CH0C · ACLC LED · F*Md/F*Tg)"]
+        Watchdog["SafetyWatchdog (95C Fan Ceiling, 42C/20% Clamshell Cutoff, 10s/15s Heartbeat)"]
+        SMCDriver["SMCController (Dynamic CHTE/CH0B+CH0C, ACLC LED, F*Md/F*Tg)"]
         PmsetDriver["SleepController (/usr/bin/pmset disablesleep + ownership marker)"]
     end
 

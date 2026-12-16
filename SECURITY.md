@@ -10,14 +10,14 @@ Litty separates unprivileged user-space features from privileged hardware mutati
 
 ### 1. Unprivileged Surface (`Litty.app`)
 Runs strictly as the logged-in macOS user with **zero root privileges**:
-- **Window Tiling** (Accessibility API — requested lazily only when enabled)
-- **Physical Clean Mode** (isolated `CGEventTap` thread — requested lazily only when enabled)
-- **Screenshot, Vision OCR & Fast Annotator** (Screen Recording — requested lazily only when capturing; hotkeys use Carbon `RegisterEventHotKey` with zero Accessibility)
+- **Window Tiling** (Accessibility API, requested lazily only when enabled)
+- **Physical Clean Mode** (isolated `CGEventTap` thread, requested lazily only when enabled)
+- **Screenshot, Vision OCR & Fast Annotator** (Screen Recording, requested lazily only when capturing; hotkeys use Carbon `RegisterEventHotKey` with zero Accessibility)
 - **Live Hardware Telemetry** (read-only `IOKit` / `AppleSmartBattery` / `AppleSMC` reads)
 
 Users who never click **Enable** on Hardware Helper never install or run any privileged code.
 
-### 2. Privileged Surface (`LittyHelper` — Opt-In `SMAppService.daemon`)
+### 2. Privileged Surface (`LittyHelper`, Opt-In `SMAppService.daemon`)
 Installed exclusively via Apple's modern `SMAppService.daemon` API (embedded at `Contents/Resources/LittyHelper`) and subject to user approval in **System Settings → Login Items & Extensions**.
 
 - **Code-Signature Caller Authentication:** `HelperServer` validates every incoming Mach XPC connection via `NSXPCConnection.setCodeSigningRequirement(...)`, requiring the caller's code signature to match Litty's exact bundle identifier and signing authority. Unauthorized local processes cannot talk to the daemon.
@@ -36,7 +36,7 @@ Installed exclusively via Apple's modern `SMAppService.daemon` API (embedded at 
 
 ### Out of Scope / Non-Goals
 - `Litty.app` is a local desktop utility, not a sandboxed multi-tenant boundary against an already-compromised root account.
-- Physical access attacks (e.g., pressing Touch ID / Power button during Clean Mode — macOS hardware interrupts cannot and should not be blocked by user-space software).
+- Physical access attacks (e.g., pressing Touch ID / Power button during Clean Mode; macOS hardware interrupts cannot and should not be blocked by user-space software).
 - Gatekeeper warnings on unsigned ad-hoc local builds when built without an Apple Developer ID certificate.
 
 ---

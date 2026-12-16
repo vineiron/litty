@@ -6,7 +6,7 @@
 
 <p align="center">
   Lightweight macOS menu bar utility in pure AppKit, Swift 6, and thin C (<code>IOKit</code>).<br/>
-  Zero SwiftUI · Zero third-party dependencies · 1.9 MB <code>.app</code> · 0% idle CPU.
+  Zero SwiftUI, zero third-party dependencies, 1.9 MB <code>.app</code>, 0% idle CPU.
 </p>
 
 <p align="center">
@@ -29,11 +29,11 @@ Six utilities in one Icon-Only menu bar app. Workspace tools need **no root priv
 | Module | Shortcut / Control | What it does |
 | :--- | :--- | :--- |
 | **Window Tiling** | `⌃⌥` + arrows / `↵` | Snap halves (`← → ↑ ↓`), simultaneous or chained quarters (`↑← ↑→ ↓← ↓→`), and fill/restore preserving your original window frame. |
-| **Screenshot & Annotator** | `⌘⇧2` Area · `⌘⇧1` Screen | Retina capture into a fast dark editor (`V` Select, `L` Line, `A` Arrow, `R` Rect, `D` Draw, `B` Blur). `Esc` copies PNG & closes; `⌘S` saves & closes. |
+| **Screenshot & Annotator** | `⌘⇧2` Area, `⌘⇧1` Screen | Retina capture into a fast dark editor (`V` Select, `L` Line, `A` Arrow, `R` Rect, `D` Draw, `B` Blur). `Esc` copies PNG & closes; `⌘S` saves & closes. |
 | **Instant Vision OCR** | `⌃⌥⌘O` | Select any region on screen to run on-device Apple Vision OCR and copy text straight to clipboard. |
 | **Physical Clean Mode** | Popover → **Start** | Pure-black overlay locking keyboard, media keys, and trackpad for wiping. Hold `Esc` for `2.5s` to unlock (silent 5-minute failsafe). |
 | **Battery Charge Limit** *(opt-in)* | Draggable `60%–90%` slider | Caps charging with 5% sailing hysteresis and automatic MagSafe LED sync. |
-| **Fan Control & Lid-Closed Awake** *(opt-in)* | `Auto \| Max` + slider · `1h / 2h / 4h / ∞` | Live exact RPM & SoC temperature, hardware-clamped manual fan control, and timed clamshell keep-awake with amber menu bar indicator. |
+| **Fan Control & Lid-Closed Awake** *(opt-in)* | `Auto \| Max` + slider, `1h / 2h / 4h / ∞` | Live exact RPM & SoC temperature, hardware-clamped manual fan control, and timed clamshell keep-awake with amber menu bar indicator. |
 
 <details>
 <summary><strong>Preview: Popover Demo & Fast Annotator</strong></summary>
@@ -85,11 +85,11 @@ open "dist/Litty.app"
 
 ## Docs & Contributing
 
-- [`docs/architecture.md`](docs/architecture.md) — process isolation, modules, and internals
-- [`docs/design-system.md`](docs/design-system.md) · [`docs/design-system/index.html`](docs/design-system/index.html) — tokens & interactive showcase
-- [`SECURITY.md`](SECURITY.md) — root-helper trust model & private vulnerability reporting
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — bug fixes & hardware reports welcome; discuss features first in [Discussions](https://github.com/vineiron/litty/discussions)
-- [`CHANGELOG.md`](CHANGELOG.md) — release history
+- [`docs/architecture.md`](docs/architecture.md): process isolation, modules, and internals
+- [`docs/design-system.md`](docs/design-system.md) / [`docs/design-system/index.html`](docs/design-system/index.html): tokens and interactive showcase
+- [`SECURITY.md`](SECURITY.md): root-helper trust model and private vulnerability reporting
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): bug fixes and hardware reports welcome; discuss features first in [Discussions](https://github.com/vineiron/litty/discussions)
+- [`CHANGELOG.md`](CHANGELOG.md): release history
 
 ---
 

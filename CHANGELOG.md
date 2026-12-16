@@ -2,7 +2,7 @@
 
 All notable changes to Litty are documented in this file.
 
-## [0.1.0] — Initial Open-Source Release
+## [0.1.0] (Initial Open-Source Release)
 
 ### Workspace Tools (100% Unprivileged)
 - **Window Tiling:** `⌃⌥` halves (`← → ↑ ↓`), simultaneous or chained two-arrow quarters (`↑← ↑→ ↓← ↓→`), and `⌃⌥ ↵` fill/restore preserving the original floating window frame (with centered 75% fallback for already-maximized windows).
