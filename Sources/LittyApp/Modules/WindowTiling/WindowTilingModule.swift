@@ -16,6 +16,7 @@ final class WindowTilingModule {
     private let windowController = AXWindowController()
 
     private(set) var isActive: Bool = false
+    private(set) var tilingModifiers: KeyModifiers = .tilingDefault
 
     init(
         inputTapEngine: InputTapEngine,
@@ -46,6 +47,13 @@ final class WindowTilingModule {
         )
     }
 
+    func setModifiers(_ modifiers: KeyModifiers) {
+        tilingModifiers = modifiers
+        if isActive {
+            _ = setEnabled(true, promptIfNeeded: false)
+        }
+    }
+
     @discardableResult
     func setEnabled(_ enabled: Bool, promptIfNeeded: Bool) -> StartResult {
         guard enabled else {
@@ -64,10 +72,10 @@ final class WindowTilingModule {
             return .missingAccessibilityPermission
         }
 
-        let started = inputTapEngine.start(mode: .windowTiling)
+        let started = inputTapEngine.start(mode: .windowTiling(modifiers: tilingModifiers))
         isActive = started
         if started {
-            logger.notice("Window Tiling active (⌃⌥ Arrows / Enter)")
+            logger.notice("Window Tiling active")
             return .active
         } else {
             logger.error("Window Tiling failed to start CGEventTap")

@@ -22,6 +22,8 @@ final class SafetyWatchdog: @unchecked Sendable {
 
     private var batteryPolicy = BatteryLimitPolicy(isEnabled: false)
     private var isChargingInhibited: Bool = false
+    private var lastSafetyEventMessage: String = ""
+    private var lastSafetyEventTimestamp: Double = 0
 
     init(
         smcController: SMCController,
@@ -85,6 +87,24 @@ final class SafetyWatchdog: @unchecked Sendable {
         }
     }
 
+    func lastSafetyEvent() -> (message: String, timestamp: Double) {
+        queue.sync {
+            (lastSafetyEventMessage, lastSafetyEventTimestamp)
+        }
+    }
+
+    func clearLastSafetyEvent() {
+        queue.sync {
+            lastSafetyEventMessage = ""
+            lastSafetyEventTimestamp = 0
+        }
+    }
+
+    private func recordSafetyEventLocked(_ message: String) {
+        lastSafetyEventMessage = message
+        lastSafetyEventTimestamp = Date().timeIntervalSince1970
+    }
+
     func setLidClosedAwake(
         enabled: Bool,
         durationSeconds: Int,
@@ -141,7 +161,7 @@ final class SafetyWatchdog: @unchecked Sendable {
                 _ = smcController.restoreAutoFans()
                 fanManualActive = false
                 updateTimerState()
-                return (false, "SoC temperature (\(Int(peak))°C) exceeds 95°C safety ceiling — keeping Auto")
+                return (false, "SoC temperature (\(Int(peak))°C) exceeds 95°C safety ceiling; keeping Auto")
             }
 
             let res = smcController.setFanManual(fanIndex: fanIndex, targetRPM: targetRPM)
@@ -287,6 +307,12 @@ final class SafetyWatchdog: @unchecked Sendable {
                 logger.warning("SafetyWatchdog restoring Auto fans: \(String(describing: reason), privacy: .public)")
                 fanManualActive = false
                 _ = smcController.restoreAutoFans()
+                switch reason {
+                case let .thermalCeilingExceeded(tempC, _):
+                    recordSafetyEventLocked("Manual Fans restored to Auto: SoC reached \(Int(tempC.rounded()))°C")
+                case .heartbeatExpired:
+                    recordSafetyEventLocked("Manual Fans restored to Auto: Litty became unresponsive")
+                }
             }
         }
 
@@ -296,6 +322,7 @@ final class SafetyWatchdog: @unchecked Sendable {
                 lidAwakeActive = false
                 lidAwakeDeadlineUptime = nil
                 _ = sleepController.setSleepDisabled(false)
+                recordSafetyEventLocked("Lid-Closed Awake timer finished; normal sleep restored")
             } else {
                 let verdict = SafetyEvaluator.evaluateClamshellAwake(
                     battery: snap.battery,
@@ -307,6 +334,14 @@ final class SafetyWatchdog: @unchecked Sendable {
                     lidAwakeActive = false
                     lidAwakeDeadlineUptime = nil
                     _ = sleepController.setSleepDisabled(false)
+                    switch reason {
+                    case let .batteryBelowFloor(percent, _):
+                        recordSafetyEventLocked("Lid-Closed Awake stopped: battery dropped to \(percent)% unplugged")
+                    case let .batteryOverheated(tempC, _):
+                        recordSafetyEventLocked("Lid-Closed Awake stopped: battery reached \(Int(tempC.rounded()))°C")
+                    case let .socOverheated(tempC, _):
+                        recordSafetyEventLocked("Lid-Closed Awake stopped: SoC reached \(Int(tempC.rounded()))°C")
+                    }
                 }
             }
         }

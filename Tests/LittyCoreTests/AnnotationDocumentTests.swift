@@ -197,4 +197,37 @@ struct AnnotationDocumentTests {
         doc.setCropRect(CGRect(x: -50, y: 10, width: 2000, height: 100))
         #expect(doc.effectiveCropRect(imageSize: fullSize) == CGRect(x: 0, y: 10, width: 1000, height: 100))
     }
+
+    @Test func `Solid redaction supports handles, resize, conversion with blur, and safe blur floor`() throws {
+        #expect((StrokeStyle.blurRadiusPresets.first ?? 0) >= 4.0)
+        #expect(StrokeStyle.blurRadiusPresets[2] >= 10.0)
+
+        let redact = AnnotationItem.redact(rect: CGRect(x: 20, y: 30, width: 120, height: 30))
+        #expect(redact.isRedact)
+        #expect(redact.isBlurOrRedact)
+        #expect(redact.hitTest(CGPoint(x: 60, y: 45)))
+        #expect(redact.handles().count == 4)
+
+        let resized = redact.resized(handle: .topRight, to: CGPoint(x: 200, y: 90))
+        #expect(resized.boundingBox == CGRect(x: 20, y: 30, width: 180, height: 60))
+
+        let asBlur = resized.withBlurRadius(22.0)
+        #expect(asBlur.isBlur)
+        let backToSolid = asBlur.asSolidRedact()
+        #expect(backToSolid.isRedact)
+
+        let ctx = try #require(
+            CGContext(
+                data: nil,
+                width: 240,
+                height: 120,
+                bitsPerComponent: 8,
+                bytesPerRow: 240 * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        )
+        AnnotationRenderer.drawVectorItems([backToSolid], in: ctx)
+        #expect(ctx.makeImage() != nil)
+    }
 }

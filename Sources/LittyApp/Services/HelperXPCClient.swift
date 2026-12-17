@@ -155,6 +155,22 @@ final class HelperXPCClient {
         }
     }
 
+    func getLastSafetyEvent(
+        completion: @escaping @MainActor @Sendable (String, Double) -> Void
+    ) {
+        guard let proxy = remoteProxy(onError: { _ in }) else { return }
+        proxy.getLastSafetyEvent { message, timestamp in
+            Task { @MainActor in
+                completion(message, timestamp)
+            }
+        }
+    }
+
+    func clearLastSafetyEvent() {
+        guard let proxy = remoteProxy(onError: { _ in }) else { return }
+        proxy.clearLastSafetyEvent { _ in }
+    }
+
     func setLidClosedAwake(
         enabled: Bool,
         durationSeconds: Int,

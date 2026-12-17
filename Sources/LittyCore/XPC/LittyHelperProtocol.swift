@@ -50,6 +50,10 @@ public protocol LittyHelperProtocol {
 
     func getLidAwakeRemainingSeconds(reply: @escaping @Sendable (Int) -> Void)
 
+    func getLastSafetyEvent(reply: @escaping @Sendable (String, Double) -> Void)
+
+    func clearLastSafetyEvent(reply: @escaping @Sendable (Bool) -> Void)
+
     func setLidClosedAwake(
         _ enabled: Bool,
         durationSeconds: Int,

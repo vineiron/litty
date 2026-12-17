@@ -95,7 +95,7 @@ public struct StrokeStyle: Sendable, Equatable {
     }
 
     public static let weightPresets: [CGFloat] = [2.0, 3.5, 6.0, 10.0]
-    public static let blurRadiusPresets: [CGFloat] = [2.0, 3.5, 6.0, 10.0]
+    public static let blurRadiusPresets: [CGFloat] = [4.0, 7.0, 11.0, 16.0]
     public static let fontSizePresets: [CGFloat] = [14.0, 18.0, 24.0, 34.0]
 }
 
@@ -105,11 +105,21 @@ public enum AnnotationItem: Sendable, Equatable {
     case rectangle(rect: CGRect, style: StrokeStyle)
     case freehand(points: [CGPoint], style: StrokeStyle)
     case blur(rect: CGRect, radius: CGFloat)
+    case redact(rect: CGRect)
     case text(origin: CGPoint, content: String, fontSize: CGFloat, color: AnnotationColor, size: CGSize)
 
     public var isBlur: Bool {
         if case .blur = self { return true }
         return false
+    }
+
+    public var isRedact: Bool {
+        if case .redact = self { return true }
+        return false
+    }
+
+    public var isBlurOrRedact: Bool {
+        isBlur || isRedact
     }
 
     public var isText: Bool {
@@ -121,7 +131,7 @@ public enum AnnotationItem: Sendable, Equatable {
         switch self {
         case let .line(_, _, s), let .arrow(_, _, s), let .rectangle(_, s), let .freehand(_, s):
             s
-        case .blur, .text:
+        case .blur, .redact, .text:
             nil
         }
     }
@@ -132,7 +142,7 @@ public enum AnnotationItem: Sendable, Equatable {
             s.color
         case let .text(_, _, _, c, _):
             c
-        case .blur:
+        case .blur, .redact:
             nil
         }
     }
@@ -149,7 +159,7 @@ public enum AnnotationItem: Sendable, Equatable {
             .freehand(points: pts, style: StrokeStyle(color: color, lineWidth: st.lineWidth))
         case let .text(origin, content, fontSize, _, size):
             .text(origin: origin, content: content, fontSize: fontSize, color: color, size: size)
-        case .blur:
+        case .blur, .redact:
             self
         }
     }
@@ -164,7 +174,7 @@ public enum AnnotationItem: Sendable, Equatable {
             .rectangle(rect: r, style: StrokeStyle(color: st.color, lineWidth: width))
         case let .freehand(pts, st):
             .freehand(points: pts, style: StrokeStyle(color: st.color, lineWidth: width))
-        case .blur, .text:
+        case .blur, .redact, .text:
             self
         }
     }
@@ -173,6 +183,19 @@ public enum AnnotationItem: Sendable, Equatable {
         switch self {
         case let .blur(r, _):
             .blur(rect: r, radius: radius)
+        case let .redact(r):
+            .blur(rect: r, radius: radius)
+        default:
+            self
+        }
+    }
+
+    public func asSolidRedact() -> AnnotationItem {
+        switch self {
+        case let .blur(r, _):
+            .redact(rect: r)
+        case .redact:
+            self
         default:
             self
         }
@@ -213,6 +236,8 @@ public enum AnnotationItem: Sendable, Equatable {
             .freehand(points: pts.map(shift), style: st)
         case let .blur(r, radius):
             .blur(rect: r.offsetBy(dx: dx, dy: dy), radius: radius)
+        case let .redact(r):
+            .redact(rect: r.offsetBy(dx: dx, dy: dy))
         case let .text(origin, content, fontSize, color, size):
             .text(origin: shift(origin), content: content, fontSize: fontSize, color: color, size: size)
         }
@@ -231,7 +256,7 @@ public enum AnnotationItem: Sendable, Equatable {
         switch self {
         case let .line(s, e, _), let .arrow(s, e, _):
             return [(.start, s), (.end, e)]
-        case let .rectangle(r, _), let .blur(r, _):
+        case let .rectangle(r, _), let .blur(r, _), let .redact(r):
             let std = r.standardized
             return [
                 (.bottomLeft, CGPoint(x: std.minX, y: std.minY)),
@@ -285,6 +310,10 @@ public enum AnnotationItem: Sendable, Equatable {
             let newRect = Self.resizeRect(r.standardized, handle: handle, to: targetPoint)
             return .blur(rect: newRect, radius: radius)
 
+        case let .redact(r):
+            let newRect = Self.resizeRect(r.standardized, handle: handle, to: targetPoint)
+            return .redact(rect: newRect)
+
         case let .freehand(pts, st):
             let oldBox = boundingBox
             guard oldBox.width >= 1, oldBox.height >= 1 else { return self }
@@ -329,7 +358,7 @@ public enum AnnotationItem: Sendable, Equatable {
                 width: abs(e.x - s.x),
                 height: abs(e.y - s.y)
             )
-        case let .rectangle(r, _), let .blur(r, _):
+        case let .rectangle(r, _), let .blur(r, _), let .redact(r):
             return r.standardized
         case let .freehand(pts, _):
             guard let first = pts.first else { return .zero }
@@ -377,7 +406,7 @@ public enum AnnotationItem: Sendable, Equatable {
             }
             return false
 
-        case let .blur(r, _):
+        case let .blur(r, _), let .redact(r):
             return r.standardized.insetBy(dx: -4, dy: -4).contains(point)
 
         case let .text(origin, _, _, _, size):

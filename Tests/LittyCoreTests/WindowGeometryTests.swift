@@ -145,4 +145,45 @@ struct WindowGeometryTests {
         )
         #expect(step2.targetCocoaFrame == visible)
     }
+
+    @Test func `Repeated Left and Right presses cycle 50% -> 66% -> 33% -> 50% while preserving restore frame`() {
+        let original = CGRect(x: 200, y: 180, width: 1100, height: 760)
+        let s1 = WindowRestorePlanner.resolve(action: .leftHalf, currentCocoaFrame: original, visibleFrame: visible, existingEntry: nil)
+        #expect(s1.targetCocoaFrame == WindowGeometry.targetCocoaFrame(for: .leftHalf, visibleFrame: visible))
+
+        let s2 = WindowRestorePlanner.resolve(action: .leftHalf, currentCocoaFrame: s1.targetCocoaFrame, visibleFrame: visible, existingEntry: s1.updatedEntry)
+        #expect(s2.targetCocoaFrame == WindowGeometry.targetCocoaFrame(for: .leftTwoThirds, visibleFrame: visible))
+        #expect(s2.updatedEntry?.originalFloatingFrame == original)
+
+        let s3 = WindowRestorePlanner.resolve(action: .leftHalf, currentCocoaFrame: s2.targetCocoaFrame, visibleFrame: visible, existingEntry: s2.updatedEntry)
+        #expect(s3.targetCocoaFrame == WindowGeometry.targetCocoaFrame(for: .leftOneThird, visibleFrame: visible))
+        #expect(s3.updatedEntry?.originalFloatingFrame == original)
+
+        let s4 = WindowRestorePlanner.resolve(action: .leftHalf, currentCocoaFrame: s3.targetCocoaFrame, visibleFrame: visible, existingEntry: s3.updatedEntry)
+        #expect(s4.targetCocoaFrame == WindowGeometry.targetCocoaFrame(for: .leftHalf, visibleFrame: visible))
+
+        let r1 = WindowRestorePlanner.resolve(action: .rightHalf, currentCocoaFrame: original, visibleFrame: visible, existingEntry: nil)
+        let r2 = WindowRestorePlanner.resolve(action: .rightHalf, currentCocoaFrame: r1.targetCocoaFrame, visibleFrame: visible, existingEntry: r1.updatedEntry)
+        let r3 = WindowRestorePlanner.resolve(action: .rightHalf, currentCocoaFrame: r2.targetCocoaFrame, visibleFrame: visible, existingEntry: r2.updatedEntry)
+        #expect(r2.targetCocoaFrame == WindowGeometry.targetCocoaFrame(for: .rightTwoThirds, visibleFrame: visible))
+        #expect(r3.targetCocoaFrame == WindowGeometry.targetCocoaFrame(for: .rightOneThird, visibleFrame: visible))
+        #expect(r3.targetCocoaFrame.maxX == visible.maxX)
+    }
+
+    @Test func `Center action and multi-monitor frame movement compute accurate coordinates`() {
+        let centered = WindowGeometry.targetCocoaFrame(for: .center, visibleFrame: visible)
+        #expect(abs(centered.midX - visible.midX) <= 1.0)
+        #expect(abs(centered.midY - visible.midY) <= 1.0)
+
+        #expect(WindowGeometry.adjacentScreenIndex(currentIndex: 0, count: 2, forward: true) == 1)
+        #expect(WindowGeometry.adjacentScreenIndex(currentIndex: 1, count: 2, forward: true) == 0)
+        #expect(WindowGeometry.adjacentScreenIndex(currentIndex: 0, count: 2, forward: false) == 1)
+
+        let external = CGRect(x: 1728, y: 0, width: 2560, height: 1415)
+        let leftHalfPrimary = WindowGeometry.targetCocoaFrame(for: .leftHalf, visibleFrame: visible)
+        let moved = WindowGeometry.frameMoved(from: leftHalfPrimary, sourceVisible: visible, targetVisible: external)
+        #expect(moved.minX == external.minX)
+        #expect(abs(moved.width - external.width / 2.0) <= 2.0)
+        #expect(abs(moved.height - external.height) <= 2.0)
+    }
 }

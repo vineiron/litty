@@ -49,8 +49,9 @@ public enum ArrowDirection: UInt16, Hashable, Sendable {
 public struct ArrowChordMachine: Sendable {
     public static let returnKeyCode: UInt16 = 36
     public static let enterKeypadKeyCode: UInt16 = 76
+    public static let centerKeyCode: UInt16 = 8
 
-    public let requiredModifiers: KeyModifiers
+    public var requiredModifiers: KeyModifiers
     public let chordWindowSeconds: TimeInterval
 
     private var heldArrows: Set<ArrowDirection> = []
@@ -62,6 +63,12 @@ public struct ArrowChordMachine: Sendable {
     ) {
         self.requiredModifiers = requiredModifiers
         self.chordWindowSeconds = chordWindowSeconds
+    }
+
+    public var displaySwitchModifiers: KeyModifiers {
+        requiredModifiers.contains(.command)
+            ? requiredModifiers.union(.shift)
+            : requiredModifiers.union(.command)
     }
 
     public mutating func reset() {
@@ -87,6 +94,20 @@ public struct ArrowChordMachine: Sendable {
         isAutoRepeat: Bool,
         timestamp: TimeInterval
     ) -> WindowAction? {
+        if modifiers == displaySwitchModifiers {
+            guard !isAutoRepeat else { return nil }
+            switch ArrowDirection(rawValue: keyCode) {
+            case .right:
+                reset()
+                return .nextDisplay
+            case .left:
+                reset()
+                return .previousDisplay
+            default:
+                return nil
+            }
+        }
+
         guard modifiers == requiredModifiers else {
             return nil
         }
@@ -94,7 +115,8 @@ public struct ArrowChordMachine: Sendable {
         if isAutoRepeat {
             if ArrowDirection(rawValue: keyCode) != nil ||
                 keyCode == Self.returnKeyCode ||
-                keyCode == Self.enterKeypadKeyCode
+                keyCode == Self.enterKeypadKeyCode ||
+                keyCode == Self.centerKeyCode
             {
                 return nil
             }
@@ -104,6 +126,11 @@ public struct ArrowChordMachine: Sendable {
         if keyCode == Self.returnKeyCode || keyCode == Self.enterKeypadKeyCode {
             lastArrowPress = nil
             return .toggleFill
+        }
+
+        if keyCode == Self.centerKeyCode {
+            lastArrowPress = nil
+            return .center
         }
 
         guard let direction = ArrowDirection(rawValue: keyCode) else {
@@ -133,9 +160,13 @@ public struct ArrowChordMachine: Sendable {
     }
 
     public func shouldConsumeRepeat(keyCode: UInt16, modifiers: KeyModifiers) -> Bool {
+        if modifiers == displaySwitchModifiers {
+            return keyCode == ArrowDirection.left.rawValue || keyCode == ArrowDirection.right.rawValue
+        }
         guard modifiers == requiredModifiers else { return false }
         return ArrowDirection(rawValue: keyCode) != nil ||
             keyCode == Self.returnKeyCode ||
-            keyCode == Self.enterKeypadKeyCode
+            keyCode == Self.enterKeypadKeyCode ||
+            keyCode == Self.centerKeyCode
     }
 }

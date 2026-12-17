@@ -62,6 +62,16 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
         reply(watchdog.lidAwakeRemainingSeconds())
     }
 
+    func getLastSafetyEvent(reply: @escaping @Sendable (String, Double) -> Void) {
+        let ev = watchdog.lastSafetyEvent()
+        reply(ev.message, ev.timestamp)
+    }
+
+    func clearLastSafetyEvent(reply: @escaping @Sendable (Bool) -> Void) {
+        watchdog.clearLastSafetyEvent()
+        reply(true)
+    }
+
     func setLidClosedAwake(
         _ enabled: Bool,
         durationSeconds: Int,

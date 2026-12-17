@@ -51,6 +51,26 @@ final class AXWindowController {
         let visibleFrame = targetScreen.visibleFrame
 
         let key = AXWindowKey(element: windowElement)
+
+        if action == .nextDisplay || action == .previousDisplay {
+            guard screens.count > 1 else { return }
+            let nextIndex = WindowGeometry.adjacentScreenIndex(
+                currentIndex: screenIndex,
+                count: screens.count,
+                forward: action == .nextDisplay
+            )
+            let destVisible = screens[nextIndex].visibleFrame
+            let movedCocoa = WindowGeometry.frameMoved(
+                from: currentCocoaRect,
+                sourceVisible: visibleFrame,
+                targetVisible: destVisible
+            )
+            let targetAXRect = WindowGeometry.cocoaToAX(movedCocoa, primaryScreenHeight: primaryHeight)
+            applyAXFrame(targetAXRect, to: windowElement, appElement: appElement)
+            restoreEntries.removeValue(forKey: key)
+            return
+        }
+
         let resolved = WindowRestorePlanner.resolve(
             action: action,
             currentCocoaFrame: currentCocoaRect,

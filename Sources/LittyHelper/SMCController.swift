@@ -107,7 +107,7 @@ final class SMCController {
             return (false, "CH0B/CH0C write failed")
 
         case .readOnlyNativeFallback:
-            return (false, "Direct SMC battery writes are gated on this Mac/macOS — use native System Settings > Battery Charge Limit")
+            return (false, "Direct SMC battery writes are gated on this Mac/macOS; use System Settings > Battery Charge Limit")
         }
     }
 

@@ -67,4 +67,15 @@ struct ArrowChordMachineTests {
         #expect(machine.handleKeyDown(keyCode: ArrowDirection.left.rawValue, modifiers: [.command], isAutoRepeat: false, timestamp: 1.0) == nil)
         #expect(machine.handleKeyDown(keyCode: ArrowDirection.left.rawValue, modifiers: .tilingDefault, isAutoRepeat: true, timestamp: 1.1) == nil)
     }
+
+    @Test func `Center and Next/Previous Display shortcuts resolve with default and custom modifiers`() {
+        var machine = ArrowChordMachine(requiredModifiers: [.control, .option])
+        #expect(machine.handleKeyDown(keyCode: ArrowChordMachine.centerKeyCode, modifiers: [.control, .option], isAutoRepeat: false, timestamp: 1.0) == .center)
+        #expect(machine.handleKeyDown(keyCode: ArrowDirection.right.rawValue, modifiers: [.control, .option, .command], isAutoRepeat: false, timestamp: 2.0) == .nextDisplay)
+        #expect(machine.handleKeyDown(keyCode: ArrowDirection.left.rawValue, modifiers: [.control, .option, .command], isAutoRepeat: false, timestamp: 3.0) == .previousDisplay)
+
+        var customMachine = ArrowChordMachine(requiredModifiers: [.control, .option, .command])
+        #expect(customMachine.displaySwitchModifiers == [.control, .option, .command, .shift])
+        #expect(customMachine.handleKeyDown(keyCode: ArrowDirection.right.rawValue, modifiers: [.control, .option, .command, .shift], isAutoRepeat: false, timestamp: 4.0) == .nextDisplay)
+    }
 }

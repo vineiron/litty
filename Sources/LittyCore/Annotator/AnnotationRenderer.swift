@@ -66,6 +66,15 @@ public enum AnnotationRenderer {
         case .blur:
             break
 
+        case let .redact(rect):
+            let std = rect.standardized
+            guard std.width >= 1, std.height >= 1 else { return }
+            let cornerRadius = min(3.0 * scaleMultiplier, min(std.width, std.height) * 0.2)
+            let path = CGPath(roundedRect: std, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
+            context.setFillColor(CGColor(red: 0.04, green: 0.045, blue: 0.055, alpha: 1.0))
+            context.addPath(path)
+            context.fillPath()
+
         case let .line(start, end, style):
             context.setStrokeColor(style.color.cgColor)
             context.setLineWidth(style.lineWidth * scaleMultiplier)

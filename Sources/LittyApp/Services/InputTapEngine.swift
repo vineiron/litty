@@ -7,7 +7,7 @@ import os
 nonisolated final class InputTapEngine: @unchecked Sendable {
     enum Mode: Sendable, Equatable {
         case inactive
-        case windowTiling
+        case windowTiling(modifiers: KeyModifiers)
         case cleanMode(maxDurationSeconds: TimeInterval)
     }
 
@@ -116,6 +116,9 @@ private nonisolated final class TapSession: @unchecked Sendable {
         self.onWindowAction = onWindowAction
         self.onCleanModeUnlocked = onCleanModeUnlocked
         self.onTapFailed = onTapFailed
+        if case let .windowTiling(mods) = mode {
+            self.state.withLock { $0.chordMachine = ArrowChordMachine(requiredModifiers: mods) }
+        }
     }
 
     var isRunning: Bool {

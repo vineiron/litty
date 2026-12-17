@@ -10,16 +10,26 @@ public enum WindowGeometry {
 
         let leftW = (totalW / 2.0).rounded(.down)
         let rightW = totalW - leftW
+        let twoThirdsW = (totalW * 2.0 / 3.0).rounded(.down)
+        let oneThirdW = (totalW / 3.0).rounded(.down)
         let bottomH = (totalH / 2.0).rounded(.down)
         let topH = totalH - bottomH
 
         return switch action {
-        case .toggleFill:
+        case .toggleFill, .nextDisplay, .previousDisplay:
             CGRect(x: minX, y: minY, width: totalW, height: totalH)
         case .leftHalf:
             CGRect(x: minX, y: minY, width: leftW, height: totalH)
         case .rightHalf:
             CGRect(x: minX + leftW, y: minY, width: rightW, height: totalH)
+        case .leftTwoThirds:
+            CGRect(x: minX, y: minY, width: twoThirdsW, height: totalH)
+        case .leftOneThird:
+            CGRect(x: minX, y: minY, width: oneThirdW, height: totalH)
+        case .rightTwoThirds:
+            CGRect(x: minX + (totalW - twoThirdsW), y: minY, width: twoThirdsW, height: totalH)
+        case .rightOneThird:
+            CGRect(x: minX + (totalW - oneThirdW), y: minY, width: oneThirdW, height: totalH)
         case .topHalf:
             CGRect(x: minX, y: minY + bottomH, width: totalW, height: topH)
         case .bottomHalf:
@@ -32,7 +42,49 @@ public enum WindowGeometry {
             CGRect(x: minX, y: minY, width: leftW, height: bottomH)
         case .bottomRightQuarter:
             CGRect(x: minX + leftW, y: minY, width: rightW, height: bottomH)
+        case .center:
+            centeredFrame(in: visibleFrame, widthRatio: 0.72, heightRatio: 0.80)
         }
+    }
+
+    public static func centeredFrame(
+        in visibleFrame: CGRect,
+        widthRatio: CGFloat = 0.72,
+        heightRatio: CGFloat = 0.80
+    ) -> CGRect {
+        let w = (visibleFrame.width * widthRatio).rounded(.down)
+        let h = (visibleFrame.height * heightRatio).rounded(.down)
+        let x = (visibleFrame.origin.x + (visibleFrame.width - w) / 2.0).rounded(.down)
+        let y = (visibleFrame.origin.y + (visibleFrame.height - h) / 2.0).rounded(.down)
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    public static func adjacentScreenIndex(currentIndex: Int, count: Int, forward: Bool) -> Int {
+        guard count > 1 else { return max(0, currentIndex) }
+        let delta = forward ? 1 : -1
+        return (currentIndex + delta + count) % count
+    }
+
+    public static func frameMoved(
+        from currentCocoaFrame: CGRect,
+        sourceVisible: CGRect,
+        targetVisible: CGRect
+    ) -> CGRect {
+        guard sourceVisible.width > 0, sourceVisible.height > 0 else {
+            return defaultCenteredFloatingFrame(in: targetVisible)
+        }
+        let relX = (currentCocoaFrame.origin.x - sourceVisible.origin.x) / sourceVisible.width
+        let relY = (currentCocoaFrame.origin.y - sourceVisible.origin.y) / sourceVisible.height
+        let relW = min(max(currentCocoaFrame.width / sourceVisible.width, 0.15), 1.0)
+        let relH = min(max(currentCocoaFrame.height / sourceVisible.height, 0.15), 1.0)
+
+        let targetW = (targetVisible.width * relW).rounded(.down)
+        let targetH = (targetVisible.height * relH).rounded(.down)
+        let rawX = targetVisible.origin.x + (targetVisible.width * relX).rounded(.down)
+        let rawY = targetVisible.origin.y + (targetVisible.height * relY).rounded(.down)
+        let clampedX = min(max(rawX, targetVisible.minX), max(targetVisible.minX, targetVisible.maxX - targetW))
+        let clampedY = min(max(rawY, targetVisible.minY), max(targetVisible.minY, targetVisible.maxY - targetH))
+        return CGRect(x: clampedX, y: clampedY, width: targetW, height: targetH)
     }
 
     public static func defaultCenteredFloatingFrame(in visibleFrame: CGRect) -> CGRect {

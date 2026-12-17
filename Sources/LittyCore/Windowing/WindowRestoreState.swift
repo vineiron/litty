@@ -67,7 +67,13 @@ public enum WindowRestorePlanner {
             }
         }
 
-        let target = WindowGeometry.targetCocoaFrame(for: action, visibleFrame: visibleFrame)
+        let resolvedAction = resolveCycledAction(
+            for: action,
+            currentCocoaFrame: currentCocoaFrame,
+            visibleFrame: visibleFrame,
+            tolerance: tolerance
+        )
+        let target = WindowGeometry.targetCocoaFrame(for: resolvedAction, visibleFrame: visibleFrame)
         if var active = entry {
             active.lastRequestedTileFrame = target
             active.lastActualTileFrame = nil
@@ -81,6 +87,48 @@ public enum WindowRestorePlanner {
                     lastActualTileFrame: nil
                 )
             )
+        }
+    }
+
+    private static func resolveCycledAction(
+        for action: WindowAction,
+        currentCocoaFrame: CGRect,
+        visibleFrame: CGRect,
+        tolerance: CGFloat
+    ) -> WindowAction {
+        switch action {
+        case .leftHalf:
+            let half = WindowGeometry.targetCocoaFrame(for: .leftHalf, visibleFrame: visibleFrame)
+            let twoThirds = WindowGeometry.targetCocoaFrame(for: .leftTwoThirds, visibleFrame: visibleFrame)
+            let oneThird = WindowGeometry.targetCocoaFrame(for: .leftOneThird, visibleFrame: visibleFrame)
+            if WindowGeometry.isApproximatelyEqual(currentCocoaFrame, half, tolerance: tolerance) {
+                return .leftTwoThirds
+            }
+            if WindowGeometry.isApproximatelyEqual(currentCocoaFrame, twoThirds, tolerance: tolerance) {
+                return .leftOneThird
+            }
+            if WindowGeometry.isApproximatelyEqual(currentCocoaFrame, oneThird, tolerance: tolerance) {
+                return .leftHalf
+            }
+            return .leftHalf
+
+        case .rightHalf:
+            let half = WindowGeometry.targetCocoaFrame(for: .rightHalf, visibleFrame: visibleFrame)
+            let twoThirds = WindowGeometry.targetCocoaFrame(for: .rightTwoThirds, visibleFrame: visibleFrame)
+            let oneThird = WindowGeometry.targetCocoaFrame(for: .rightOneThird, visibleFrame: visibleFrame)
+            if WindowGeometry.isApproximatelyEqual(currentCocoaFrame, half, tolerance: tolerance) {
+                return .rightTwoThirds
+            }
+            if WindowGeometry.isApproximatelyEqual(currentCocoaFrame, twoThirds, tolerance: tolerance) {
+                return .rightOneThird
+            }
+            if WindowGeometry.isApproximatelyEqual(currentCocoaFrame, oneThird, tolerance: tolerance) {
+                return .rightHalf
+            }
+            return .rightHalf
+
+        default:
+            return action
         }
     }
 
