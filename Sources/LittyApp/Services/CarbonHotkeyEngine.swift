@@ -3,7 +3,7 @@ import Foundation
 import OSLog
 
 final class CarbonHotkeyEngine {
-    enum HotkeyID: UInt32, CaseIterable {
+    enum HotkeyID: UInt32, CaseIterable, Hashable {
         case captureFullscreen = 1
         case captureArea = 2
         case captureOCR = 3
@@ -15,6 +15,7 @@ final class CarbonHotkeyEngine {
     private var eventHandlerRef: EventHandlerRef?
     private var hotKeyRefs: [UInt32: EventHotKeyRef] = [:]
     private var callbacks: [UInt32: () -> Void] = [:]
+    private(set) var failedRegistrations: Set<HotkeyID> = []
 
     init() {
         installHandlerIfNeeded()
@@ -23,12 +24,13 @@ final class CarbonHotkeyEngine {
     deinit {
     }
 
+    @discardableResult
     func register(
         id: HotkeyID,
         keyCode: UInt32,
         carbonModifiers: UInt32,
         handler: @escaping () -> Void
-    ) {
+    ) -> Bool {
         installHandlerIfNeeded()
         unregister(id: id)
 
@@ -46,9 +48,13 @@ final class CarbonHotkeyEngine {
         if status == noErr, let ref {
             hotKeyRefs[id.rawValue] = ref
             callbacks[id.rawValue] = handler
+            failedRegistrations.remove(id)
             logger.info("Registered Carbon hotkey id=\(id.rawValue) keyCode=\(keyCode)")
+            return true
         } else {
+            failedRegistrations.insert(id)
             logger.error("Failed to register Carbon hotkey id=\(id.rawValue) status=\(status)")
+            return false
         }
     }
 
@@ -57,6 +63,7 @@ final class CarbonHotkeyEngine {
             UnregisterEventHotKey(ref)
         }
         callbacks.removeValue(forKey: id.rawValue)
+        failedRegistrations.remove(id)
     }
 
     func unregisterAll(removeHandler: Bool = false) {
@@ -65,6 +72,7 @@ final class CarbonHotkeyEngine {
         }
         hotKeyRefs.removeAll()
         callbacks.removeAll()
+        failedRegistrations.removeAll()
 
         if removeHandler, let handler = eventHandlerRef {
             RemoveEventHandler(handler)

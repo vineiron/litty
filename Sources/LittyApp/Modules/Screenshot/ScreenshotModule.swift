@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Foundation
+import LittyCore
 import OSLog
 
 final class ScreenshotModule {
@@ -48,7 +49,7 @@ final class ScreenshotModule {
         }
 
         hotkeysActive = true
-        logger.notice("Capture hotkeys active (⌘⇧2 Area · ⌘⇧1 Screen · ⌃⌥⌘O OCR)")
+        logger.notice("Capture hotkeys active (⌘⇧2 Area, ⌘⇧1 Screen, ⌃⌥⌘O OCR)")
     }
 
     func triggerCapture(
@@ -62,6 +63,12 @@ final class ScreenshotModule {
         guard permissionManager.isScreenRecordingGranted else {
             permissionManager.requestScreenRecordingPrompt()
             permissionManager.openScreenRecordingSettings()
+            LittyFloatingToast.shared.show(
+                message: "Allow Screen Recording in System Settings (relaunch if macOS prompts)",
+                symbolName: "rectangle.dashed.badge.record",
+                accent: .caution,
+                duration: 3.2
+            )
             logger.notice("Capture waiting for Screen Recording permission")
             return
         }
@@ -136,7 +143,9 @@ final class ScreenshotModule {
         activeEditor = nil
 
         weak var createdEditor: AnnotatorWindowController?
-        let editor = AnnotatorWindowController(captured: captured) { [weak self] in
+        let editor = AnnotatorWindowController(
+            captured: captured
+        ) { [weak self] in
             if self?.activeEditor === createdEditor {
                 self?.activeEditor = nil
             }

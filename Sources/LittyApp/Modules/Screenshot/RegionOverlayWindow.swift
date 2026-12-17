@@ -235,7 +235,10 @@ private final class OverlaySelectionView: NSView {
             return
         }
 
-        onComplete(.cropped(image: CapturedImage(cgImage: cropped, scaleFactor: scale), screen: buffer.screen))
+        onComplete(.cropped(
+            image: CapturedImage(cgImage: cropped, scaleFactor: scale),
+            screen: buffer.screen
+        ))
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -243,13 +246,16 @@ private final class OverlaySelectionView: NSView {
 
         ctx.draw(buffer.image, in: bounds)
 
-        ctx.setFillColor(NSColor.black.withAlphaComponent(0.36).cgColor)
+        ctx.setFillColor(NSColor.black.withAlphaComponent(0.38).cgColor)
         ctx.fill(bounds)
 
         guard let start = dragStart, let current = dragCurrent else {
-            let hint = (mode == .ocrSelection)
-                ? "Drag over text to copy · Esc to cancel"
-                : "Drag to select area · Esc to cancel"
+            let hint: String = switch mode {
+            case .ocrSelection:
+                "Drag over text to extract (Esc to cancel)"
+            case .areaSelection:
+                "Drag to capture (Esc to cancel)"
+            }
             drawTopHint(hint, in: ctx)
             return
         }
@@ -262,41 +268,75 @@ private final class OverlaySelectionView: NSView {
         ctx.draw(buffer.image, in: bounds)
         ctx.restoreGState()
 
+        let strokeColor: NSColor = (mode == .ocrSelection)
+            ? NSColor(red: 0.039, green: 0.518, blue: 1.0, alpha: 0.95)
+            : NSColor.white.withAlphaComponent(0.65)
+        let bracketColor: NSColor = (mode == .ocrSelection)
+            ? NSColor(red: 0.25, green: 0.65, blue: 1.0, alpha: 1.0)
+            : NSColor.white
+
         let pixelWidth = 1.0 / max(1.0, buffer.scaleFactor)
+        ctx.setStrokeColor(strokeColor.cgColor)
+        ctx.setLineWidth(pixelWidth)
+        ctx.stroke(selection.insetBy(dx: pixelWidth / 2.0, dy: pixelWidth / 2.0))
+
+        let arm = min(13.0, min(selection.width, selection.height) * 0.35)
+        if arm >= 4.0 {
+            ctx.saveGState()
+            ctx.setStrokeColor(bracketColor.cgColor)
+            ctx.setLineWidth(2.0)
+            ctx.setLineCap(.square)
+            let corners: [(CGPoint, CGFloat, CGFloat)] = [
+                (CGPoint(x: selection.minX, y: selection.minY), 1, 1),
+                (CGPoint(x: selection.maxX, y: selection.minY), -1, 1),
+                (CGPoint(x: selection.minX, y: selection.maxY), 1, -1),
+                (CGPoint(x: selection.maxX, y: selection.maxY), -1, -1),
+            ]
+            for (pt, dx, dy) in corners {
+                ctx.move(to: CGPoint(x: pt.x + dx * arm, y: pt.y))
+                ctx.addLine(to: pt)
+                ctx.addLine(to: CGPoint(x: pt.x, y: pt.y + dy * arm))
+                ctx.strokePath()
+            }
+            ctx.restoreGState()
+        }
+
         if mode == .ocrSelection {
-            ctx.setStrokeColor(NSColor(red: 0.039, green: 0.518, blue: 1.0, alpha: 0.95).cgColor)
-            ctx.setLineWidth(1.5)
-            ctx.stroke(selection.insetBy(dx: 0.75, dy: 0.75))
-            drawSizeBadge("OCR", near: selection)
+            drawSizeBadge("Extract Text", near: selection, in: ctx)
         } else {
-            ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.95).cgColor)
-            ctx.setLineWidth(pixelWidth)
-            ctx.stroke(selection.insetBy(dx: pixelWidth / 2.0, dy: pixelWidth / 2.0))
             let pxW = Int((selection.width * buffer.scaleFactor).rounded())
             let pxH = Int((selection.height * buffer.scaleFactor).rounded())
-            drawSizeBadge("\(pxW) × \(pxH)", near: selection)
+            drawSizeBadge("\(pxW) × \(pxH)", near: selection, in: ctx)
         }
     }
 
-    private func drawSizeBadge(_ text: String, near rect: CGRect) {
+    private func drawSizeBadge(_ text: String, near rect: CGRect, in ctx: CGContext) {
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold),
-            .foregroundColor: NSColor.white,
+            .foregroundColor: NSColor.white.withAlphaComponent(0.96),
         ]
         let str = NSAttributedString(string: text, attributes: attrs)
         let textSize = str.size()
-        let padX: CGFloat = 7
-        let padY: CGFloat = 3
-        let pillW = textSize.width + padX * 2
-        let pillH = textSize.height + padY * 2
+        let padX: CGFloat = 9
+        let padY: CGFloat = 3.5
+        let pillW = ceil(textSize.width) + padX * 2
+        let pillH = ceil(textSize.height) + padY * 2
 
         let pillX = min(max(8, rect.minX), bounds.width - pillW - 8)
-        let pillY = (rect.maxY + 8 + pillH < bounds.height) ? (rect.maxY + 8) : max(8, rect.minY - pillH - 8)
-        let pillRect = CGRect(x: pillX, y: pillY, width: pillW, height: pillH)
+        let pillY = (rect.minY - pillH - 8 >= 8) ? (rect.minY - pillH - 8) : min(bounds.height - pillH - 8, rect.maxY + 8)
+        let pillRect = CGRect(x: round(pillX), y: round(pillY), width: pillW, height: pillH)
 
-        let path = NSBezierPath(roundedRect: pillRect, xRadius: 5, yRadius: 5)
-        NSColor.black.withAlphaComponent(0.75).setFill()
-        path.fill()
+        let path = CGPath(roundedRect: pillRect, cornerWidth: pillH / 2, cornerHeight: pillH / 2, transform: nil)
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.setFillColor(NSColor(white: 0.08, alpha: 0.86).cgColor)
+        ctx.fillPath()
+        ctx.addPath(path)
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.18).cgColor)
+        ctx.setLineWidth(0.75)
+        ctx.strokePath()
+        ctx.restoreGState()
+
         str.draw(at: NSPoint(x: pillRect.minX + padX, y: pillRect.minY + padY))
     }
 
@@ -307,17 +347,25 @@ private final class OverlaySelectionView: NSView {
         ]
         let str = NSAttributedString(string: text, attributes: attrs)
         let size = str.size()
-        let pillW = size.width + 24
-        let pillH = size.height + 12
+        let pillW = ceil(size.width) + 26
+        let pillH = ceil(size.height) + 12
         let pillRect = CGRect(
-            x: (bounds.width - pillW) / 2.0,
-            y: bounds.height - pillH - 48,
+            x: round((bounds.width - pillW) / 2.0),
+            y: round(bounds.height - pillH - 48),
             width: pillW,
             height: pillH
         )
-        let path = NSBezierPath(roundedRect: pillRect, xRadius: pillH / 2.0, yRadius: pillH / 2.0)
-        NSColor.black.withAlphaComponent(0.72).setFill()
-        path.fill()
-        str.draw(at: NSPoint(x: pillRect.minX + 12, y: pillRect.minY + 6))
+        let path = CGPath(roundedRect: pillRect, cornerWidth: pillH / 2.0, cornerHeight: pillH / 2.0, transform: nil)
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.setFillColor(NSColor(white: 0.08, alpha: 0.84).cgColor)
+        ctx.fillPath()
+        ctx.addPath(path)
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.16).cgColor)
+        ctx.setLineWidth(0.75)
+        ctx.strokePath()
+        ctx.restoreGState()
+
+        str.draw(at: NSPoint(x: pillRect.minX + 13, y: pillRect.minY + 6))
     }
 }

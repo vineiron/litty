@@ -16,14 +16,29 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
     private(set) var document = AnnotationDocument()
     private(set) var selectedIndex: Int?
     var activeTool: AnnotationTool = .select
-    var strokeStyle = StrokeStyle(color: .red, lineWidth: StrokeStyle.weightPresets[0])
-    var blurStrengthPresetIndex: Int = 0
+    var strokeStyle = StrokeStyle(color: .red, lineWidth: StrokeStyle.weightPresets[1])
+    var blurStrengthPresetIndex: Int = 2
+    var isSolidRedactMode: Bool = false
     var textSizePresetIndex: Int = 1
+    var zoomLevel: CGFloat = 1.0 {
+        didSet {
+            let clamped = min(max(zoomLevel, 0.5), 3.0)
+            if clamped != zoomLevel {
+                zoomLevel = clamped
+                return
+            }
+            guard zoomLevel != oldValue else { return }
+            if inlineTextField != nil { updateInlineTextFieldLayout() }
+            needsDisplay = true
+            onZoomChanged?(zoomLevel)
+        }
+    }
     var onDocumentChanged: (() -> Void)?
     var onSelectionChanged: ((AnnotationItem?) -> Void)?
     var onToolChanged: ((AnnotationTool) -> Void)?
     var onCanvasSizeChanged: ((CGSize) -> Void)?
     var onCropStateChanged: ((Bool) -> Void)?
+    var onZoomChanged: ((CGFloat) -> Void)?
 
     private var draftStart: CGPoint?
     private var draftCurrent: CGPoint?
@@ -106,15 +121,45 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
         }
     }
 
+    var strokeWeightPresetIndex: Int {
+        StrokeStyle.weightPresets.firstIndex(where: { abs($0 - strokeStyle.lineWidth) < 0.25 }) ?? 1
+    }
+
+    func applySolidRedactMode(_ solid: Bool) {
+        isSolidRedactMode = solid
+        if let idx = selectedIndex, document.items.indices.contains(idx) {
+            let current = document.items[idx]
+            guard current.isBlurOrRedact else { return }
+            let updated: AnnotationItem
+            if solid {
+                updated = current.asSolidRedact()
+            } else {
+                let logicalSigma = StrokeStyle.blurRadiusPresets[blurStrengthPresetIndex]
+                updated = current.withBlurRadius(logicalSigma * scaleFactor)
+            }
+            if updated != current {
+                document.replace(at: idx, with: updated)
+                rebakeBlurCacheIfNeeded()
+                needsDisplay = true
+                onSelectionChanged?(updated)
+                onDocumentChanged?()
+            }
+        }
+    }
+
     func applyStrengthPreset(index: Int) {
         let clamped = min(max(index, 0), StrokeStyle.weightPresets.count - 1)
         let width = StrokeStyle.weightPresets[clamped]
         let blurPixels = StrokeStyle.blurRadiusPresets[clamped] * scaleFactor
         let fontSize = StrokeStyle.fontSizePresets[clamped]
 
-        strokeStyle.lineWidth = width
-        blurStrengthPresetIndex = clamped
-        textSizePresetIndex = clamped
+        if (activeTool == .blur && !isSolidRedactMode) || selectedItem?.isBlur == true {
+            blurStrengthPresetIndex = clamped
+        } else if activeTool == .text || selectedItem?.isText == true {
+            textSizePresetIndex = clamped
+        } else if activeTool != .blur && selectedItem?.isRedact != true {
+            strokeStyle.lineWidth = width
+        }
 
         if inlineTextField != nil {
             editingTextFontSize = fontSize
@@ -126,6 +171,8 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
             let updated: AnnotationItem
             if current.isBlur {
                 updated = current.withBlurRadius(blurPixels)
+            } else if current.isRedact {
+                updated = current
             } else if case let .text(_, content, _, _, _) = current {
                 let measured = AnnotationRenderer.measureText(
                     content,
@@ -138,10 +185,11 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
             }
             if updated != current {
                 document.replace(at: idx, with: updated)
-                if updated.isBlur {
+                if current.isBlur || updated.isBlur {
                     rebakeBlurCacheIfNeeded()
                 }
                 needsDisplay = true
+                onSelectionChanged?(updated)
                 onDocumentChanged?()
             }
         }
@@ -395,23 +443,34 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
     }
 
     private var imageDisplayRect: CGRect {
-        let padding: CGFloat = 12
-        let avail = bounds.insetBy(dx: padding, dy: padding)
+        let padding: CGFloat = 20
+        let bottomClearance: CGFloat = 54
+        let avail = CGRect(
+            x: bounds.minX + padding,
+            y: bounds.minY + bottomClearance,
+            width: max(1, bounds.width - padding * 2),
+            height: max(1, bounds.height - padding - bottomClearance)
+        )
         guard avail.width > 1, avail.height > 1 else { return bounds }
 
         let active = activeImageRect
         let imgW = max(1, active.width)
         let imgH = max(1, active.height)
-        let scale = min(avail.width / imgW, avail.height / imgH)
+        let baseScale = min(avail.width / imgW, avail.height / imgH)
+        let scale = baseScale * zoomLevel
         let drawW = imgW * scale
         let drawH = imgH * scale
 
         return CGRect(
-            x: avail.midX - drawW / 2.0,
-            y: avail.midY - drawH / 2.0,
-            width: drawW,
-            height: drawH
+            x: round(avail.midX - drawW / 2.0),
+            y: round(avail.midY - drawH / 2.0),
+            width: round(drawW),
+            height: round(drawH)
         )
+    }
+
+    override func magnify(with event: NSEvent) {
+        zoomLevel = min(max(zoomLevel * (1.0 + event.magnification), 0.5), 3.0)
     }
 
     private func viewPointToImagePixel(_ pt: CGPoint) -> CGPoint {
@@ -627,9 +686,13 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
         case .blur:
             let rect = AnnotationRenderer.normalizedRect(from: start, to: end)
             if rect.width >= 6.0 && rect.height >= 6.0 {
-                let logicalSigma = StrokeStyle.blurRadiusPresets[blurStrengthPresetIndex]
-                document.append(.blur(rect: rect, radius: logicalSigma * scaleFactor))
-                rebakeBlurCacheIfNeeded()
+                if isSolidRedactMode {
+                    document.append(.redact(rect: rect))
+                } else {
+                    let logicalSigma = StrokeStyle.blurRadiusPresets[blurStrengthPresetIndex]
+                    document.append(.blur(rect: rect, radius: logicalSigma * scaleFactor))
+                    rebakeBlurCacheIfNeeded()
+                }
             }
         }
 
@@ -640,8 +703,11 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
         if document.items.count > countBefore {
             let newIndex = document.items.count - 1
             selectedIndex = newIndex
-            activeTool = .select
-            onToolChanged?(.select)
+            let keepSticky = (activeTool == .freehand || activeTool == .blur)
+            if !keepSticky {
+                activeTool = .select
+                onToolChanged?(.select)
+            }
             onSelectionChanged?(document.items[newIndex])
         }
 
@@ -834,8 +900,24 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
 
-        ctx.setFillColor(NSColor(red: 0.071, green: 0.075, blue: 0.086, alpha: 1.0).cgColor)
+        ctx.setFillColor(NSColor(red: 0.063, green: 0.067, blue: 0.082, alpha: 1.0).cgColor)
         ctx.fill(bounds)
+
+        ctx.saveGState()
+        ctx.setFillColor(NSColor.white.withAlphaComponent(0.052).cgColor)
+        let step: CGFloat = 16
+        let startX = floor(dirtyRect.minX / step) * step
+        let startY = floor(dirtyRect.minY / step) * step
+        var y = startY
+        while y <= dirtyRect.maxY {
+            var x = startX
+            while x <= dirtyRect.maxX {
+                ctx.fillEllipse(in: CGRect(x: x - 0.75, y: y - 0.75, width: 1.5, height: 1.5))
+                x += step
+            }
+            y += step
+        }
+        ctx.restoreGState()
 
         let display = imageDisplayRect
         let active = activeImageRect
@@ -843,7 +925,7 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
         let scaleY = display.height / max(1, active.height)
 
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -2), blur: 10, color: NSColor.black.withAlphaComponent(0.45).cgColor)
+        ctx.setShadow(offset: CGSize(width: 0, height: -4), blur: 18, color: NSColor.black.withAlphaComponent(0.58).cgColor)
         ctx.setFillColor(NSColor.black.cgColor)
         ctx.fill(display)
         ctx.restoreGState()
@@ -898,7 +980,11 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
                 )
             case .blur:
                 let rect = AnnotationRenderer.normalizedRect(from: start, to: current)
-                drawDashedBox(rect, fillAlpha: 0.22, strokeColor: .white, in: ctx)
+                if isSolidRedactMode {
+                    AnnotationRenderer.drawVectorItem(.redact(rect: rect), in: ctx, scaleMultiplier: scaleFactor)
+                } else {
+                    drawDashedBox(rect, fillAlpha: 0.22, strokeColor: .white, in: ctx)
+                }
             }
         }
 
@@ -924,6 +1010,12 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
             drawCropOverlay(crop, inActiveRect: active, ctx: ctx)
         }
 
+        ctx.restoreGState()
+
+        ctx.saveGState()
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.11).cgColor)
+        ctx.setLineWidth(1.0)
+        ctx.stroke(display.insetBy(dx: -0.5, dy: -0.5))
         ctx.restoreGState()
 
         if let crop = pendingCropRect, crop.width >= 16, crop.height >= 16 {
