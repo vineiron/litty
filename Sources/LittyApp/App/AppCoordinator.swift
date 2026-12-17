@@ -177,11 +177,23 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         self.menuBarController = menuBar
 
         let firstLaunchKey = AppConfig.defaultsKeyPrefix + "hasCompletedFirstLaunch"
+        let screenReopenKey = AppConfig.defaultsKeyPrefix + "pendingScreenRecordingReopenAt"
+        let pendingScreenReopenAt = UserDefaults.standard.double(forKey: screenReopenKey)
+        let isFreshScreenReopen = pendingScreenReopenAt > 0 && (Date().timeIntervalSince1970 - pendingScreenReopenAt) < 600
+        if pendingScreenReopenAt > 0 && (!isFreshScreenReopen || permissionManager.isScreenRecordingGranted) {
+            UserDefaults.standard.removeObject(forKey: screenReopenKey)
+        }
+
         if !UserDefaults.standard.bool(forKey: firstLaunchKey) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                 self?.menuBarController?.openPopoverWhenReady {
                     UserDefaults.standard.set(true, forKey: firstLaunchKey)
                 }
+            }
+        } else if isFreshScreenReopen && permissionManager.isScreenRecordingGranted {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                self?.menuBarController?.openPopoverWhenReady()
+                LittyFloatingToast.shared.show(message: "Screen Capture ready")
             }
         }
     }

@@ -165,6 +165,10 @@ final class PermissionManager {
     }
 
     func openScreenRecordingSettings() {
+        if !isScreenRecordingGranted {
+            let key = AppConfig.defaultsKeyPrefix + "pendingScreenRecordingReopenAt"
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key)
+        }
         openPrivacyPane(anchor: "Privacy_ScreenCapture")
     }
 

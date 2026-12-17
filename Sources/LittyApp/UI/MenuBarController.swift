@@ -166,6 +166,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func configureStatusItem() {
+        statusItem.autosaveName = "\(LittyChannel.currentMainBundle.appBundleIdentifier).statusItem"
+        statusItem.isVisible = true
         guard let button = statusItem.button else { return }
         button.image = defaultBrandImage
         button.imagePosition = .imageOnly
