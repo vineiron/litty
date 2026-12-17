@@ -368,22 +368,32 @@ final class SettingsWindowController: NSWindowController {
             updateStatusLabel.stringValue = "v\(currentVersionString)"
             updateStatusLabel.textColor = .tertiaryLabelColor
             updateActionBtn.titleText = "Check Now"
+            updateActionBtn.isEnabled = true
         case .checking:
-            updateStatusLabel.stringValue = "Checking…"
+            updateStatusLabel.stringValue = ""
             updateStatusLabel.textColor = .secondaryLabelColor
             updateActionBtn.titleText = "Checking…"
+            updateActionBtn.isEnabled = false
         case .upToDate:
             updateStatusLabel.stringValue = "Up to date"
             updateStatusLabel.textColor = .tertiaryLabelColor
             updateActionBtn.titleText = "Check Now"
+            updateActionBtn.isEnabled = true
+        case .checkedRecently:
+            updateStatusLabel.stringValue = "Checked just now"
+            updateStatusLabel.textColor = .secondaryLabelColor
+            updateActionBtn.titleText = "Check Now"
+            updateActionBtn.isEnabled = true
         case let .available(version, _):
             updateStatusLabel.stringValue = "v\(version) available"
             updateStatusLabel.textColor = LittyAccent.caution.color(dark: dark)
             updateActionBtn.titleText = "Download ↗"
+            updateActionBtn.isEnabled = true
         case let .failed(reason):
             updateStatusLabel.stringValue = reason
             updateStatusLabel.textColor = .tertiaryLabelColor
             updateActionBtn.titleText = "Retry"
+            updateActionBtn.isEnabled = true
         }
     }
 
@@ -393,7 +403,7 @@ final class SettingsWindowController: NSWindowController {
             return
         case .available:
             onOpenUpdate()
-        case .idle, .upToDate, .failed:
+        case .idle, .upToDate, .checkedRecently, .failed:
             onCheckForUpdates()
         }
     }

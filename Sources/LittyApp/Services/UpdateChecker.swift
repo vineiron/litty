@@ -7,6 +7,7 @@ enum UpdateStatus: Equatable {
     case idle
     case checking
     case upToDate
+    case checkedRecently
     case available(version: String, url: URL)
     case failed(String)
 
@@ -82,6 +83,7 @@ final class UpdateChecker {
     private let defaults: UserDefaults
     private let lastCheckKey: String
     private var lastAttemptTimestamp: TimeInterval?
+    private var lastCheckFailed: Bool = false
 
     private(set) var status: UpdateStatus = .idle
     var onStatusChanged: (() -> Void)?
@@ -112,13 +114,19 @@ final class UpdateChecker {
     func checkManually() {
         guard status != .checking else { return }
         let now = Date().timeIntervalSince1970
+        let cooldown = lastCheckFailed
+            ? UpdateCheckPolicy.failureRetryDebounceSeconds
+            : UpdateCheckPolicy.manualCooldownSeconds
         let remaining = UpdateCheckPolicy.remainingManualCooldownSeconds(
             lastAttemptTimestamp: lastAttemptTimestamp,
-            nowTimestamp: now
+            nowTimestamp: now,
+            cooldownSeconds: cooldown
         )
         if remaining > 0 {
             if case .idle = status {
-                status = .upToDate
+                status = .checkedRecently
+            } else if case .upToDate = status {
+                status = .checkedRecently
             }
             onStatusChanged?()
             return
@@ -152,7 +160,10 @@ final class UpdateChecker {
                 let latest = try await LatestReleaseFetcher.fetchLatestRelease()
                 await MainActor.run {
                     guard let self else { return }
-                    self.defaults.set(Date().timeIntervalSince1970, forKey: self.lastCheckKey)
+                    let completedAt = Date().timeIntervalSince1970
+                    self.defaults.set(completedAt, forKey: self.lastCheckKey)
+                    self.lastAttemptTimestamp = completedAt
+                    self.lastCheckFailed = false
                     if let latest, latest.version > currentVersion {
                         self.status = .available(version: latest.version.description, url: latest.url)
                     } else {
@@ -164,6 +175,8 @@ final class UpdateChecker {
                 await MainActor.run {
                     guard let self else { return }
                     self.logger.debug("Update check failed: \(error.localizedDescription, privacy: .public)")
+                    self.lastAttemptTimestamp = Date().timeIntervalSince1970
+                    self.lastCheckFailed = true
                     if isManual {
                         self.status = .failed("Check failed")
                     } else {

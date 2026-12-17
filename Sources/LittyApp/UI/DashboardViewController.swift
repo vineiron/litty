@@ -99,7 +99,7 @@ final class DashboardViewController: NSViewController {
     private lazy var cleanRow = LittyGhostActionRow(title: "Clean Mode", trailing: "Start →") { [weak self] in
         self?.onStartCleanMode()
     }
-    private lazy var updateBadgeButton = LittyTactileButton(style: .plainText(title: "")) { [weak self] in
+    private lazy var updateBadgeButton = LittyTactileButton(style: .plainText(title: "", accent: .caution)) { [weak self] in
         self?.onOpenUpdate()
     }
 

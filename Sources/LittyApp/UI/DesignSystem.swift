@@ -1370,7 +1370,7 @@ final class LittyCardView: NSView {
 final class LittyTactileButton: NSView {
     enum Style {
         case compactPill(title: String)
-        case plainText(title: String)
+        case plainText(title: String, accent: LittyAccent? = nil)
     }
 
     private let style: Style
@@ -1379,6 +1379,19 @@ final class LittyTactileButton: NSView {
     private var isHovered: Bool = false
     private var isPressed: Bool = false
     private let titleLabel = NSTextField(labelWithString: "")
+
+    var isEnabled: Bool = true {
+        didSet {
+            if !isEnabled {
+                isHovered = false
+                isPressed = false
+                layer?.removeAnimation(forKey: "littyPress")
+                layer?.transform = CATransform3DIdentity
+            }
+            alphaValue = isEnabled ? 1.0 : 0.55
+            updateColors()
+        }
+    }
 
     var titleText: String = "" {
         didSet { titleLabel.stringValue = titleText }
@@ -1423,12 +1436,12 @@ final class LittyTactileButton: NSView {
                 titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
 
-        case let .plainText(title):
+        case let .plainText(title, accent):
             layer?.cornerRadius = 5
             layer?.borderWidth = 0
             titleText = title
             titleLabel.stringValue = title
-            titleLabel.font = NSFont.systemFont(ofSize: 11.5, weight: .regular)
+            titleLabel.font = NSFont.systemFont(ofSize: 11.5, weight: accent != nil ? .medium : .regular)
             titleLabel.textColor = .tertiaryLabelColor
             titleLabel.translatesAutoresizingMaskIntoConstraints = false
             addSubview(titleLabel)
@@ -1466,6 +1479,7 @@ final class LittyTactileButton: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard isEnabled else { return }
         isHovered = true
         updateColors()
     }
@@ -1480,12 +1494,14 @@ final class LittyTactileButton: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
         isPressed = true
         updateColors()
         animatePress(pressed: true)
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard isEnabled else { return }
         let inside = bounds.contains(convert(event.locationInWindow, from: nil))
         isPressed = false
         updateColors()
@@ -1526,9 +1542,13 @@ final class LittyTactileButton: NSView {
                 }
                 layer?.borderColor = (isHovered ? LittyTheme.hairlineStrong(dark: dark) : LittyTheme.hairline(dark: dark)).cgColor
 
-            case .plainText:
+            case let .plainText(_, accent):
                 layer?.backgroundColor = (isHovered ? LittyTheme.surfaceHover(dark: dark) : NSColor.clear).cgColor
-                titleLabel.textColor = isHovered ? .labelColor : .tertiaryLabelColor
+                if let accent {
+                    titleLabel.textColor = accent.color(dark: dark)
+                } else {
+                    titleLabel.textColor = isHovered ? .labelColor : .tertiaryLabelColor
+                }
             }
         }
     }

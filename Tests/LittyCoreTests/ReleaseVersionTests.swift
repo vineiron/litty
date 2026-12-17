@@ -43,10 +43,24 @@ struct ReleaseVersionTests {
         #expect(UpdateCheckPolicy.isAutoCheckDue(autoEnabled: true, lastCheckedTimestamp: now - 86_400, nowTimestamp: now) == true)
     }
 
-    @Test func `Manual check enforces 60s anti-spam cooldown`() {
+    @Test func `Manual check enforces 60s anti-spam cooldown and 3s failure retry debounce`() {
         let now: TimeInterval = 1_800_000_000
         #expect(UpdateCheckPolicy.remainingManualCooldownSeconds(lastAttemptTimestamp: nil, nowTimestamp: now) == 0)
         #expect(UpdateCheckPolicy.remainingManualCooldownSeconds(lastAttemptTimestamp: now - 15, nowTimestamp: now) == 45)
         #expect(UpdateCheckPolicy.remainingManualCooldownSeconds(lastAttemptTimestamp: now - 60, nowTimestamp: now) == 0)
+        #expect(
+            UpdateCheckPolicy.remainingManualCooldownSeconds(
+                lastAttemptTimestamp: now - 1,
+                nowTimestamp: now,
+                cooldownSeconds: UpdateCheckPolicy.failureRetryDebounceSeconds
+            ) == 2
+        )
+        #expect(
+            UpdateCheckPolicy.remainingManualCooldownSeconds(
+                lastAttemptTimestamp: now - 3,
+                nowTimestamp: now,
+                cooldownSeconds: UpdateCheckPolicy.failureRetryDebounceSeconds
+            ) == 0
+        )
     }
 }

@@ -72,6 +72,7 @@ public struct ReleaseVersion: Sendable, Equatable, Comparable, CustomStringConve
 public enum UpdateCheckPolicy {
     public static let autoIntervalSeconds: TimeInterval = 24 * 60 * 60
     public static let manualCooldownSeconds: TimeInterval = 60
+    public static let failureRetryDebounceSeconds: TimeInterval = 3
 
     public static func isAutoCheckDue(
         autoEnabled: Bool,

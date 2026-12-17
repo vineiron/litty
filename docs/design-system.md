@@ -91,7 +91,7 @@
   - **Capture:** `Capture` + `LittySwitch` (tooltip: global capture shortcuts) with 3 side-by-side tiles (`Area ⌘ ⇧ 2`, `Screen ⌘ ⇧ 1`, `Text ⌃ ⌥ ⌘ O`).
   - **Window Tiling:** `Window Tiling` `⌃ ⌥` + `LittySwitch` (or `Grant AX` pill if missing Accessibility).
   - **Clean Mode:** `Clean Mode` / `Start →` (flush `18 pt` rail alignment, `6 pt` hover bleed).
-- **Footer:** `Settings…` | optional `Update X.Y.Z ↗` (shown only when a newer GitHub release exists) | `Quit Litty` (flush `18 pt` rail alignment, `6 pt` hover bleed).
+- **Footer:** `Settings…` | optional amber `Update X.Y.Z ↗` (`caution` accent, shown only when a newer GitHub release exists) | `Quit Litty` (flush `18 pt` rail alignment, `6 pt` hover bleed).
 
 ### B. Settings Window (`430 × 386 pt`, Active-Space Aware)
 - Frosted monochrome `LittySegmentedTabs` (`General | Shortcuts | Safety`).
