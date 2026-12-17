@@ -24,13 +24,13 @@ Everything lives in one Icon-Only menu bar app. Workspace tools need **no root p
 
 | Module | Shortcut / Control | What it does |
 | :--- | :--- | :--- |
-| **Window Tiling** | `⌃⌥` + arrows / `↵` | Snap halves (`← → ↑ ↓`), simultaneous or chained quarters (`↑← ↑→ ↓← ↓→`), and fill/restore preserving your original window frame. |
-| **Screenshot & Annotator** | `⌘⇧2` Area, `⌘⇧1` Screen | Retina capture into a fast dark editor (`V` Select, `L` Line, `A` Arrow, `R` Rect, `D` Draw, `B` Blur, `T` Text, `C` Crop). `Esc` copies PNG & closes; `⌘S` saves & closes. |
-| **Instant Vision OCR** | `⌃⌥⌘O` | Select any region on screen to run on-device Apple Vision OCR and copy text straight to clipboard. |
-| **Physical Clean Mode** | Popover → **Start** | Pure-black overlay locking keyboard, media keys, and trackpad for wiping. Hold `Esc` for `2.5s` to unlock (silent 5-minute failsafe). |
-| **Battery Charge Limit** *(opt-in)* | Draggable `60%–90%` slider | Caps charging with 5% sailing hysteresis and automatic MagSafe LED sync. |
-| **Fan Speed Control** *(opt-in)* | `Auto \| Max` + slider | Live exact RPM and SoC temperature with hardware-clamped manual speed control. |
-| **Lid-Closed Awake** *(opt-in)* | `1h / 2h / 4h / ∞` | Keep background workloads running with the lid closed, live countdown, and amber menu bar icon while active. |
+| **Window Tiling** | `⌃⌥` + arrows / `↵` / `C` | Snap halves (`← → ↑ ↓`, repeat `←`/`→` to cycle `50% → 66% → 33%`), simultaneous or chained quarters (`↑← ↑→ ↓← ↓→`), center (`C`), fill/restore (`↵`), and move across displays (`⌃⌥⌘ ←/→`). |
+| **Screenshot & Annotator** | `⌘⇧2` Area, `⌘⇧1` Screen | Retina capture into a fast studio editor (`V` Select, `L` Line, `A` Arrow, `R` Rect, `D` Draw, `B` Blur / Solid Redact, `T` Text, `C` Crop) with zoom, `↵` Copy & Close, `Esc` safe discard, `⌘S` Save & Close. |
+| **Instant Vision OCR** | `⌃⌥⌘O` | Select any region on screen to run on-device Apple Vision OCR, copy text straight to clipboard, and verify via a floating text-preview toast. |
+| **Physical Clean Mode** | Popover → **Clean Mode** | Pure-black overlay locking keyboard, media keys, and trackpad for wiping. Hold `Esc` for `2.5s` to unlock with radial bloom & haptic confirmation (silent 5-minute failsafe). |
+| **Battery Charge Limit** *(opt-in)* | Draggable `60%–90%` notched slider | Standing cap persisted across launches with 5% sailing hysteresis, automatic MagSafe LED sync, and honest live wattage readout. |
+| **Fan Speed Control** *(opt-in)* | `Auto \| Max` + slider (`0%` → Auto) | Live exact RPM and SoC temperature with hardware-clamped manual speed control and magnetic Auto return at `0%`. |
+| **Lid-Closed Awake** *(opt-in)* | `1h / 2h / 4h / ∞` | Keep background workloads running with the lid closed, live countdown, ambient amber LED wash, full-amber menu bar icon, and surfaced safety cutoff notices. |
 
 <details>
 <summary><strong>Preview: Popover Demo & Fast Annotator</strong></summary>
@@ -74,7 +74,7 @@ git clone https://github.com/vineiron/litty.git
 cd litty
 
 swift test                # Run unit tests
-./scripts/bundle.sh prod  # Build Release bundle -> dist/Litty.app (2.1 MB)
+./scripts/bundle.sh prod  # Build Release bundle -> dist/Litty.app (2.3 MB)
 ./scripts/bundle.sh dev   # Build isolated Dev bundle -> dist/Litty Dev.app
 open "dist/Litty.app"
 ```

@@ -80,7 +80,7 @@ litty/
 │   ├── architecture.md                 # System architecture (this file)
 │   └── design-system/
 │       └── index.html                  # Interactive zero-dependency HTML Design System showcase
-├── docs/design-system.md               # Design System v3.0 specification
+├── docs/design-system.md               # Design System v3.1 specification
 ├── scripts/
 │   ├── bundle.sh                       # swift build -> Litty.app / Litty Dev.app + inside-out codesign
 │   ├── generate-icon.swift             # Programmatic I-1 vector SVG + AppIcon.icns generator
@@ -137,6 +137,7 @@ litty/
 │       │   └── PermissionManager.swift
 │       ├── UI/
 │       │   ├── DesignSystem.swift
+│       │   ├── HelperOptInWindowController.swift
 │       │   ├── MenuBarController.swift
 │       │   ├── DashboardViewController.swift
 │       │   └── SettingsWindowController.swift
@@ -181,15 +182,15 @@ litty/
 ### 3.1 Lazy Lifecycle & 0% Idle CPU
 - **Icon-Only Menu Bar:** No background text polling. When the popover is closed and no hardware override is active, Litty runs zero timers and uses 0% idle CPU.
 - **Popover Telemetry Polling:** Polls hardware telemetry at `1.5s` cadence **only while `NSPopover` is open**; stops immediately on `popoverDidClose`.
-- **Active-Space Discipline:** Settings and Annotator windows use `[.moveToActiveSpace, .fullScreenAuxiliary]` and center on the active screen without forcing Desktop Space switches.
+- **Active-Space Discipline:** Settings, Hardware Helper opt-in, and Annotator windows use `[.moveToActiveSpace, .fullScreenAuxiliary]` and center on the active screen without forcing Desktop Space switches.
 - **Deterministic Memory Cleanup:** Closing the Annotator releases all `CGImage`/`CIImage` buffers and calls `CIContext.clearCaches()`.
 
 ### 3.2 Split Input Layer: Carbon Hotkeys + Dedicated-Thread `CGEventTap`
-- **Zero-Accessibility Capture Hotkeys (`CarbonHotkeyEngine`):** `⌘⇧2` (Area), `⌘⇧1` (Screen), and `⌃⌥⌘O` (Vision OCR) use Carbon `RegisterEventHotKey`, requiring zero Accessibility permissions.
+- **Zero-Accessibility Capture Hotkeys (`CarbonHotkeyEngine`):** `⌘⇧2` (Area), `⌘⇧1` (Screen), and `⌃⌥⌘O` (Vision OCR) use Carbon `RegisterEventHotKey`, requiring zero Accessibility permissions. Turning **Capture** off in the popover unregisters all three hotkeys and disables the capture tiles.
 - **Isolated `CGEventTap` Thread (`InputTapEngine`):** Active only when Window Tiling or Clean Mode is enabled. Every `start()` creates an isolated session with its own `CFMachPort`, `CFRunLoop`, and exit semaphore (`stop()` waits for clean thread exit so zombie taps cannot linger). Clean Mode uses an explicit user-input event mask (never `~0`) and enforces its 2.5s `Esc` unlock + silent 5-minute safety deadline directly on the tap thread.
 
 ### 3.3 Window Tiling (`AXWindowController`)
-- Computes halves (`⌃⌥ ← → ↑ ↓`), simultaneous or chained two-arrow quarters (`↑← ↑→ ↓← ↓→`), and `⌃⌥ ↵` fill/restore in pure `WindowGeometry`.
+- Computes halves (`⌃⌥ ← → ↑ ↓`, repeated `← / →` cycles `50% → 66% → 33%`), simultaneous or chained two-arrow quarters (`↑← ↑→ ↓← ↓→`), center (`⌃⌥ C`), fill/restore (`⌃⌥ ↵`), and cross-display moves (`⌃⌥⌘ ← →`) in pure `WindowGeometry`.
 - Preserves the original floating frame across directional snaps (`WindowRestoreState`), with a centered 75% floating fallback when un-filling a window that opened already maximized.
 - Temporarily disables `AXEnhancedUserInterface` via `defer` and applies a two-pass position → size → position write to prevent Electron/Chrome/multi-monitor clamping glitches.
 
@@ -200,9 +201,9 @@ litty/
 
 ### 3.5 Screenshot, Vision OCR & Fast Annotator (`ScreenshotModule`)
 - **Capture (`ScreenCaptureService`):** Uses `SCScreenshotManager` at native Retina scale; Area capture freezes all connected displays first so menus and hover states stay crisp.
-- **Instant OCR (`TextOCRService`):** `⌃⌥⌘O` freezes for region selection, runs on-device `VNRecognizeTextRequest` (accurate level + language correction) on the Neural Engine, copies recognized text directly to `NSPasteboard`, and flashes a floating toast.
-- **Two-Layer Hybrid Canvas (`AnnotatorCanvasView`):** Metal-backed `CIContext` caches blur/pixelate regions while CoreGraphics renders crisp vectors (`Select/Move/Resize`, `Line`, `Arrow`, `Rectangle`, `Freehand`) from immutable value-type `AnnotationDocument` snapshots.
-- **Fast Exit:** `Esc` flattens Retina PNG to clipboard and closes; `⌘S` saves to disk and closes without touching the clipboard.
+- **Instant OCR (`TextOCRService`):** `⌃⌥⌘O` freezes for region selection, runs on-device `VNRecognizeTextRequest` (accurate level + language correction) on the Neural Engine, copies recognized text directly to `NSPasteboard`, and flashes a floating HUD toast with a snippet preview.
+- **Two-Layer Hybrid Canvas (`AnnotatorCanvasView` & `AnnotatorWindowController`):** Standard macOS titlebar above a dedicated `42 pt` HUD toolbar and a floating bottom contextual property capsule over an obsidian `16 pt` dot-grid canvas. Metal-backed `CIContext` caches blur/redact regions while CoreGraphics renders crisp vectors (`Select/Move/Resize`, `Line`, `Arrow`, `Rectangle`, `Freehand`, `Text`, `Blur / Solid Redact`, `Crop`) from immutable value-type `AnnotationDocument` snapshots. Opens on `Select (V)`; single-placement tools auto-return to `Select` after committing, while `Freehand` and `Blur / Solid Redact` stay active for multi-stroke work.
+- **Fast Exit & Export:** `↵` (Return) / `Copy` flattens Retina PNG to clipboard and closes (with a floating confirmation toast); `Esc` discards safely without overwriting the clipboard; `⌘C` copies and stays open; `⌘S` saves to disk and closes.
 
 ### 3.6 Privileged Hardware Core (`LittyHelper`)
 - **Isolated Dev & Prod Channels (`LittyChannel`):** `dev.litty.app` + `dev.litty.helper` vs `dev.litty.app.dev` + `dev.litty.helper.dev` use isolated Mach services, UserDefaults suites, and `pmset` ownership markers.

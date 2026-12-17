@@ -15,7 +15,7 @@ Runs strictly as the logged-in macOS user with **zero root privileges**:
 - **Screenshot, Vision OCR & Fast Annotator** (Screen Recording, requested lazily only when capturing; hotkeys use Carbon `RegisterEventHotKey` with zero Accessibility)
 - **Live Hardware Telemetry** (read-only `IOKit` / `AppleSmartBattery` / `AppleSMC` reads)
 
-Users who never click **Enable** on Hardware Helper never install or run any privileged code.
+Users who never click **Set Up** and confirm **Enable Helper** never install or run any privileged code.
 
 ### 2. Privileged Surface (`LittyHelper`, Opt-In `SMAppService.daemon`)
 Installed exclusively via Apple's modern `SMAppService.daemon` API (embedded at `Contents/Resources/LittyHelper`) and subject to user approval in **System Settings → Login Items & Extensions**.
