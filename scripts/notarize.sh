@@ -59,7 +59,7 @@ rm -f "${ZIP_PATH}"
 ditto -c -k --keepParent "${APP_BUNDLE}" "${ZIP_PATH}"
 
 # Build drag-to-Applications DMG
-cp -R "${APP_BUNDLE}" "${STAGE_DIR}/"
+ditto "${APP_BUNDLE}" "${STAGE_DIR}/Litty.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
 hdiutil create \
     -volname "Litty ${VERSION}" \

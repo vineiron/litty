@@ -130,8 +130,10 @@ final class SMCController {
             let targetVal = readKey(.fanTarget(index: i))
             let modeVal = readKey(.fanMode(index: i))
 
-            let minRPM = minVal.flatMap { SMCCodec.decodeNumeric(type: $0.type, bytes: $0.bytes) } ?? 1200
-            let maxRPM = maxVal.flatMap { SMCCodec.decodeNumeric(type: $0.type, bytes: $0.bytes) } ?? 5000
+            let rawMinRPM = minVal.flatMap { SMCCodec.decodeNumeric(type: $0.type, bytes: $0.bytes) } ?? 1200
+            let rawMaxRPM = maxVal.flatMap { SMCCodec.decodeNumeric(type: $0.type, bytes: $0.bytes) } ?? 5000
+            let minRPM = min(rawMinRPM, rawMaxRPM)
+            let maxRPM = max(rawMinRPM, rawMaxRPM)
             let targetType = targetVal?.type ?? .typeFloat
             let rawMode = modeVal.flatMap { SMCCodec.decodeUInt8($0.bytes) } ?? 0
             let safeAutoMode: UInt8 = (rawMode == 1) ? 0 : rawMode

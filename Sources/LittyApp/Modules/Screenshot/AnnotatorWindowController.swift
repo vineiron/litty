@@ -240,6 +240,10 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
                 canvasView.commitInlineTextIfNeeded()
                 return true
             }
+            if mods == [.command] && event.charactersIgnoringModifiers?.lowercased() == "s" {
+                handleSaveAndClose()
+                return true
+            }
             return false
         }
 

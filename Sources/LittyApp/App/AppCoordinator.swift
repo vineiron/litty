@@ -26,6 +26,13 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             permissionManager: permissionManager,
             onCleanModeUnlocked: { [weak self] in
                 self?.cleanModeModule?.deactivate()
+            },
+            onTapFailed: { [weak self] in
+                guard let self else { return }
+                if self.cleanModeModule?.isActive == true {
+                    self.cleanModeModule?.deactivate()
+                }
+                self.menuBarController?.refreshNow()
             }
         )
         self.windowTilingModule = tiling
@@ -38,11 +45,17 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                 if self.config.windowTilingEnabled {
                     _ = self.windowTilingModule?.setEnabled(true, promptIfNeeded: false)
                 }
+                if self.config.screenshotEnabled {
+                    self.screenshotModule?.setHotkeysEnabled(true)
+                }
             }
         )
         self.cleanModeModule = cleanMode
 
         let screenshot = ScreenshotModule(permissionManager: permissionManager)
+        screenshot.shouldSuppressCapture = { [weak self] in
+            self?.cleanModeModule?.isActive == true
+        }
         self.screenshotModule = screenshot
 
         let hwControl = HardwareControlModule(
@@ -209,7 +222,11 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
     private func handleStartCleanMode() {
         menuBarController?.closePopover()
-        _ = cleanModeModule?.activate()
+        screenshotModule?.setHotkeysEnabled(false)
+        let result = cleanModeModule?.activate()
+        if result != .active && config.screenshotEnabled {
+            screenshotModule?.setHotkeysEnabled(true)
+        }
     }
 
     private func handleEnableHelper() {

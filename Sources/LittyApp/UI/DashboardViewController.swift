@@ -262,7 +262,8 @@ final class DashboardViewController: NSViewController {
         let gpu = telemetry.thermals.gpuMaxC
         let peak = telemetry.thermals.socPeakC ?? cpu ?? gpu
         let tempStr = peak.map { String(format: "%.0f°", $0) } ?? "—"
-        fansTitleLabel.stringValue = "Fans"
+        let hasFans = !telemetry.isFanless && !telemetry.fans.isEmpty
+        fansTitleLabel.stringValue = hasFans ? "Fans" : "Thermals"
         fansTitleLabel.textColor = .secondaryLabelColor
 
         let fanLines = telemetry.fans.map {
@@ -271,7 +272,6 @@ final class DashboardViewController: NSViewController {
         let thermLine = "CPU Peak: \(cpu.map { String(format: "%.1f °C", $0) } ?? "—") · GPU Peak: \(gpu.map { String(format: "%.1f °C", $0) } ?? "—")"
         fansInfoBtn.update(tooltip: fanLines.isEmpty ? thermLine : "\(thermLine)\n\(fanLines)\nManual fans auto-revert at ≥95°C or 10s crash.")
 
-        let hasFans = !telemetry.isFanless && !telemetry.fans.isEmpty
         fanSlider.isHidden = !hasFans
         fanModeControl.isHidden = !(helperEnabled && hasFans)
         fanTempLabel.isHidden = !hasFans || peak == nil

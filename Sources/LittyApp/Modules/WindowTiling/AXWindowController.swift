@@ -89,6 +89,10 @@ final class AXWindowController {
 
         let windowElement = unsafeDowncast(ref, to: AXUIElement.self)
 
+        if readBoolAttribute("AXFullScreen" as CFString, on: windowElement) {
+            return nil
+        }
+
         var posSettable = DarwinBoolean(false)
         var sizeSettable = DarwinBoolean(false)
         AXUIElementIsAttributeSettable(windowElement, kAXPositionAttribute as CFString, &posSettable)

@@ -20,6 +20,7 @@ final class ScreenshotModule {
     private var activeEditor: AnnotatorWindowController?
     private var isCapturing: Bool = false
     private(set) var hotkeysActive: Bool = false
+    var shouldSuppressCapture: (() -> Bool)?
 
     init(permissionManager: PermissionManager) {
         self.permissionManager = permissionManager
@@ -56,6 +57,7 @@ final class ScreenshotModule {
         excludeOwnApp: Bool = false
     ) {
         guard !isCapturing else { return }
+        guard shouldSuppressCapture?() != true else { return }
 
         guard permissionManager.isScreenRecordingGranted else {
             permissionManager.requestScreenRecordingPrompt()
@@ -133,9 +135,13 @@ final class ScreenshotModule {
         activeEditor?.close()
         activeEditor = nil
 
+        weak var createdEditor: AnnotatorWindowController?
         let editor = AnnotatorWindowController(captured: captured) { [weak self] in
-            self?.activeEditor = nil
+            if self?.activeEditor === createdEditor {
+                self?.activeEditor = nil
+            }
         }
+        createdEditor = editor
         self.activeEditor = editor
         editor.present()
     }

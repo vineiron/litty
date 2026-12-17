@@ -286,8 +286,11 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
                     fontSize: fontSize,
                     scaleMultiplier: scaleFactor
                 )
+                let active = activeImageRect
+                let clampedX = min(max(topLeft.x, active.minX), max(active.minX, active.maxX - measured.width))
+                let clampedY = min(max(topLeft.y - measured.height, active.minY), max(active.minY, active.maxY - measured.height))
                 let updated = AnnotationItem.text(
-                    origin: CGPoint(x: topLeft.x, y: topLeft.y - measured.height),
+                    origin: CGPoint(x: clampedX, y: clampedY),
                     content: raw,
                     fontSize: fontSize,
                     color: strokeStyle.color,
@@ -314,7 +317,10 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
             fontSize: fontSize,
             scaleMultiplier: scaleFactor
         )
-        let origin = CGPoint(x: topLeft.x, y: topLeft.y - measured.height)
+        let active = activeImageRect
+        let clampedX = min(max(topLeft.x, active.minX), max(active.minX, active.maxX - measured.width))
+        let clampedY = min(max(topLeft.y - measured.height, active.minY), max(active.minY, active.maxY - measured.height))
+        let origin = CGPoint(x: clampedX, y: clampedY)
         let item = AnnotationItem.text(
             origin: origin,
             content: raw,
@@ -356,6 +362,9 @@ final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
 
     func renderFlattenedImage() -> CGImage? {
         commitInlineTextIfNeeded()
+        if pendingCropRect != nil {
+            _ = commitPendingCrop()
+        }
         rebakeBlurCacheIfNeeded()
 
         let crop = activeImageRect

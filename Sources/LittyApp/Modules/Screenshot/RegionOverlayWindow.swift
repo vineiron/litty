@@ -17,6 +17,7 @@ final class RegionOverlayController {
     private var localKeyMonitor: Any?
     private var globalKeyMonitor: Any?
     private var safetyTimer: Timer?
+    private var cursorPushed: Bool = false
 
     func present(
         buffers: [FrozenScreenBuffer],
@@ -24,6 +25,10 @@ final class RegionOverlayController {
         completion: @escaping (Result) -> Void
     ) {
         dismiss()
+        guard !buffers.isEmpty else {
+            completion(.cancelled)
+            return
+        }
         self.completion = completion
 
         let cursorLocation = NSEvent.mouseLocation
@@ -69,7 +74,10 @@ final class RegionOverlayController {
 
         NSApplication.shared.activate()
         (keyWindow ?? windows.first)?.makeKeyAndOrderFront(nil)
-        NSCursor.crosshair.push()
+        if !cursorPushed {
+            NSCursor.crosshair.push()
+            cursorPushed = true
+        }
     }
 
     func dismiss() {
@@ -85,8 +93,15 @@ final class RegionOverlayController {
             self.globalKeyMonitor = nil
         }
 
-        guard !windows.isEmpty else { return }
-        NSCursor.pop()
+        if cursorPushed {
+            NSCursor.pop()
+            cursorPushed = false
+        }
+
+        guard !windows.isEmpty else {
+            completion = nil
+            return
+        }
         for win in windows {
             win.orderOut(nil)
             win.close()
@@ -204,11 +219,13 @@ private final class OverlaySelectionView: NSView {
         }
 
         let scale = buffer.scaleFactor
+        let scaleX = CGFloat(buffer.image.width) / max(1.0, bounds.width)
+        let scaleY = CGFloat(buffer.image.height) / max(1.0, bounds.height)
         let cropRect = CGRect(
-            x: (rect.minX * scale).rounded(),
-            y: ((bounds.height - rect.maxY) * scale).rounded(),
-            width: (rect.width * scale).rounded(),
-            height: (rect.height * scale).rounded()
+            x: (rect.minX * scaleX).rounded(),
+            y: ((bounds.height - rect.maxY) * scaleY).rounded(),
+            width: (rect.width * scaleX).rounded(),
+            height: (rect.height * scaleY).rounded()
         ).intersection(CGRect(x: 0, y: 0, width: buffer.image.width, height: buffer.image.height))
 
         guard !cropRect.isNull, cropRect.width >= 2, cropRect.height >= 2,
