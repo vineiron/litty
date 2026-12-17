@@ -111,14 +111,43 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         refreshNow()
     }
 
-    func openPopover() {
-        guard !popover.isShown, let button = statusItem.button else { return }
+    @discardableResult
+    func openPopover() -> Bool {
+        guard !popover.isShown,
+              let button = statusItem.button,
+              let statusWindow = button.window,
+              let screen = statusWindow.screen,
+              screen.frame.intersects(statusWindow.frame),
+              !button.bounds.isEmpty
+        else {
+            return false
+        }
         NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
         onSyncHardwareState()
         refreshNow()
         startTimerIfNeeded()
+        return popover.isShown
+    }
+
+    func openPopoverWhenReady(
+        attemptsRemaining: Int = 20,
+        interval: TimeInterval = 0.15,
+        onOpened: (() -> Void)? = nil
+    ) {
+        if popover.isShown || openPopover() {
+            onOpened?()
+            return
+        }
+        guard attemptsRemaining > 1 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + interval) { [weak self] in
+            self?.openPopoverWhenReady(
+                attemptsRemaining: attemptsRemaining - 1,
+                interval: interval,
+                onOpened: onOpened
+            )
+        }
     }
 
     func closePopover() {

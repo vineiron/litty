@@ -178,9 +178,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
         let firstLaunchKey = AppConfig.defaultsKeyPrefix + "hasCompletedFirstLaunch"
         if !UserDefaults.standard.bool(forKey: firstLaunchKey) {
-            UserDefaults.standard.set(true, forKey: firstLaunchKey)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                self?.menuBarController?.openPopover()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                self?.menuBarController?.openPopoverWhenReady {
+                    UserDefaults.standard.set(true, forKey: firstLaunchKey)
+                }
             }
         }
     }
