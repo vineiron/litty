@@ -88,6 +88,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         refreshNow()
     }
 
+    func openPopover() {
+        guard !popover.isShown, let button = statusItem.button else { return }
+        NSApp.activate()
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+        refreshNow()
+        startTimerIfNeeded()
+    }
+
     func closePopover() {
         if popover.isShown {
             popover.performClose(nil)

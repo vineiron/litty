@@ -56,6 +56,19 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         self.hardwareControlModule = hwControl
         hwControl.syncFromHelper()
 
+        helperXPCClient.onSystemWake = { [weak self] in
+            guard let self else { return }
+            self.hardwareControlModule?.handleSystemWake()
+            if self.config.windowTilingEnabled,
+               self.cleanModeModule?.isActive != true,
+               self.windowTilingModule?.isActive == false,
+               self.permissionManager.isAccessibilityGranted
+            {
+                _ = self.windowTilingModule?.setEnabled(true, promptIfNeeded: false)
+            }
+            self.menuBarController?.refreshNow()
+        }
+
         updateChecker.onStatusChanged = { [weak self] in
             self?.menuBarController?.refreshNow()
             self?.settingsWindowController?.refreshUpdateState()
@@ -141,6 +154,14 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             }
         )
         self.menuBarController = menuBar
+
+        let firstLaunchKey = AppConfig.defaultsKeyPrefix + "hasCompletedFirstLaunch"
+        if !UserDefaults.standard.bool(forKey: firstLaunchKey) {
+            UserDefaults.standard.set(true, forKey: firstLaunchKey)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                self?.menuBarController?.openPopover()
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

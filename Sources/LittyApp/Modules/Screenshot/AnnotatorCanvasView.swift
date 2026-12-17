@@ -4,7 +4,7 @@ import CoreImage.CIFilterBuiltins
 import LittyCore
 import Metal
 
-final class AnnotatorCanvasView: NSView {
+final class AnnotatorCanvasView: NSView, NSTextFieldDelegate {
     private let baseImage: CGImage
     private let baseCIImage: CIImage
     private let scaleFactor: CGFloat
@@ -18,9 +18,12 @@ final class AnnotatorCanvasView: NSView {
     var activeTool: AnnotationTool = .select
     var strokeStyle = StrokeStyle(color: .red, lineWidth: StrokeStyle.weightPresets[0])
     var blurStrengthPresetIndex: Int = 0
+    var textSizePresetIndex: Int = 1
     var onDocumentChanged: (() -> Void)?
     var onSelectionChanged: ((AnnotationItem?) -> Void)?
     var onToolChanged: ((AnnotationTool) -> Void)?
+    var onCanvasSizeChanged: ((CGSize) -> Void)?
+    var onCropStateChanged: ((Bool) -> Void)?
 
     private var draftStart: CGPoint?
     private var draftCurrent: CGPoint?
@@ -31,6 +34,37 @@ final class AnnotatorCanvasView: NSView {
     private var dragAnchor: CGPoint?
     private var activeResizeHandle: AnnotationItem.Handle?
     private var isDraggingBlur: Bool = false
+
+    private(set) var pendingCropRect: CGRect?
+    private var cropDragHandle: AnnotationItem.Handle?
+    private var cropDragAnchor: CGPoint?
+    private var cropDragOriginal: CGRect?
+    private var isDrawingNewCrop: Bool = false
+
+    private var inlineTextField: NSTextField?
+    private var editingTextOriginTopLeft: CGPoint?
+    private var editingExistingTextIndex: Int?
+    private var editingTextFontSize: CGFloat = StrokeStyle.fontSizePresets[1]
+
+    var isEditingText: Bool {
+        inlineTextField != nil
+    }
+
+    var hasPendingCrop: Bool {
+        pendingCropRect != nil
+    }
+
+    var activeImageSize: CGSize {
+        activeImageRect.size
+    }
+
+    private var fullImageSize: CGSize {
+        CGSize(width: CGFloat(baseImage.width), height: CGFloat(baseImage.height))
+    }
+
+    private var activeImageRect: CGRect {
+        document.effectiveCropRect(imageSize: fullImageSize)
+    }
 
     init(captured: CapturedImage) {
         self.baseImage = captured.cgImage
@@ -58,6 +92,10 @@ final class AnnotatorCanvasView: NSView {
 
     func applyColor(_ color: AnnotationColor) {
         strokeStyle.color = color
+        if let field = inlineTextField {
+            field.textColor = nsColor(for: color)
+            field.needsDisplay = true
+        }
         if let idx = selectedIndex, document.items.indices.contains(idx) {
             let updated = document.items[idx].withColor(color)
             if updated != document.items[idx] {
@@ -72,15 +110,32 @@ final class AnnotatorCanvasView: NSView {
         let clamped = min(max(index, 0), StrokeStyle.weightPresets.count - 1)
         let width = StrokeStyle.weightPresets[clamped]
         let blurPixels = StrokeStyle.blurRadiusPresets[clamped] * scaleFactor
+        let fontSize = StrokeStyle.fontSizePresets[clamped]
 
         strokeStyle.lineWidth = width
         blurStrengthPresetIndex = clamped
+        textSizePresetIndex = clamped
+
+        if inlineTextField != nil {
+            editingTextFontSize = fontSize
+            updateInlineTextFieldLayout()
+        }
 
         if let idx = selectedIndex, document.items.indices.contains(idx) {
             let current = document.items[idx]
-            let updated: AnnotationItem = current.isBlur
-                ? current.withBlurRadius(blurPixels)
-                : current.withLineWidth(width)
+            let updated: AnnotationItem
+            if current.isBlur {
+                updated = current.withBlurRadius(blurPixels)
+            } else if case let .text(_, content, _, _, _) = current {
+                let measured = AnnotationRenderer.measureText(
+                    content,
+                    fontSize: fontSize,
+                    scaleMultiplier: scaleFactor
+                )
+                updated = current.withTextFontSize(fontSize, measuredSize: measured)
+            } else {
+                updated = current.withLineWidth(width)
+            }
             if updated != current {
                 document.replace(at: idx, with: updated)
                 if updated.isBlur {
@@ -106,6 +161,19 @@ final class AnnotatorCanvasView: NSView {
         return bestIdx
     }
 
+    func fontSizePresetIndex(for fontSize: CGFloat) -> Int {
+        var bestIdx = 1
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for (idx, preset) in StrokeStyle.fontSizePresets.enumerated() {
+            let dist = abs(preset - fontSize)
+            if dist < bestDist {
+                bestDist = dist
+                bestIdx = idx
+            }
+        }
+        return bestIdx
+    }
+
     func deleteSelection() {
         guard let idx = selectedIndex, document.items.indices.contains(idx) else { return }
         document.remove(at: idx)
@@ -117,24 +185,161 @@ final class AnnotatorCanvasView: NSView {
     }
 
     func undo() {
+        commitInlineTextIfNeeded()
+        cancelPendingCrop()
+        let prevSize = activeImageSize
         guard document.undo() else { return }
         clampSelection()
         rebakeBlurCacheIfNeeded()
         needsDisplay = true
+        if activeImageSize != prevSize {
+            onCanvasSizeChanged?(activeImageSize)
+        }
         onSelectionChanged?(selectedItem)
         onDocumentChanged?()
     }
 
     func redo() {
+        commitInlineTextIfNeeded()
+        cancelPendingCrop()
+        let prevSize = activeImageSize
         guard document.redo() else { return }
         clampSelection()
         rebakeBlurCacheIfNeeded()
         needsDisplay = true
+        if activeImageSize != prevSize {
+            onCanvasSizeChanged?(activeImageSize)
+        }
         onSelectionChanged?(selectedItem)
         onDocumentChanged?()
     }
 
+    @discardableResult
+    func commitPendingCrop() -> Bool {
+        guard let crop = pendingCropRect?.standardized.integral else { return false }
+        let clamped = crop.intersection(activeImageRect).integral
+        pendingCropRect = nil
+        cropDragHandle = nil
+        cropDragAnchor = nil
+        cropDragOriginal = nil
+        isDrawingNewCrop = false
+        onCropStateChanged?(false)
+
+        guard clamped.width >= 16, clamped.height >= 16 else {
+            needsDisplay = true
+            return false
+        }
+
+        document.setCropRect(clamped)
+        activeTool = .select
+        onToolChanged?(.select)
+        onCanvasSizeChanged?(activeImageSize)
+        onDocumentChanged?()
+        needsDisplay = true
+        return true
+    }
+
+    @discardableResult
+    func cancelPendingCrop() -> Bool {
+        guard pendingCropRect != nil else { return false }
+        pendingCropRect = nil
+        cropDragHandle = nil
+        cropDragAnchor = nil
+        cropDragOriginal = nil
+        isDrawingNewCrop = false
+        onCropStateChanged?(false)
+        needsDisplay = true
+        return true
+    }
+
+    func prepareToolSwitch(to newTool: AnnotationTool) {
+        if inlineTextField != nil {
+            commitInlineTextIfNeeded()
+        }
+        if newTool != .crop && pendingCropRect != nil {
+            cancelPendingCrop()
+        }
+        if newTool == .crop && selectedIndex != nil {
+            selectedIndex = nil
+            onSelectionChanged?(nil)
+        }
+        activeTool = newTool
+        needsDisplay = true
+    }
+
+    func commitInlineTextIfNeeded() {
+        guard let field = inlineTextField else { return }
+        let raw = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let topLeft = editingTextOriginTopLeft ?? .zero
+        let existingIdx = editingExistingTextIndex
+        let fontSize = editingTextFontSize
+        teardownInlineTextField()
+
+        if let idx = existingIdx, document.items.indices.contains(idx) {
+            if raw.isEmpty {
+                document.remove(at: idx)
+                selectedIndex = nil
+                onSelectionChanged?(nil)
+            } else {
+                let measured = AnnotationRenderer.measureText(
+                    raw,
+                    fontSize: fontSize,
+                    scaleMultiplier: scaleFactor
+                )
+                let updated = AnnotationItem.text(
+                    origin: CGPoint(x: topLeft.x, y: topLeft.y - measured.height),
+                    content: raw,
+                    fontSize: fontSize,
+                    color: strokeStyle.color,
+                    size: measured
+                )
+                document.replace(at: idx, with: updated)
+                selectedIndex = idx
+                onSelectionChanged?(updated)
+            }
+            activeTool = .select
+            onToolChanged?(.select)
+            onDocumentChanged?()
+            needsDisplay = true
+            return
+        }
+
+        guard !raw.isEmpty else {
+            needsDisplay = true
+            return
+        }
+
+        let measured = AnnotationRenderer.measureText(
+            raw,
+            fontSize: fontSize,
+            scaleMultiplier: scaleFactor
+        )
+        let origin = CGPoint(x: topLeft.x, y: topLeft.y - measured.height)
+        let item = AnnotationItem.text(
+            origin: origin,
+            content: raw,
+            fontSize: fontSize,
+            color: strokeStyle.color,
+            size: measured
+        )
+        document.append(item)
+        let newIdx = document.items.count - 1
+        selectedIndex = newIdx
+        activeTool = .select
+        onToolChanged?(.select)
+        onSelectionChanged?(item)
+        onDocumentChanged?()
+        needsDisplay = true
+    }
+
+    func cancelInlineTextEdit() {
+        guard inlineTextField != nil else { return }
+        teardownInlineTextField()
+        needsDisplay = true
+    }
+
     func releaseCaches() {
+        teardownInlineTextField()
         ciContext.clearCaches()
     }
 
@@ -150,10 +355,12 @@ final class AnnotatorCanvasView: NSView {
     }
 
     func renderFlattenedImage() -> CGImage? {
+        commitInlineTextIfNeeded()
         rebakeBlurCacheIfNeeded()
 
-        let width = baseImage.width
-        let height = baseImage.height
+        let crop = activeImageRect
+        let width = max(1, Int(round(crop.width)))
+        let height = max(1, Int(round(crop.height)))
         let colorSpace = baseImage.colorSpace ?? CGColorSpaceCreateDeviceRGB()
 
         guard let ctx = CGContext(
@@ -169,7 +376,11 @@ final class AnnotatorCanvasView: NSView {
         }
 
         ctx.interpolationQuality = .high
-        ctx.draw(cachedRasterWithBlurs, in: CGRect(x: 0, y: 0, width: width, height: height))
+        ctx.translateBy(x: -crop.minX, y: -crop.minY)
+        ctx.draw(
+            cachedRasterWithBlurs,
+            in: CGRect(x: 0, y: 0, width: baseImage.width, height: baseImage.height)
+        )
         AnnotationRenderer.drawVectorItems(document.items, in: ctx, scaleMultiplier: scaleFactor)
         return ctx.makeImage()
     }
@@ -179,8 +390,9 @@ final class AnnotatorCanvasView: NSView {
         let avail = bounds.insetBy(dx: padding, dy: padding)
         guard avail.width > 1, avail.height > 1 else { return bounds }
 
-        let imgW = CGFloat(baseImage.width)
-        let imgH = CGFloat(baseImage.height)
+        let active = activeImageRect
+        let imgW = max(1, active.width)
+        let imgH = max(1, active.height)
         let scale = min(avail.width / imgW, avail.height / imgH)
         let drawW = imgW * scale
         let drawH = imgH * scale
@@ -195,26 +407,66 @@ final class AnnotatorCanvasView: NSView {
 
     private func viewPointToImagePixel(_ pt: CGPoint) -> CGPoint {
         let display = imageDisplayRect
-        guard display.width > 0, display.height > 0 else { return .zero }
+        let active = activeImageRect
+        guard display.width > 0, display.height > 0 else { return active.origin }
 
         let normX = min(max((pt.x - display.minX) / display.width, 0), 1)
         let normY = min(max((pt.y - display.minY) / display.height, 0), 1)
         return CGPoint(
-            x: normX * CGFloat(baseImage.width),
-            y: normY * CGFloat(baseImage.height)
+            x: active.minX + normX * active.width,
+            y: active.minY + normY * active.height
+        )
+    }
+
+    private func imagePixelToViewPoint(_ pt: CGPoint) -> CGPoint {
+        let display = imageDisplayRect
+        let active = activeImageRect
+        guard active.width > 0, active.height > 0 else { return display.origin }
+
+        let normX = (pt.x - active.minX) / active.width
+        let normY = (pt.y - active.minY) / active.height
+        return CGPoint(
+            x: display.minX + normX * display.width,
+            y: display.minY + normY * display.height
         )
     }
 
     private var hitToleranceInImagePixels: CGFloat {
         let display = imageDisplayRect
+        let active = activeImageRect
         guard display.width > 0 else { return 14.0 }
-        let pixelsPerPoint = CGFloat(baseImage.width) / display.width
+        let pixelsPerPoint = active.width / display.width
         return max(12.0, 10.0 * pixelsPerPoint)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if inlineTextField != nil {
+            updateInlineTextFieldLayout()
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
         let viewPt = convert(event.locationInWindow, from: nil)
         let imgPt = viewPointToImagePixel(viewPt)
+
+        if inlineTextField != nil {
+            commitInlineTextIfNeeded()
+        }
+
+        if activeTool == .crop {
+            handleCropMouseDown(imgPt: imgPt, clickCount: event.clickCount)
+            return
+        }
+
+        if activeTool == .text {
+            if selectedIndex != nil {
+                selectedIndex = nil
+                onSelectionChanged?(nil)
+            }
+            beginInlineTextEdit(atTopLeft: imgPt, existingIndex: nil, initialText: "")
+            return
+        }
 
         if let idx = selectedIndex, document.items.indices.contains(idx),
            let handle = document.items[idx].hitTestHandle(imgPt, tolerance: hitToleranceInImagePixels * 1.2)
@@ -230,6 +482,19 @@ final class AnnotatorCanvasView: NSView {
 
         if activeTool == .select {
             if let hit = document.hitTestIndex(at: imgPt, tolerance: hitToleranceInImagePixels) {
+                if event.clickCount == 2, case let .text(origin, content, fontSize, color, size) = document.items[hit] {
+                    selectedIndex = hit
+                    strokeStyle.color = color
+                    editingTextFontSize = fontSize
+                    textSizePresetIndex = fontSizePresetIndex(for: fontSize)
+                    onSelectionChanged?(document.items[hit])
+                    beginInlineTextEdit(
+                        atTopLeft: CGPoint(x: origin.x, y: origin.y + size.height),
+                        existingIndex: hit,
+                        initialText: content
+                    )
+                    return
+                }
                 selectedIndex = hit
                 dragBeforeSnapshot = document.items
                 dragOriginalItem = document.items[hit]
@@ -238,6 +503,8 @@ final class AnnotatorCanvasView: NSView {
                 isDraggingBlur = document.items[hit].isBlur
                 if let style = document.items[hit].style {
                     strokeStyle = style
+                } else if let c = document.items[hit].color {
+                    strokeStyle.color = c
                 }
                 onSelectionChanged?(document.items[hit])
             } else {
@@ -270,6 +537,11 @@ final class AnnotatorCanvasView: NSView {
         let viewPt = convert(event.locationInWindow, from: nil)
         let imgPt = viewPointToImagePixel(viewPt)
 
+        if activeTool == .crop {
+            handleCropMouseDragged(imgPt: imgPt)
+            return
+        }
+
         if let idx = selectedIndex, let orig = dragOriginalItem, let anchor = dragAnchor {
             if let handle = activeResizeHandle {
                 document.replaceWithoutUndo(at: idx, with: orig.resized(handle: handle, to: imgPt))
@@ -298,6 +570,11 @@ final class AnnotatorCanvasView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if activeTool == .crop {
+            handleCropMouseUp()
+            return
+        }
+
         if let before = dragBeforeSnapshot {
             document.commitUndoSnapshot(before)
             if isDraggingBlur {
@@ -319,7 +596,7 @@ final class AnnotatorCanvasView: NSView {
 
         let countBefore = document.items.count
         switch activeTool {
-        case .select:
+        case .select, .text, .crop:
             break
         case .line:
             if hypot(end.x - start.x, end.y - start.y) >= 3.0 {
@@ -363,6 +640,188 @@ final class AnnotatorCanvasView: NSView {
         onDocumentChanged?()
     }
 
+    private func handleCropMouseDown(imgPt: CGPoint, clickCount: Int) {
+        if let existing = pendingCropRect {
+            let tol = hitToleranceInImagePixels * 1.4
+            let corners: [(AnnotationItem.Handle, CGPoint)] = [
+                (.bottomLeft, CGPoint(x: existing.minX, y: existing.minY)),
+                (.bottomRight, CGPoint(x: existing.maxX, y: existing.minY)),
+                (.topLeft, CGPoint(x: existing.minX, y: existing.maxY)),
+                (.topRight, CGPoint(x: existing.maxX, y: existing.maxY)),
+            ]
+            for (handle, pt) in corners {
+                if hypot(imgPt.x - pt.x, imgPt.y - pt.y) <= tol {
+                    cropDragHandle = handle
+                    cropDragAnchor = imgPt
+                    cropDragOriginal = existing
+                    isDrawingNewCrop = false
+                    needsDisplay = true
+                    return
+                }
+            }
+            if existing.contains(imgPt) {
+                if clickCount == 2 {
+                    _ = commitPendingCrop()
+                    return
+                }
+                cropDragHandle = nil
+                cropDragAnchor = imgPt
+                cropDragOriginal = existing
+                isDrawingNewCrop = false
+                needsDisplay = true
+                return
+            }
+        }
+
+        isDrawingNewCrop = true
+        cropDragHandle = nil
+        cropDragAnchor = imgPt
+        cropDragOriginal = nil
+        pendingCropRect = CGRect(origin: imgPt, size: .zero)
+        onCropStateChanged?(true)
+        needsDisplay = true
+    }
+
+    private func handleCropMouseDragged(imgPt: CGPoint) {
+        let active = activeImageRect
+        let clampedPt = CGPoint(
+            x: min(max(imgPt.x, active.minX), active.maxX),
+            y: min(max(imgPt.y, active.minY), active.maxY)
+        )
+
+        if isDrawingNewCrop, let anchor = cropDragAnchor {
+            pendingCropRect = AnnotationRenderer.normalizedRect(from: anchor, to: clampedPt)
+            needsDisplay = true
+            return
+        }
+
+        guard let orig = cropDragOriginal, let anchor = cropDragAnchor else { return }
+
+        if let handle = cropDragHandle {
+            let fixed: CGPoint = switch handle {
+            case .bottomLeft: CGPoint(x: orig.maxX, y: orig.maxY)
+            case .bottomRight: CGPoint(x: orig.minX, y: orig.maxY)
+            case .topLeft: CGPoint(x: orig.maxX, y: orig.minY)
+            case .topRight: CGPoint(x: orig.minX, y: orig.minY)
+            case .start, .end: orig.origin
+            }
+            let raw = AnnotationRenderer.normalizedRect(from: fixed, to: clampedPt)
+            let w = max(16.0, raw.width)
+            let h = max(16.0, raw.height)
+            let x = min(max(raw.minX, active.minX), active.maxX - w)
+            let y = min(max(raw.minY, active.minY), active.maxY - h)
+            pendingCropRect = CGRect(x: x, y: y, width: w, height: h)
+        } else {
+            let dx = clampedPt.x - anchor.x
+            let dy = clampedPt.y - anchor.y
+            let x = min(max(orig.minX + dx, active.minX), active.maxX - orig.width)
+            let y = min(max(orig.minY + dy, active.minY), active.maxY - orig.height)
+            pendingCropRect = CGRect(x: x, y: y, width: orig.width, height: orig.height)
+        }
+        needsDisplay = true
+    }
+
+    private func handleCropMouseUp() {
+        isDrawingNewCrop = false
+        cropDragHandle = nil
+        cropDragAnchor = nil
+        cropDragOriginal = nil
+
+        if let crop = pendingCropRect, (crop.width < 16 || crop.height < 16) {
+            pendingCropRect = nil
+            onCropStateChanged?(false)
+        }
+        needsDisplay = true
+    }
+
+    private func beginInlineTextEdit(
+        atTopLeft topLeft: CGPoint,
+        existingIndex: Int?,
+        initialText: String
+    ) {
+        teardownInlineTextField()
+        editingTextOriginTopLeft = topLeft
+        editingExistingTextIndex = existingIndex
+        if existingIndex == nil {
+            editingTextFontSize = StrokeStyle.fontSizePresets[textSizePresetIndex]
+        }
+
+        let field = NSTextField(string: initialText)
+        field.isBordered = false
+        field.isBezeled = false
+        field.drawsBackground = true
+        field.backgroundColor = NSColor(white: 0.05, alpha: 0.55)
+        field.focusRingType = .none
+        field.wantsLayer = true
+        field.layer?.cornerRadius = 4
+        field.layer?.borderWidth = 1.0
+        field.layer?.borderColor = NSColor.systemBlue.withAlphaComponent(0.9).cgColor
+        field.textColor = nsColor(for: strokeStyle.color)
+        field.delegate = self
+        field.placeholderString = "Type text…"
+        addSubview(field)
+        inlineTextField = field
+
+        updateInlineTextFieldLayout()
+        window?.makeFirstResponder(field)
+        if let editor = field.currentEditor() {
+            editor.selectedRange = NSRange(location: initialText.count, length: 0)
+        }
+        needsDisplay = true
+    }
+
+    private func updateInlineTextFieldLayout() {
+        guard let field = inlineTextField, let topLeft = editingTextOriginTopLeft else { return }
+        let display = imageDisplayRect
+        let active = activeImageRect
+        guard active.width > 0 else { return }
+
+        let viewScale = display.width / active.width
+        let visualFontSize = max(10.0, editingTextFontSize * scaleFactor * viewScale)
+        field.font = NSFont.systemFont(ofSize: visualFontSize, weight: .bold)
+
+        let topLeftView = imagePixelToViewPoint(topLeft)
+        let sample = field.stringValue.isEmpty ? "Type text…" : field.stringValue
+        let textAttrs: [NSAttributedString.Key: Any] = [.font: field.font ?? NSFont.systemFont(ofSize: 16, weight: .bold)]
+        let measuredW = ceil((sample as NSString).size(withAttributes: textAttrs).width) + 18
+        let lineH = ceil(visualFontSize * 1.38) + 6
+
+        let maxAllowedW = max(80, display.maxX - topLeftView.x - 4)
+        let width = min(max(measuredW, 96), maxAllowedW)
+        let x = min(max(topLeftView.x, display.minX + 2), max(display.minX + 2, display.maxX - width - 2))
+        let y = min(max(topLeftView.y - lineH, display.minY + 2), max(display.minY + 2, display.maxY - lineH - 2))
+        field.frame = NSRect(x: round(x), y: round(y), width: round(width), height: round(lineH))
+    }
+
+    private func teardownInlineTextField() {
+        inlineTextField?.delegate = nil
+        inlineTextField?.removeFromSuperview()
+        inlineTextField = nil
+        editingTextOriginTopLeft = nil
+        editingExistingTextIndex = nil
+        window?.makeFirstResponder(self)
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        updateInlineTextFieldLayout()
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            commitInlineTextIfNeeded()
+            return true
+        }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            cancelInlineTextEdit()
+            return true
+        }
+        return false
+    }
+
+    private func nsColor(for color: AnnotationColor) -> NSColor {
+        NSColor(srgbRed: color.r, green: color.g, blue: color.b, alpha: color.a)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
 
@@ -370,6 +829,9 @@ final class AnnotatorCanvasView: NSView {
         ctx.fill(bounds)
 
         let display = imageDisplayRect
+        let active = activeImageRect
+        let scaleX = display.width / max(1, active.width)
+        let scaleY = display.height / max(1, active.height)
 
         ctx.saveGState()
         ctx.setShadow(offset: CGSize(width: 0, height: -2), blur: 10, color: NSColor.black.withAlphaComponent(0.45).cgColor)
@@ -378,21 +840,27 @@ final class AnnotatorCanvasView: NSView {
         ctx.restoreGState()
 
         ctx.saveGState()
-        ctx.interpolationQuality = .high
-        ctx.draw(cachedRasterWithBlurs, in: display)
-
         ctx.clip(to: display)
-        ctx.translateBy(x: display.origin.x, y: display.origin.y)
-        ctx.scaleBy(
-            x: display.width / CGFloat(baseImage.width),
-            y: display.height / CGFloat(baseImage.height)
+        ctx.interpolationQuality = .high
+        ctx.translateBy(
+            x: display.origin.x - active.minX * scaleX,
+            y: display.origin.y - active.minY * scaleY
+        )
+        ctx.scaleBy(x: scaleX, y: scaleY)
+
+        ctx.draw(
+            cachedRasterWithBlurs,
+            in: CGRect(x: 0, y: 0, width: baseImage.width, height: baseImage.height)
         )
 
-        AnnotationRenderer.drawVectorItems(document.items, in: ctx, scaleMultiplier: scaleFactor)
+        for (idx, item) in document.items.enumerated() {
+            if editingExistingTextIndex == idx { continue }
+            AnnotationRenderer.drawVectorItem(item, in: ctx, scaleMultiplier: scaleFactor)
+        }
 
         if let start = draftStart, let current = draftCurrent {
             switch activeTool {
-            case .select:
+            case .select, .text, .crop:
                 break
             case .line:
                 AnnotationRenderer.drawVectorItem(
@@ -425,7 +893,7 @@ final class AnnotatorCanvasView: NSView {
             }
         }
 
-        if let selected = selectedItem {
+        if let selected = selectedItem, editingExistingTextIndex != selectedIndex {
             if case .line = selected {
             } else if case .arrow = selected {
             } else {
@@ -437,9 +905,87 @@ final class AnnotatorCanvasView: NSView {
                     in: ctx
                 )
             }
-            drawSelectionHandles(for: selected.handles().map(\.point), in: ctx)
+            let handlePts = selected.handles().map(\.point)
+            if !handlePts.isEmpty {
+                drawSelectionHandles(for: handlePts, in: ctx)
+            }
         }
 
+        if let crop = pendingCropRect, crop.width >= 2, crop.height >= 2 {
+            drawCropOverlay(crop, inActiveRect: active, ctx: ctx)
+        }
+
+        ctx.restoreGState()
+
+        if let crop = pendingCropRect, crop.width >= 16, crop.height >= 16 {
+            drawCropDimensionPill(crop, ctx: ctx)
+        }
+    }
+
+    private func drawCropOverlay(_ crop: CGRect, inActiveRect active: CGRect, ctx: CGContext) {
+        let std = crop.standardized
+        ctx.saveGState()
+        let path = CGMutablePath()
+        path.addRect(active)
+        path.addRect(std)
+        ctx.addPath(path)
+        ctx.setFillColor(NSColor.black.withAlphaComponent(0.56).cgColor)
+        ctx.fillPath(using: .evenOdd)
+
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.92).cgColor)
+        ctx.setLineWidth(1.5 * scaleFactor)
+        ctx.stroke(std)
+
+        let arm = min(14.0 * scaleFactor, min(std.width, std.height) * 0.35)
+        ctx.setStrokeColor(NSColor.white.cgColor)
+        ctx.setLineWidth(3.0 * scaleFactor)
+        ctx.setLineCap(.square)
+
+        let corners: [(CGPoint, CGFloat, CGFloat)] = [
+            (CGPoint(x: std.minX, y: std.minY), 1, 1),
+            (CGPoint(x: std.maxX, y: std.minY), -1, 1),
+            (CGPoint(x: std.minX, y: std.maxY), 1, -1),
+            (CGPoint(x: std.maxX, y: std.maxY), -1, -1),
+        ]
+        for (pt, dx, dy) in corners {
+            ctx.move(to: CGPoint(x: pt.x + dx * arm, y: pt.y))
+            ctx.addLine(to: pt)
+            ctx.addLine(to: CGPoint(x: pt.x, y: pt.y + dy * arm))
+            ctx.strokePath()
+        }
+        ctx.restoreGState()
+    }
+
+    private func drawCropDimensionPill(_ crop: CGRect, ctx: CGContext) {
+        let std = crop.standardized
+        let topLeft = imagePixelToViewPoint(CGPoint(x: std.minX, y: std.maxY))
+        let labelText = "\(Int(round(std.width))) × \(Int(round(std.height)))"
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.95),
+        ]
+        let str = NSAttributedString(string: labelText, attributes: attrs)
+        let size = str.size()
+        let pillW = ceil(size.width) + 16
+        let pillH: CGFloat = 22
+        let pillX = min(max(topLeft.x, 12), bounds.width - pillW - 12)
+        let pillY = min(topLeft.y + 6, bounds.height - pillH - 8)
+        let pillRect = CGRect(x: round(pillX), y: round(pillY), width: pillW, height: pillH)
+
+        ctx.saveGState()
+        let pillPath = CGPath(roundedRect: pillRect, cornerWidth: pillH / 2, cornerHeight: pillH / 2, transform: nil)
+        ctx.addPath(pillPath)
+        ctx.setFillColor(NSColor(white: 0.08, alpha: 0.88).cgColor)
+        ctx.fillPath()
+        ctx.addPath(pillPath)
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.18).cgColor)
+        ctx.setLineWidth(0.75)
+        ctx.strokePath()
+
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        str.draw(at: CGPoint(x: pillRect.midX - size.width / 2, y: pillRect.midY - size.height / 2))
+        NSGraphicsContext.restoreGraphicsState()
         ctx.restoreGState()
     }
 

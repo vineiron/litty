@@ -264,8 +264,8 @@ final class SettingsWindowController: NSWindowController {
             ("Capture Area", "⌘ ⇧ 2"),
             ("Capture Screen", "⌘ ⇧ 1"),
             ("Capture Text (OCR)", "⌃ ⌥ ⌘ O"),
-            ("Annotator Tools", "V L A R D B · [ ]"),
-            ("Annotator Copy / Save", "Esc · ⌘ S"),
+            ("Annotator Tools", "V L A R D B T C, [ ]"),
+            ("Annotator Copy / Save", "Esc, ⌘ S"),
             ("Clean Mode Unlock", "Hold Esc (2.5s)"),
         ]
 

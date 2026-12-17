@@ -23,7 +23,9 @@ final class HardwareControlModule {
 
     private var pendingMutationCount: Int = 0
     private var statusClearWorkItem: DispatchWorkItem?
+    private var wakeResyncWorkItem: DispatchWorkItem?
     private var localLidDeadlineUptime: TimeInterval?
+    private var desiredBatteryLimitEnabled: Bool = false
 
     private(set) var state: HardwareControlState
     var onStateChanged: (() -> Void)?
@@ -81,6 +83,9 @@ final class HardwareControlModule {
             self.state.lidAwakeRemainingSeconds = computedRemaining
             self.state.fanManualEnabled = fanManual
             self.state.batteryLimitEnabled = batteryEnabled
+            if batteryEnabled {
+                self.desiredBatteryLimitEnabled = true
+            }
             if batteryEnabled && batteryLimit >= 50 && batteryLimit <= 95 {
                 self.state.batteryLimitPercent = batteryLimit
             }
@@ -119,6 +124,9 @@ final class HardwareControlModule {
 
     func uninstallHelper() {
         pendingMutationCount += 1
+        desiredBatteryLimitEnabled = false
+        wakeResyncWorkItem?.cancel()
+        wakeResyncWorkItem = nil
         Task { @MainActor [weak self] in
             guard let self else { return }
             let res = await self.xpcClient.unregisterDaemon()
@@ -221,6 +229,7 @@ final class HardwareControlModule {
         let clamped = min(max(limitPercent, 50), 95)
         let wasEnabled = state.batteryLimitEnabled
         state.batteryLimitPercent = clamped
+        desiredBatteryLimitEnabled = enabled
         if !enabled && !wasEnabled {
             onStateChanged?()
             return
@@ -241,14 +250,40 @@ final class HardwareControlModule {
             guard let self else { return }
             self.pendingMutationCount = max(0, self.pendingMutationCount - 1)
             self.state.batteryLimitEnabled = ok ? enabled : false
+            if !ok {
+                self.desiredBatteryLimitEnabled = false
+            }
             self.setStatusMessage(ok ? nil : msg)
             self.updateHeartbeatState()
             self.onStateChanged?()
         }
     }
 
+    func handleSystemWake() {
+        wakeResyncWorkItem?.cancel()
+        wakeResyncWorkItem = nil
+        refreshHelperStatus()
+        guard xpcClient.isDaemonEnabled else { return }
+
+        if desiredBatteryLimitEnabled {
+            let targetLimit = state.batteryLimitPercent
+            logger.notice("System woke from sleep; re-asserting Battery Charge Limit (\(targetLimit)%)")
+            setBatteryChargeLimit(enabled: true, limitPercent: targetLimit)
+            let delayed = DispatchWorkItem { [weak self] in
+                guard let self, self.desiredBatteryLimitEnabled, self.xpcClient.isDaemonEnabled else { return }
+                self.setBatteryChargeLimit(enabled: true, limitPercent: self.state.batteryLimitPercent)
+            }
+            wakeResyncWorkItem = delayed
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: delayed)
+        } else {
+            syncFromHelper()
+        }
+    }
+
     func shutdown() {
         statusClearWorkItem?.cancel()
+        wakeResyncWorkItem?.cancel()
+        desiredBatteryLimitEnabled = false
         if state.lidAwakeEnabled || state.fanManualEnabled || state.batteryLimitEnabled {
             logger.notice("Reverting active hardware overrides on Litty exit")
             xpcClient.revertAllOverridesSync()

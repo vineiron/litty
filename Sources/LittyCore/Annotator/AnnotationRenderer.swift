@@ -1,7 +1,46 @@
 import CoreGraphics
+import CoreText
 import Foundation
 
 public enum AnnotationRenderer {
+    public static func makeTextFont(fontSize: CGFloat, scaleMultiplier: CGFloat = 1.0) -> CTFont {
+        let base = CTFontCreateUIFontForLanguage(.system, fontSize * scaleMultiplier, nil)
+            ?? CTFontCreateWithName("HelveticaNeue-Medium" as CFString, fontSize * scaleMultiplier, nil)
+        return CTFontCreateCopyWithSymbolicTraits(base, 0, nil, .boldTrait, .boldTrait) ?? base
+    }
+
+    public static func measureText(
+        _ content: String,
+        fontSize: CGFloat,
+        scaleMultiplier: CGFloat = 1.0
+    ) -> CGSize {
+        let font = makeTextFont(fontSize: fontSize, scaleMultiplier: scaleMultiplier)
+        let ascent = CTFontGetAscent(font)
+        let descent = CTFontGetDescent(font)
+        let leading = CTFontGetLeading(font)
+        let lineHeight = ceil(ascent + descent + max(leading, fontSize * scaleMultiplier * 0.18))
+        let padX = ceil(4.0 * scaleMultiplier)
+        let padY = ceil(3.0 * scaleMultiplier)
+
+        let rawLines = content.components(separatedBy: .newlines)
+        let lines = rawLines.isEmpty ? [""] : rawLines
+        var maxWidth: CGFloat = 16.0 * scaleMultiplier
+
+        for line in lines {
+            let attr = CFAttributedStringCreate(
+                kCFAllocatorDefault,
+                line as CFString,
+                [kCTFontAttributeName: font] as CFDictionary
+            )!
+            let ctLine = CTLineCreateWithAttributedString(attr)
+            let w = CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))
+            maxWidth = max(maxWidth, ceil(w))
+        }
+
+        let totalHeight = lineHeight * CGFloat(lines.count)
+        return CGSize(width: maxWidth + padX * 2, height: totalHeight + padY * 2)
+    }
+
     public static func drawVectorItems(
         _ items: [AnnotationItem],
         in context: CGContext,
@@ -113,6 +152,38 @@ public enum AnnotationRenderer {
                 }
             }
             context.strokePath()
+
+        case let .text(origin, content, fontSize, color, size):
+            guard !content.isEmpty else { return }
+            let font = makeTextFont(fontSize: fontSize, scaleMultiplier: scaleMultiplier)
+            let ascent = CTFontGetAscent(font)
+            let descent = CTFontGetDescent(font)
+            let leading = CTFontGetLeading(font)
+            let lineHeight = ceil(ascent + descent + max(leading, fontSize * scaleMultiplier * 0.18))
+            let padX = ceil(4.0 * scaleMultiplier)
+            let padY = ceil(3.0 * scaleMultiplier)
+
+            let lines = content.components(separatedBy: .newlines)
+            let shadowColor = CGColor(red: 0, green: 0, blue: 0, alpha: 0.42)
+            context.setShadow(
+                offset: CGSize(width: 0, height: -1.0 * scaleMultiplier),
+                blur: 2.5 * scaleMultiplier,
+                color: shadowColor
+            )
+            context.textMatrix = .identity
+
+            let topY = origin.y + size.height - padY
+            for (index, line) in lines.enumerated() {
+                let attrs: [CFString: Any] = [
+                    kCTFontAttributeName: font,
+                    kCTForegroundColorAttributeName: color.cgColor,
+                ]
+                let attr = CFAttributedStringCreate(kCFAllocatorDefault, line as CFString, attrs as CFDictionary)!
+                let ctLine = CTLineCreateWithAttributedString(attr)
+                let baselineY = topY - ascent - CGFloat(index) * lineHeight
+                context.textPosition = CGPoint(x: origin.x + padX, y: baselineY)
+                CTLineDraw(ctLine, context)
+            }
         }
     }
 

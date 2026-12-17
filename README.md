@@ -25,7 +25,7 @@ Everything lives in one Icon-Only menu bar app. Workspace tools need **no root p
 | Module | Shortcut / Control | What it does |
 | :--- | :--- | :--- |
 | **Window Tiling** | `⌃⌥` + arrows / `↵` | Snap halves (`← → ↑ ↓`), simultaneous or chained quarters (`↑← ↑→ ↓← ↓→`), and fill/restore preserving your original window frame. |
-| **Screenshot & Annotator** | `⌘⇧2` Area, `⌘⇧1` Screen | Retina capture into a fast dark editor (`V` Select, `L` Line, `A` Arrow, `R` Rect, `D` Draw, `B` Blur). `Esc` copies PNG & closes; `⌘S` saves & closes. |
+| **Screenshot & Annotator** | `⌘⇧2` Area, `⌘⇧1` Screen | Retina capture into a fast dark editor (`V` Select, `L` Line, `A` Arrow, `R` Rect, `D` Draw, `B` Blur, `T` Text, `C` Crop). `Esc` copies PNG & closes; `⌘S` saves & closes. |
 | **Instant Vision OCR** | `⌃⌥⌘O` | Select any region on screen to run on-device Apple Vision OCR and copy text straight to clipboard. |
 | **Physical Clean Mode** | Popover → **Start** | Pure-black overlay locking keyboard, media keys, and trackpad for wiping. Hold `Esc` for `2.5s` to unlock (silent 5-minute failsafe). |
 | **Battery Charge Limit** *(opt-in)* | Draggable `60%–90%` slider | Caps charging with 5% sailing hysteresis and automatic MagSafe LED sync. |
@@ -74,7 +74,7 @@ git clone https://github.com/vineiron/litty.git
 cd litty
 
 swift test                # Run unit tests
-./scripts/bundle.sh prod  # Build Release bundle -> dist/Litty.app (2.0 MB)
+./scripts/bundle.sh prod  # Build Release bundle -> dist/Litty.app (2.1 MB)
 ./scripts/bundle.sh dev   # Build isolated Dev bundle -> dist/Litty Dev.app
 open "dist/Litty.app"
 ```

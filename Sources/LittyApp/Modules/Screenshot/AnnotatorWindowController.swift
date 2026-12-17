@@ -39,7 +39,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         let logicalH = CGFloat(captured.cgImage.height) / max(1.0, captured.scaleFactor)
 
         let toolbarHeight: CGFloat = 50
-        let targetW = min(max(logicalW + 32, 780), screenVisible.width * 0.88)
+        let targetW = min(max(logicalW + 32, 870), screenVisible.width * 0.90)
         let targetH = min(max(logicalH + toolbarHeight + 32, 380), screenVisible.height * 0.88)
 
         let window = AnnotatorWindow(
@@ -48,11 +48,11 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Litty — \(captured.cgImage.width) × \(captured.cgImage.height)"
+        window.title = "Litty (\(captured.cgImage.width) × \(captured.cgImage.height))"
         window.titlebarAppearsTransparent = true
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0.071, green: 0.075, blue: 0.086, alpha: 1)
-        window.minSize = NSSize(width: 740, height: 340)
+        window.minSize = NSSize(width: 830, height: 340)
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         let origin = NSPoint(
             x: round(screenVisible.midX - targetW / 2),
@@ -77,6 +77,14 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
         }
         canvasView.onToolChanged = { [weak self] tool in
             self?.highlightTool(tool)
+        }
+        canvasView.onCanvasSizeChanged = { [weak self] size in
+            self?.window?.title = "Litty (\(Int(round(size.width))) × \(Int(round(size.height))))"
+        }
+        canvasView.onCropStateChanged = { [weak self] hasCrop in
+            if hasCrop {
+                self?.showToast("Return to crop, Esc to cancel")
+            }
         }
         refreshToolbarState()
     }
@@ -162,7 +170,7 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             swatchStack.addArrangedSubview(btn)
         }
 
-        weightBar.toolTip = "Stroke Weight / Blur Strength ([ or ])"
+        weightBar.toolTip = "Stroke Weight / Text Size / Blur Strength ([ or ])"
 
         let copyPill = AnnotatorActionPill(title: "Copy", shortcut: "Esc", primary: false) { [weak self] in
             self?.handleCopyOnly()
@@ -223,6 +231,32 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     private func handleKeyEvent(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
 
+        if canvasView.isEditingText {
+            if event.keyCode == 53 && mods.isEmpty {
+                canvasView.cancelInlineTextEdit()
+                return true
+            }
+            if (event.keyCode == 36 || event.keyCode == 76) && mods.isEmpty {
+                canvasView.commitInlineTextIfNeeded()
+                return true
+            }
+            return false
+        }
+
+        if canvasView.hasPendingCrop {
+            if (event.keyCode == 36 || event.keyCode == 76) && mods.isEmpty {
+                if canvasView.commitPendingCrop() {
+                    let sz = canvasView.activeImageSize
+                    showToast("Cropped \(Int(round(sz.width))) × \(Int(round(sz.height)))")
+                }
+                return true
+            }
+            if event.keyCode == 53 && mods.isEmpty {
+                canvasView.cancelPendingCrop()
+                return true
+            }
+        }
+
         if event.keyCode == 53 && mods.isEmpty {
             copyAndClose()
             return true
@@ -264,6 +298,8 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             case "r", "4": selectTool(.rectangle); return true
             case "d", "5": selectTool(.freehand); return true
             case "b", "6": selectTool(.blur); return true
+            case "t", "7": selectTool(.text); return true
+            case "c", "8": selectTool(.crop); return true
             case "[": stepWeight(-1); return true
             case "]": stepWeight(+1); return true
             default: return false
@@ -274,8 +310,13 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func selectTool(_ tool: AnnotationTool) {
-        canvasView.activeTool = tool
+        canvasView.prepareToolSwitch(to: tool)
         highlightTool(tool)
+        if tool == .text {
+            weightBar.select(index: canvasView.textSizePresetIndex, notify: false)
+        } else if tool == .blur {
+            weightBar.select(index: canvasView.blurStrengthPresetIndex, notify: false)
+        }
     }
 
     private func highlightTool(_ tool: AnnotationTool) {
@@ -352,6 +393,9 @@ final class AnnotatorWindowController: NSWindowController, NSWindowDelegate {
             }
         } else if case let .blur(_, radius) = selected {
             weightBar.select(index: canvasView.blurPresetIndex(for: radius), notify: false)
+        } else if case let .text(_, _, fontSize, color, _) = selected {
+            highlightColor(color)
+            weightBar.select(index: canvasView.fontSizePresetIndex(for: fontSize), notify: false)
         }
     }
 
@@ -424,6 +468,8 @@ private final class AnnotatorToolPill: NSView {
         case .rectangle: "rectangle"
         case .freehand: "pencil.tip"
         case .blur: "drop.halffull"
+        case .text: "textformat"
+        case .crop: "crop"
         }
         let cfg = NSImage.SymbolConfiguration(pointSize: 11.5, weight: .medium)
         iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: tool.label)?

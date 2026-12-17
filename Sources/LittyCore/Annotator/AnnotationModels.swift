@@ -8,6 +8,8 @@ public enum AnnotationTool: String, Sendable, Equatable, CaseIterable {
     case rectangle
     case freehand
     case blur
+    case text
+    case crop
 
     public var label: String {
         switch self {
@@ -17,6 +19,8 @@ public enum AnnotationTool: String, Sendable, Equatable, CaseIterable {
         case .rectangle: "Rect"
         case .freehand: "Draw"
         case .blur: "Blur"
+        case .text: "Text"
+        case .crop: "Crop"
         }
     }
 
@@ -28,6 +32,8 @@ public enum AnnotationTool: String, Sendable, Equatable, CaseIterable {
         case .rectangle: "R"
         case .freehand: "D"
         case .blur: "B"
+        case .text: "T"
+        case .crop: "C"
         }
     }
 
@@ -39,6 +45,8 @@ public enum AnnotationTool: String, Sendable, Equatable, CaseIterable {
         case .rectangle: "4"
         case .freehand: "5"
         case .blur: "6"
+        case .text: "7"
+        case .crop: "8"
         }
     }
 
@@ -88,6 +96,7 @@ public struct StrokeStyle: Sendable, Equatable {
 
     public static let weightPresets: [CGFloat] = [2.0, 3.5, 6.0, 10.0]
     public static let blurRadiusPresets: [CGFloat] = [2.0, 3.5, 6.0, 10.0]
+    public static let fontSizePresets: [CGFloat] = [14.0, 18.0, 24.0, 34.0]
 }
 
 public enum AnnotationItem: Sendable, Equatable {
@@ -96,9 +105,15 @@ public enum AnnotationItem: Sendable, Equatable {
     case rectangle(rect: CGRect, style: StrokeStyle)
     case freehand(points: [CGPoint], style: StrokeStyle)
     case blur(rect: CGRect, radius: CGFloat)
+    case text(origin: CGPoint, content: String, fontSize: CGFloat, color: AnnotationColor, size: CGSize)
 
     public var isBlur: Bool {
         if case .blur = self { return true }
+        return false
+    }
+
+    public var isText: Bool {
+        if case .text = self { return true }
         return false
     }
 
@@ -106,6 +121,17 @@ public enum AnnotationItem: Sendable, Equatable {
         switch self {
         case let .line(_, _, s), let .arrow(_, _, s), let .rectangle(_, s), let .freehand(_, s):
             s
+        case .blur, .text:
+            nil
+        }
+    }
+
+    public var color: AnnotationColor? {
+        switch self {
+        case let .line(_, _, s), let .arrow(_, _, s), let .rectangle(_, s), let .freehand(_, s):
+            s.color
+        case let .text(_, _, _, c, _):
+            c
         case .blur:
             nil
         }
@@ -121,6 +147,8 @@ public enum AnnotationItem: Sendable, Equatable {
             .rectangle(rect: r, style: StrokeStyle(color: color, lineWidth: st.lineWidth))
         case let .freehand(pts, st):
             .freehand(points: pts, style: StrokeStyle(color: color, lineWidth: st.lineWidth))
+        case let .text(origin, content, fontSize, _, size):
+            .text(origin: origin, content: content, fontSize: fontSize, color: color, size: size)
         case .blur:
             self
         }
@@ -136,7 +164,7 @@ public enum AnnotationItem: Sendable, Equatable {
             .rectangle(rect: r, style: StrokeStyle(color: st.color, lineWidth: width))
         case let .freehand(pts, st):
             .freehand(points: pts, style: StrokeStyle(color: st.color, lineWidth: width))
-        case .blur:
+        case .blur, .text:
             self
         }
     }
@@ -147,6 +175,28 @@ public enum AnnotationItem: Sendable, Equatable {
             .blur(rect: r, radius: radius)
         default:
             self
+        }
+    }
+
+    public func withTextFontSize(_ fontSize: CGFloat, measuredSize: CGSize) -> AnnotationItem {
+        switch self {
+        case let .text(origin, content, _, color, oldSize):
+            let topY = origin.y + oldSize.height
+            let newOrigin = CGPoint(x: origin.x, y: topY - measuredSize.height)
+            return .text(origin: newOrigin, content: content, fontSize: fontSize, color: color, size: measuredSize)
+        default:
+            return self
+        }
+    }
+
+    public func withTextContent(_ content: String, measuredSize: CGSize) -> AnnotationItem {
+        switch self {
+        case let .text(origin, _, fontSize, color, oldSize):
+            let topY = origin.y + oldSize.height
+            let newOrigin = CGPoint(x: origin.x, y: topY - measuredSize.height)
+            return .text(origin: newOrigin, content: content, fontSize: fontSize, color: color, size: measuredSize)
+        default:
+            return self
         }
     }
 
@@ -163,6 +213,8 @@ public enum AnnotationItem: Sendable, Equatable {
             .freehand(points: pts.map(shift), style: st)
         case let .blur(r, radius):
             .blur(rect: r.offsetBy(dx: dx, dy: dy), radius: radius)
+        case let .text(origin, content, fontSize, color, size):
+            .text(origin: shift(origin), content: content, fontSize: fontSize, color: color, size: size)
         }
     }
 
@@ -195,6 +247,8 @@ public enum AnnotationItem: Sendable, Equatable {
                 (.topLeft, CGPoint(x: box.minX, y: box.maxY)),
                 (.topRight, CGPoint(x: box.maxX, y: box.maxY)),
             ]
+        case .text:
+            return []
         }
     }
 
@@ -245,6 +299,8 @@ public enum AnnotationItem: Sendable, Equatable {
                 )
             }
             return .freehand(points: scaled, style: st)
+        case .text:
+            return self
         }
     }
 
@@ -286,6 +342,8 @@ public enum AnnotationItem: Sendable, Equatable {
                 maxY = max(maxY, p.y)
             }
             return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        case let .text(origin, _, _, _, size):
+            return CGRect(origin: origin, size: size)
         }
     }
 
@@ -321,6 +379,9 @@ public enum AnnotationItem: Sendable, Equatable {
 
         case let .blur(r, _):
             return r.standardized.insetBy(dx: -4, dy: -4).contains(point)
+
+        case let .text(origin, _, _, _, size):
+            return CGRect(origin: origin, size: size).insetBy(dx: -6, dy: -6).contains(point)
         }
     }
 

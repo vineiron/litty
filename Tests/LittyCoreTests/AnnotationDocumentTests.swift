@@ -132,11 +132,69 @@ struct AnnotationDocumentTests {
             .arrow(start: CGPoint(x: 20, y: 40), end: CGPoint(x: 160, y: 160), style: StrokeStyle(color: .blue, lineWidth: 5)),
             .rectangle(rect: CGRect(x: 30, y: 50, width: 110, height: 80), style: StrokeStyle(color: .orange, lineWidth: 4)),
             .freehand(points: [CGPoint(x: 10, y: 180), CGPoint(x: 50, y: 140), CGPoint(x: 100, y: 190)], style: StrokeStyle(color: .green, lineWidth: 3)),
+            .text(
+                origin: CGPoint(x: 20, y: 120),
+                content: "Check this",
+                fontSize: 18,
+                color: .white,
+                size: AnnotationRenderer.measureText("Check this", fontSize: 18)
+            ),
         ]
 
         AnnotationRenderer.drawVectorItems(items, in: ctx)
         let image = try #require(ctx.makeImage())
         #expect(image.width == width)
         #expect(image.height == height)
+    }
+
+    @Test func `Text annotations measure, recolor, resize, hit-test, and translate cleanly`() {
+        let initialSize = AnnotationRenderer.measureText("Hello Litty", fontSize: 18)
+        #expect(initialSize.width > 30)
+        #expect(initialSize.height > 16)
+
+        let text = AnnotationItem.text(
+            origin: CGPoint(x: 40, y: 60),
+            content: "Hello Litty",
+            fontSize: 18,
+            color: .red,
+            size: initialSize
+        )
+        #expect(text.isText)
+        #expect(text.color == .red)
+        #expect(text.hitTest(CGPoint(x: 50, y: 70)))
+        #expect(!text.hitTest(CGPoint(x: 500, y: 500)))
+
+        let recolored = text.withColor(.blue)
+        #expect(recolored.color == .blue)
+
+        let largerSize = AnnotationRenderer.measureText("Hello Litty", fontSize: 34)
+        #expect(largerSize.height > initialSize.height)
+        let resized = text.withTextFontSize(34, measuredSize: largerSize)
+        #expect(resized.boundingBox.size == largerSize)
+
+        let moved = text.translated(dx: 25, dy: -10)
+        #expect(moved.boundingBox.origin == CGPoint(x: 65, y: 50))
+    }
+
+    @Test func `Crop rect participates in undo, redo, and safe image clamping`() {
+        var doc = AnnotationDocument()
+        let fullSize = CGSize(width: 1000, height: 600)
+        #expect(doc.effectiveCropRect(imageSize: fullSize) == CGRect(x: 0, y: 0, width: 1000, height: 600))
+
+        doc.setCropRect(CGRect(x: 100, y: 50, width: 500, height: 300))
+        #expect(doc.canUndo)
+        #expect(doc.effectiveCropRect(imageSize: fullSize) == CGRect(x: 100, y: 50, width: 500, height: 300))
+
+        let didUndo = doc.undo()
+        #expect(didUndo)
+        #expect(doc.cropRect == nil)
+        #expect(doc.effectiveCropRect(imageSize: fullSize) == CGRect(x: 0, y: 0, width: 1000, height: 600))
+
+        let didRedo = doc.redo()
+        #expect(didRedo)
+        #expect(doc.effectiveCropRect(imageSize: fullSize) == CGRect(x: 100, y: 50, width: 500, height: 300))
+
+        doc.setCropRect(CGRect(x: -50, y: 10, width: 2000, height: 100))
+        #expect(doc.effectiveCropRect(imageSize: fullSize) == CGRect(x: 0, y: 10, width: 1000, height: 100))
     }
 }

@@ -195,7 +195,7 @@ final class SafetyWatchdog: @unchecked Sendable {
             }
 
             let snap = telemetryReader.readSnapshot()
-            let applyRes = applyBatteryPolicy(battery: snap.battery)
+            let applyRes = applyBatteryPolicy(battery: snap.battery, forceApply: enabled)
             if enabled && !applyRes.ok {
                 batteryPolicy = BatteryLimitPolicy(isEnabled: false)
                 removeBatteryMarker()
@@ -318,14 +318,18 @@ final class SafetyWatchdog: @unchecked Sendable {
         updateTimerState()
     }
 
-    private func applyBatteryPolicy(battery: BatterySnapshot?) -> (ok: Bool, message: String) {
-        guard let pct = battery?.chargePercent else {
+    private func applyBatteryPolicy(
+        battery: BatterySnapshot?,
+        forceApply: Bool = false
+    ) -> (ok: Bool, message: String) {
+        guard let battery else {
             return (false, "Battery telemetry unavailable")
         }
 
         let action = batteryPolicy.evaluate(
-            currentChargePercent: pct,
-            isCurrentlyInhibited: isChargingInhibited
+            currentChargePercent: battery.chargePercent,
+            isCurrentlyInhibited: isChargingInhibited,
+            isHardwareCharging: battery.isCharging
         )
 
         switch action {
@@ -350,6 +354,12 @@ final class SafetyWatchdog: @unchecked Sendable {
             return res
 
         case .keepCurrent:
+            if forceApply && batteryPolicy.isEnabled {
+                let res = smcController.setChargingInhibited(isChargingInhibited)
+                if !res.ok {
+                    return res
+                }
+            }
             if let led = batteryPolicy.desiredLEDMode(isChargingInhibited: isChargingInhibited) {
                 smcController.setMagSafeLED(led)
             }

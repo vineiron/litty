@@ -13,6 +13,14 @@ struct BatteryChargePolicyTests {
 
         #expect(policy.evaluate(currentChargePercent: 80, isCurrentlyInhibited: true) == .keepCurrent)
 
+        #expect(
+            policy.evaluate(
+                currentChargePercent: 80,
+                isCurrentlyInhibited: true,
+                isHardwareCharging: true
+            ) == .inhibitCharging
+        )
+
         #expect(policy.evaluate(currentChargePercent: 77, isCurrentlyInhibited: true) == .keepCurrent)
 
         #expect(policy.evaluate(currentChargePercent: 75, isCurrentlyInhibited: true) == .allowCharging)

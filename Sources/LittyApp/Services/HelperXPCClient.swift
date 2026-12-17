@@ -32,6 +32,7 @@ final class HelperXPCClient {
     private var activeOverrideActivity: NSObjectProtocol?
     private nonisolated(unsafe) var wakeObserver: NSObjectProtocol?
     var onHeartbeatTick: (() -> Void)?
+    var onSystemWake: (() -> Void)?
 
     init() {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -40,8 +41,11 @@ final class HelperXPCClient {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.heartbeatTimer != nil else { return }
-                self.sendHeartbeat()
+                guard let self else { return }
+                if self.heartbeatTimer != nil {
+                    self.sendHeartbeat()
+                }
+                self.onSystemWake?()
             }
         }
     }

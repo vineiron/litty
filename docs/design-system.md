@@ -99,7 +99,7 @@
 - **Shortcuts & Safety:** Clean SF Pro reference table and hardware safety contract.
 
 ### C. Screenshot Annotator (`AnnotatorWindowController.swift`)
-- 100% unified dark frosted HUD bar over seamless `#121316` canvas: monochrome active white tool pills (`V L A R D B`), ringed swatches, unified dark `S M L XL` bar, unified dark Undo/Redo/Delete icon pills, `Copy Esc`, and solid white `Save ⌘S`. Every control fires on `mouseUp` inside bounds with `0.965` tactile press scale.
+- 100% unified dark frosted HUD bar over seamless `#121316` canvas: monochrome active white tool pills (`V L A R D B T C`), ringed swatches, unified dark `S M L XL` bar, unified dark Undo/Redo/Delete icon pills, `Copy Esc`, and solid white `Save ⌘S`. Every control fires on `mouseUp` inside bounds with `0.965` tactile press scale.
 
 ### D. Physical Clean Mode Overlay (`CleanOverlayWindow.swift`)
 - Pure `#000000` full-screen overlay with centered **I-1** progress ring, `Clean Mode`, `Keyboard & trackpad locked`, and `Hold Esc for 2.5s to unlock` (`Unlocking…` while holding), backed by a silent 5-minute tap-thread safety failsafe.

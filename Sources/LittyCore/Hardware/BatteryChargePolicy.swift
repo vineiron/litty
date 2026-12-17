@@ -37,14 +37,15 @@ public struct BatteryLimitPolicy: Sendable, Equatable {
 
     public func evaluate(
         currentChargePercent: Int,
-        isCurrentlyInhibited: Bool
+        isCurrentlyInhibited: Bool,
+        isHardwareCharging: Bool = false
     ) -> BatteryChargeAction {
         guard isEnabled, limitPercent < 100 else {
             return isCurrentlyInhibited ? .allowCharging : .keepCurrent
         }
 
         if currentChargePercent >= limitPercent {
-            return isCurrentlyInhibited ? .keepCurrent : .inhibitCharging
+            return (isCurrentlyInhibited && !isHardwareCharging) ? .keepCurrent : .inhibitCharging
         }
 
         if currentChargePercent <= resumePercent {

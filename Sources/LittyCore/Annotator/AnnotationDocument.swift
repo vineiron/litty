@@ -2,13 +2,20 @@ import CoreGraphics
 import Foundation
 
 public struct AnnotationDocument: Sendable, Equatable {
+    private struct Snapshot: Sendable, Equatable {
+        var items: [AnnotationItem]
+        var cropRect: CGRect?
+    }
+
     public private(set) var items: [AnnotationItem] = []
-    private var undoStack: [[AnnotationItem]] = []
-    private var redoStack: [[AnnotationItem]] = []
+    public private(set) var cropRect: CGRect?
+    private var undoStack: [Snapshot] = []
+    private var redoStack: [Snapshot] = []
     private let maxHistory: Int
 
-    public init(items: [AnnotationItem] = [], maxHistory: Int = 100) {
+    public init(items: [AnnotationItem] = [], cropRect: CGRect? = nil, maxHistory: Int = 100) {
         self.items = items
+        self.cropRect = cropRect
         self.maxHistory = maxHistory
     }
 
@@ -24,6 +31,14 @@ public struct AnnotationDocument: Sendable, Equatable {
         }
     }
 
+    public func effectiveCropRect(imageSize: CGSize) -> CGRect {
+        let full = CGRect(origin: .zero, size: imageSize)
+        guard let cropRect else { return full }
+        let clamped = cropRect.standardized.intersection(full).integral
+        guard clamped.width >= 16, clamped.height >= 16 else { return full }
+        return clamped
+    }
+
     public func hitTestIndex(at point: CGPoint, tolerance: CGFloat = 14.0) -> Int? {
         for index in stride(from: items.count - 1, through: 0, by: -1) {
             if items[index].hitTest(point, tolerance: tolerance) {
@@ -31,6 +46,14 @@ public struct AnnotationDocument: Sendable, Equatable {
             }
         }
         return nil
+    }
+
+    public mutating func setCropRect(_ newCropRect: CGRect?) {
+        let normalized = newCropRect?.standardized.integral
+        guard normalized != cropRect else { return }
+        pushUndoSnapshot()
+        cropRect = normalized
+        redoStack.removeAll()
     }
 
     public mutating func append(_ item: AnnotationItem) {
@@ -53,7 +76,7 @@ public struct AnnotationDocument: Sendable, Equatable {
 
     public mutating func commitUndoSnapshot(_ previousItems: [AnnotationItem]) {
         guard previousItems != items else { return }
-        undoStack.append(previousItems)
+        undoStack.append(Snapshot(items: previousItems, cropRect: cropRect))
         if undoStack.count > maxHistory {
             undoStack.removeFirst(undoStack.count - maxHistory)
         }
@@ -72,28 +95,31 @@ public struct AnnotationDocument: Sendable, Equatable {
     @discardableResult
     public mutating func undo() -> Bool {
         guard let previous = undoStack.popLast() else { return false }
-        redoStack.append(items)
-        items = previous
+        redoStack.append(Snapshot(items: items, cropRect: cropRect))
+        items = previous.items
+        cropRect = previous.cropRect
         return true
     }
 
     @discardableResult
     public mutating func redo() -> Bool {
         guard let next = redoStack.popLast() else { return false }
-        undoStack.append(items)
-        items = next
+        undoStack.append(Snapshot(items: items, cropRect: cropRect))
+        items = next.items
+        cropRect = next.cropRect
         return true
     }
 
     public mutating func clearAll() {
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty || cropRect != nil else { return }
         pushUndoSnapshot()
         items.removeAll()
+        cropRect = nil
         redoStack.removeAll()
     }
 
     private mutating func pushUndoSnapshot() {
-        undoStack.append(items)
+        undoStack.append(Snapshot(items: items, cropRect: cropRect))
         if undoStack.count > maxHistory {
             undoStack.removeFirst(undoStack.count - maxHistory)
         }
