@@ -135,7 +135,7 @@ jobs:
         run: |
           DISCLAIMER="Disclaimer: Opt-in hardware controls (SMC battery/fan writes and pmset sleep overrides) are provided \"AS IS\", without warranty of any kind under the MIT License, at your own risk."
           if [[ "$SIGNED" != "true" ]]; then
-            NOTES="Built with ad-hoc signing (no Developer ID certificate configured). Hardware Helper registration via SMAppService requires building locally with a Keychain signing certificate. See README.md."$'\n\n'"${DISCLAIMER}"
+            NOTES=$'Built with ad-hoc signing (no Developer ID certificate configured).\n\nAfter dragging `Litty.app` to `/Applications`, clear the macOS quarantine attribute once:\n```bash\nxattr -cr /Applications/Litty.app\n```\nAll unprivileged Workspace tools work immediately. Opt-in `SMAppService` Hardware Helper registration (Battery Charge Limit, Fan Control, Lid-Closed Awake) requires building locally with a Keychain signing certificate. See `README.md`.\n\n'"${DISCLAIMER}"
           else
             NOTES="${DISCLAIMER}"
           fi

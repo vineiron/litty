@@ -65,21 +65,36 @@ Full privilege boundaries and XPC caller verification are documented in [`SECURI
 
 ---
 
-## Build from Source
+## Install
 
-Requires **macOS 14.0+** (Apple Silicon; Intel untested) and **Swift 6.2+** (Xcode Command Line Tools).
+Requires **macOS 14.0+** (Apple Silicon; Intel untested).
+
+### Prebuilt Release (Workspace Tools)
+
+Download the latest `.dmg` or `.zip` from [GitHub Releases](https://github.com/vineiron/litty/releases/latest), drag `Litty.app` to `/Applications`, and clear the macOS quarantine attribute once (required for ad-hoc signed builds without Apple notarization):
+
+```bash
+xattr -cr /Applications/Litty.app
+open /Applications/Litty.app
+```
+
+> **Note:** Prebuilt GitHub Releases are ad-hoc signed (`-`). All unprivileged Workspace tools (Window Tiling, Screenshot & Annotator, Vision OCR, Clean Mode) work immediately. To enable the opt-in `SMAppService` Hardware Helper (Battery Charge Limit, Fan Speed Control, Lid-Closed Awake), build locally below with a Keychain Code Signing certificate.
+
+### Build from Source (Full Features)
+
+Requires **Swift 6.2+** (Xcode Command Line Tools).
 
 ```bash
 git clone https://github.com/vineiron/litty.git
 cd litty
 
-swift test                # Run unit tests
-./scripts/bundle.sh prod  # Build Release bundle -> dist/Litty.app (2.3 MB)
-./scripts/bundle.sh dev   # Build isolated Dev bundle -> dist/Litty Dev.app
-open "dist/Litty.app"
+swift test                                       # Run unit tests
+./scripts/bundle.sh prod                         # Build Release bundle -> dist/Litty.app (2.3 MB)
+ditto "dist/Litty.app" "/Applications/Litty.app" # Install to /Applications
+open "/Applications/Litty.app"
 ```
 
-> **Signing note:** Unprivileged modules work with ad-hoc signing (`-`). Registering the opt-in `SMAppService` Hardware Helper requires a Keychain Code Signing identity (`Apple Development`, `Developer ID Application`, or a local Code Signing certificate), which `scripts/bundle.sh` auto-detects. For Developer ID notarization, see [`scripts/notarize.sh`](scripts/notarize.sh).
+> **Signing note:** Unprivileged modules work with ad-hoc signing (`-`). Registering the opt-in `SMAppService` Hardware Helper requires a Keychain Code Signing identity (`Apple Development`, `Developer ID Application`, or a local self-signed Code Signing certificate), which `scripts/bundle.sh` auto-detects. For isolated development alongside your daily driver, use `./scripts/bundle.sh dev`. For Developer ID notarization, see [`scripts/notarize.sh`](scripts/notarize.sh).
 
 ---
 

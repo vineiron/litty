@@ -39,13 +39,23 @@ APP_BUNDLE="${OUT_DIR}/${APP_NAME}"
 # 2. Otherwise auto-detect Developer ID (prod) or Apple Development cert in Keychain.
 # 3. Fall back cleanly to ad-hoc "-" (works in sandbox/CI/open-source builds without certs).
 SIGN_IDENTITY="${LITTY_SIGN_IDENTITY:-}"
+IS_DEVELOPER_ID=false
+if [[ "${SIGN_IDENTITY}" == Developer\ ID* ]]; then
+    IS_DEVELOPER_ID=true
+fi
 if [[ -z "${SIGN_IDENTITY}" ]]; then
     IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null || true)"
     if [[ "${CHANNEL}" == "prod" ]]; then
         SIGN_IDENTITY="$(echo "${IDENTITIES}" | grep "Developer ID Application" | head -n 1 | awk '{print $2}' || true)"
+        if [[ -n "${SIGN_IDENTITY}" ]]; then
+            IS_DEVELOPER_ID=true
+        fi
     fi
     if [[ -z "${SIGN_IDENTITY}" ]]; then
         SIGN_IDENTITY="$(echo "${IDENTITIES}" | grep "Apple Development" | head -n 1 | awk '{print $2}' || true)"
+    fi
+    if [[ -z "${SIGN_IDENTITY}" ]]; then
+        SIGN_IDENTITY="$(echo "${IDENTITIES}" | grep -E '^[[:space:]]*[0-9]+\)' | head -n 1 | awk '{print $2}' || true)"
     fi
     if [[ -z "${SIGN_IDENTITY}" ]]; then
         SIGN_IDENTITY="-"
@@ -85,7 +95,7 @@ if [[ "${SIGN_IDENTITY}" == "-" ]]; then
     codesign --force --sign - --identifier "${APP_ID}" --entitlements "${ROOT_DIR}/Resources/Litty.entitlements" "${APP_BUNDLE}"
 else
     EXTRA_FLAGS=()
-    if [[ "${SIGN_IDENTITY}" == Developer\ ID* ]]; then
+    if [[ "${IS_DEVELOPER_ID}" == "true" ]]; then
         EXTRA_FLAGS+=(--timestamp)
     fi
     codesign --force --options runtime ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"} --sign "${SIGN_IDENTITY}" --identifier "${HELPER_ID}" --entitlements "${ROOT_DIR}/Resources/LittyHelper.entitlements" "${APP_BUNDLE}/Contents/Resources/LittyHelper"
