@@ -2,21 +2,29 @@ import AppKit
 import LittyCore
 
 final class MenuBarController: NSObject, NSPopoverDelegate {
+    private enum IconVisualState: Equatable {
+        case idle
+        case dotCue(dark: Bool)
+        case lidAwake
+    }
+
     private let statusItem: NSStatusItem
     private let popover: NSPopover
     private let dashboardVC: DashboardViewController
 
     private let readTelemetry: () -> HardwareTelemetry?
-    private let readPermissions: () -> PermissionSnapshot?
     private let readWindowTilingState: () -> (enabledInConfig: Bool, isTapActive: Bool)
     private let readScreenshotEnabled: () -> Bool
     private let readHardwareControlState: () -> HardwareControlState?
     private let readAvailableUpdateVersion: () -> String?
+    private let onSyncHardwareState: () -> Void
     private let onPopoverOpened: () -> Void
 
     private let defaultBrandImage: NSImage
     private let lidAwakeBrandImage: NSImage
-    private var isLidAwakeIconActive: Bool = false
+    private let dotCueDarkImage: NSImage
+    private let dotCueLightImage: NSImage
+    private var lastIconState: IconVisualState = .idle
 
     private var pollTimer: Timer?
     private var outsideClickMonitor: Any?
@@ -24,13 +32,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     init(
         readTelemetry: @escaping () -> HardwareTelemetry?,
-        readPermissions: @escaping () -> PermissionSnapshot?,
         readWindowTilingState: @escaping () -> (enabledInConfig: Bool, isTapActive: Bool),
         readScreenshotEnabled: @escaping () -> Bool,
         readHardwareControlState: @escaping () -> HardwareControlState?,
         readAvailableUpdateVersion: @escaping () -> String?,
+        onSyncHardwareState: @escaping () -> Void,
         onToggleWindowTiling: @escaping (Bool) -> Void,
-        onToggleScreenshotHotkeys: @escaping (Bool) -> Void,
+        onToggleCapture: @escaping (Bool) -> Void,
         onCaptureScreenshot: @escaping (ScreenshotModule.CaptureKind) -> Void,
         onStartCleanMode: @escaping () -> Void,
         onEnableHelper: @escaping () -> Void,
@@ -38,6 +46,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         onSetFansAuto: @escaping () -> Void,
         onSetFansManual: @escaping (Double, [FanSnapshot]) -> Void,
         onToggleLidAwake: @escaping (Bool, Int) -> Void,
+        onDismissSafetyEvent: @escaping () -> Void,
         onOpenAccessibilitySettings: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
         onOpenUpdate: @escaping () -> Void,
@@ -45,29 +54,42 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         onQuit: @escaping () -> Void
     ) {
         self.readTelemetry = readTelemetry
-        self.readPermissions = readPermissions
         self.readWindowTilingState = readWindowTilingState
         self.readScreenshotEnabled = readScreenshotEnabled
         self.readHardwareControlState = readHardwareControlState
         self.readAvailableUpdateVersion = readAvailableUpdateVersion
+        self.onSyncHardwareState = onSyncHardwareState
         self.onPopoverOpened = onPopoverOpened
 
         let channelName = LittyChannel.currentMainBundle.displayName
+        let amber = NSColor(red: 1.0, green: 0.624, blue: 0.039, alpha: 1.0)
         self.defaultBrandImage = LittyTheme.makeBrandTemplateImage(
             pointSize: 17,
             accessibilityDescription: channelName
         )
         self.lidAwakeBrandImage = LittyTheme.makeBrandTintedImage(
             pointSize: 17,
-            color: NSColor(red: 1.0, green: 0.624, blue: 0.039, alpha: 1.0),
-            accessibilityDescription: "\(channelName) — Lid-Closed Awake Active"
+            color: amber,
+            accessibilityDescription: "\(channelName): Lid-Closed Awake Active"
+        )
+        self.dotCueDarkImage = LittyTheme.makeBrandTintedImage(
+            pointSize: 17,
+            color: NSColor.white.withAlphaComponent(0.95),
+            dotColor: amber,
+            accessibilityDescription: "\(channelName): Safety Cutoff Notice"
+        )
+        self.dotCueLightImage = LittyTheme.makeBrandTintedImage(
+            pointSize: 17,
+            color: NSColor.black.withAlphaComponent(0.88),
+            dotColor: NSColor(red: 0.78, green: 0.42, blue: 0.0, alpha: 1.0),
+            accessibilityDescription: "\(channelName): Safety Cutoff Notice"
         )
 
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         self.popover = NSPopover()
         self.dashboardVC = DashboardViewController(
             onToggleWindowTiling: onToggleWindowTiling,
-            onToggleScreenshotHotkeys: onToggleScreenshotHotkeys,
+            onToggleCapture: onToggleCapture,
             onCaptureScreenshot: onCaptureScreenshot,
             onStartCleanMode: onStartCleanMode,
             onEnableHelper: onEnableHelper,
@@ -75,6 +97,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             onSetFansAuto: onSetFansAuto,
             onSetFansManual: onSetFansManual,
             onToggleLidAwake: onToggleLidAwake,
+            onDismissSafetyEvent: onDismissSafetyEvent,
             onOpenAccessibilitySettings: onOpenAccessibilitySettings,
             onOpenSettings: onOpenSettings,
             onOpenUpdate: onOpenUpdate,
@@ -93,6 +116,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
+        onSyncHardwareState()
         refreshNow()
         startTimerIfNeeded()
     }
@@ -121,7 +145,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func configurePopover() {
-        popover.contentSize = NSSize(width: LittyTheme.popoverWidth, height: 396)
+        popover.contentSize = NSSize(width: LittyTheme.popoverWidth, height: 368)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
@@ -139,6 +163,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             NSApp.activate()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
+            onSyncHardwareState()
             refreshNow()
             startTimerIfNeeded()
         }
@@ -189,6 +214,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         guard pollTimer == nil else { return }
         let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.onSyncHardwareState()
                 self?.refreshNow()
             }
         }
@@ -204,13 +230,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     func refreshNow() {
         let hwState = readHardwareControlState()
-        updateStatusBarIcon(lidAwakeActive: hwState?.lidAwakeEnabled == true)
+        updateStatusBarIcon(hardwareControl: hwState)
 
         guard popover.isShown, let snapshot = readTelemetry() else { return }
         let tilingState = readWindowTilingState()
         dashboardVC.update(
             telemetry: snapshot,
-            permissions: readPermissions(),
             windowTilingEnabled: tilingState.enabledInConfig,
             windowTilingActive: tilingState.isTapActive,
             screenshotHotkeysEnabled: readScreenshotEnabled(),
@@ -219,9 +244,26 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         )
     }
 
-    private func updateStatusBarIcon(lidAwakeActive: Bool) {
-        guard lidAwakeActive != isLidAwakeIconActive else { return }
-        isLidAwakeIconActive = lidAwakeActive
-        statusItem.button?.image = lidAwakeActive ? lidAwakeBrandImage : defaultBrandImage
+    private func updateStatusBarIcon(hardwareControl: HardwareControlState?) {
+        let target: IconVisualState
+        if hardwareControl?.lidAwakeEnabled == true {
+            target = .lidAwake
+        } else if hardwareControl?.hasUnacknowledgedSafetyEvent == true {
+            let dark = LittyTheme.isDark(statusItem.button?.effectiveAppearance)
+            target = .dotCue(dark: dark)
+        } else {
+            target = .idle
+        }
+
+        guard target != lastIconState else { return }
+        lastIconState = target
+        switch target {
+        case .idle:
+            statusItem.button?.image = defaultBrandImage
+        case .lidAwake:
+            statusItem.button?.image = lidAwakeBrandImage
+        case let .dotCue(dark):
+            statusItem.button?.image = dark ? dotCueDarkImage : dotCueLightImage
+        }
     }
 }

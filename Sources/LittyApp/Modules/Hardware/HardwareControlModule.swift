@@ -12,7 +12,11 @@ struct HardwareControlState: Equatable {
     var fanManualPercent: Double
     var batteryLimitEnabled: Bool
     var batteryLimitPercent: Int
+    var persistentHelperMessage: String?
     var statusMessage: String?
+    var lastSafetyEventMessage: String?
+    var lastSafetyEventTimestamp: Date?
+    var hasUnacknowledgedSafetyEvent: Bool
 }
 
 final class HardwareControlModule {
@@ -25,7 +29,8 @@ final class HardwareControlModule {
     private var statusClearWorkItem: DispatchWorkItem?
     private var wakeResyncWorkItem: DispatchWorkItem?
     private var localLidDeadlineUptime: TimeInterval?
-    private var desiredBatteryLimitEnabled: Bool = false
+    private var desiredBatteryLimitEnabled: Bool
+    private var lastSeenSafetyEventTimestamp: Double = 0
 
     private(set) var state: HardwareControlState
     var onStateChanged: (() -> Void)?
@@ -38,6 +43,7 @@ final class HardwareControlModule {
         self.xpcClient = xpcClient
         self.permissionManager = permissionManager
         self.safetyLimits = config.safetyLimits
+        self.desiredBatteryLimitEnabled = config.batteryLimitEnabled
         self.state = HardwareControlState(
             helperStatus: xpcClient.daemonStatus,
             lidAwakeEnabled: false,
@@ -47,15 +53,34 @@ final class HardwareControlModule {
             fanManualPercent: 40.0,
             batteryLimitEnabled: false,
             batteryLimitPercent: config.batteryLimitPercent,
-            statusMessage: nil
+            persistentHelperMessage: nil,
+            statusMessage: nil,
+            lastSafetyEventMessage: nil,
+            lastSafetyEventTimestamp: nil,
+            hasUnacknowledgedSafetyEvent: false
         )
         self.xpcClient.onHeartbeatTick = { [weak self] in
             self?.syncFromHelper()
         }
     }
 
+    func applyStandingPreferencesOnLaunch() {
+        refreshHelperStatus()
+        guard xpcClient.isDaemonEnabled else { return }
+        if desiredBatteryLimitEnabled {
+            logger.notice("Restoring standing Battery Charge Limit (\(self.state.batteryLimitPercent)%) on launch")
+            setBatteryChargeLimit(enabled: true, limitPercent: state.batteryLimitPercent)
+        } else {
+            syncFromHelper()
+        }
+    }
+
     func refreshHelperStatus() {
-        state.helperStatus = xpcClient.daemonStatus
+        let newStatus = xpcClient.daemonStatus
+        state.helperStatus = newStatus
+        if newStatus == .enabled {
+            state.persistentHelperMessage = nil
+        }
     }
 
     func syncFromHelper() {
@@ -63,6 +88,9 @@ final class HardwareControlModule {
         guard xpcClient.isDaemonEnabled, pendingMutationCount == 0 else { return }
         xpcClient.getHelperStatus { [weak self] lidAwake, fanManual, batteryEnabled, batteryLimit, _ in
             guard let self, self.pendingMutationCount == 0 else { return }
+            let wasLidAwake = self.state.lidAwakeEnabled
+            let wasFanManual = self.state.fanManualEnabled
+
             let computedRemaining: Int
             if !lidAwake {
                 self.localLidDeadlineUptime = nil
@@ -72,6 +100,7 @@ final class HardwareControlModule {
             } else {
                 computedRemaining = -1
             }
+
             let oldMin = (self.state.lidAwakeRemainingSeconds + 59) / 60
             let newMin = (computedRemaining + 59) / 60
             let changed =
@@ -79,6 +108,7 @@ final class HardwareControlModule {
                 || oldMin != newMin
                 || self.state.fanManualEnabled != fanManual
                 || self.state.batteryLimitEnabled != batteryEnabled
+
             self.state.lidAwakeEnabled = lidAwake
             self.state.lidAwakeRemainingSeconds = computedRemaining
             self.state.fanManualEnabled = fanManual
@@ -93,6 +123,11 @@ final class HardwareControlModule {
             if changed {
                 self.onStateChanged?()
             }
+
+            if (wasLidAwake && !lidAwake) || (wasFanManual && !fanManual) {
+                self.fetchLastSafetyEvent(markUnacknowledged: true)
+            }
+
             if lidAwake {
                 self.xpcClient.getLidAwakeRemainingSeconds { [weak self] helperRemaining in
                     guard let self, self.state.lidAwakeEnabled, self.pendingMutationCount == 0 else { return }
@@ -112,12 +147,53 @@ final class HardwareControlModule {
         }
     }
 
+    func fetchLastSafetyEvent(markUnacknowledged: Bool = true) {
+        guard xpcClient.isDaemonEnabled else { return }
+        xpcClient.getLastSafetyEvent { [weak self] message, timestamp in
+            guard let self else { return }
+            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, timestamp > 0 else { return }
+            if timestamp > self.lastSeenSafetyEventTimestamp {
+                self.lastSeenSafetyEventTimestamp = timestamp
+                self.state.lastSafetyEventMessage = trimmed
+                self.state.lastSafetyEventTimestamp = Date(timeIntervalSince1970: timestamp)
+                if markUnacknowledged {
+                    self.state.hasUnacknowledgedSafetyEvent = true
+                }
+                self.onStateChanged?()
+            }
+        }
+    }
+
+    func acknowledgeSafetyEventBadge() {
+        if state.hasUnacknowledgedSafetyEvent {
+            state.hasUnacknowledgedSafetyEvent = false
+            onStateChanged?()
+        }
+    }
+
+    func dismissSafetyEvent() {
+        state.lastSafetyEventMessage = nil
+        state.lastSafetyEventTimestamp = nil
+        state.hasUnacknowledgedSafetyEvent = false
+        xpcClient.clearLastSafetyEvent()
+        onStateChanged?()
+    }
+
     func enableHelper() {
         let result = xpcClient.registerDaemon()
         state.helperStatus = result.status
-        setStatusMessage(result.status == .enabled ? nil : result.message)
-        if result.status == .requiresApproval {
+        if result.status == .enabled {
+            state.persistentHelperMessage = nil
+            state.statusMessage = nil
+            if desiredBatteryLimitEnabled {
+                setBatteryChargeLimit(enabled: true, limitPercent: state.batteryLimitPercent)
+            }
+        } else if result.status == .requiresApproval {
+            state.persistentHelperMessage = "Approve Litty in System Settings → Login Items"
             permissionManager.openLoginItemsSettings()
+        } else {
+            state.persistentHelperMessage = result.message
         }
         onStateChanged?()
     }
@@ -136,7 +212,9 @@ final class HardwareControlModule {
             self.state.lidAwakeRemainingSeconds = 0
             self.state.fanManualEnabled = false
             self.state.batteryLimitEnabled = false
-            self.setStatusMessage(res.ok ? nil : res.message)
+            self.state.persistentHelperMessage = res.ok ? nil : res.message
+            self.state.lastSafetyEventMessage = nil
+            self.state.hasUnacknowledgedSafetyEvent = false
             self.updateHeartbeatState()
             self.onStateChanged?()
         }
@@ -158,6 +236,7 @@ final class HardwareControlModule {
                 localLidDeadlineUptime = nil
                 state.lidAwakeRemainingSeconds = -1
             }
+            dismissSafetyEvent()
         } else {
             localLidDeadlineUptime = nil
             state.lidAwakeRemainingSeconds = 0
@@ -305,7 +384,7 @@ final class HardwareControlModule {
             self.onStateChanged?()
         }
         statusClearWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6.0, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10.0, execute: work)
     }
 
     private func updateHeartbeatState() {

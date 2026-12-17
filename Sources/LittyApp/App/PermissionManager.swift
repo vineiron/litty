@@ -29,6 +29,78 @@ final class PermissionManager {
         LittyChannel.currentMainBundle.daemonPlistName
     }
 
+    private var activeWatchTimer: Timer?
+    private var activeWatchDeadline: TimeInterval = 0
+    private var activeWatchCheck: (() -> Bool)?
+    private var activeWatchOnGranted: (() -> Void)?
+    private nonisolated(unsafe) var activeWatchAppObserver: NSObjectProtocol?
+
+    deinit {
+        if let obs = activeWatchAppObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+    }
+
+    func watchForGrant(
+        timeoutSeconds: TimeInterval = 90.0,
+        check: @escaping () -> Bool,
+        onGranted: @escaping () -> Void
+    ) {
+        stopWatching()
+        if check() {
+            onGranted()
+            return
+        }
+        activeWatchCheck = check
+        activeWatchOnGranted = onGranted
+        activeWatchDeadline = ProcessInfo.processInfo.systemUptime + timeoutSeconds
+
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.evaluateWatch()
+            }
+        }
+        timer.tolerance = 0.25
+        RunLoop.main.add(timer, forMode: .common)
+        activeWatchTimer = timer
+
+        activeWatchAppObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.evaluateWatch()
+            }
+        }
+    }
+
+    func stopWatching() {
+        activeWatchTimer?.invalidate()
+        activeWatchTimer = nil
+        activeWatchCheck = nil
+        activeWatchOnGranted = nil
+        if let obs = activeWatchAppObserver {
+            NotificationCenter.default.removeObserver(obs)
+            activeWatchAppObserver = nil
+        }
+    }
+
+    private func evaluateWatch() {
+        guard let check = activeWatchCheck, let onGranted = activeWatchOnGranted else {
+            stopWatching()
+            return
+        }
+        if check() {
+            stopWatching()
+            onGranted()
+            return
+        }
+        if ProcessInfo.processInfo.systemUptime >= activeWatchDeadline {
+            stopWatching()
+        }
+    }
+
     var isAccessibilityGranted: Bool {
         AXIsProcessTrusted()
     }

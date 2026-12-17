@@ -5,6 +5,7 @@ struct AppConfig: Sendable, Equatable {
     var windowTilingEnabled: Bool
     var screenshotEnabled: Bool
     var autoCheckUpdates: Bool
+    var batteryLimitEnabled: Bool
     var batteryLimitPercent: Int
     var lidAwakeDurationSeconds: Int
     var safetyLimits: SafetyLimits
@@ -14,22 +15,25 @@ struct AppConfig: Sendable, Equatable {
     }
 
     static func load(from defaults: UserDefaults = .standard) -> AppConfig {
-        let savedLimit = defaults.integer(forKey: defaultsKeyPrefix + "batteryLimitPercent")
+        let p = defaultsKeyPrefix
+
+        let savedLimit = defaults.integer(forKey: p + "batteryLimitPercent")
         let limit = (savedLimit >= 60 && savedLimit <= 90) ? savedLimit : 80
 
-        let hasDuration = defaults.object(forKey: defaultsKeyPrefix + "lidAwakeDurationSeconds") != nil
-        let duration = hasDuration ? defaults.integer(forKey: defaultsKeyPrefix + "lidAwakeDurationSeconds") : 3600
+        let hasDuration = defaults.object(forKey: p + "lidAwakeDurationSeconds") != nil
+        let duration = hasDuration ? defaults.integer(forKey: p + "lidAwakeDurationSeconds") : 3600
 
-        let hasScreenshotKey = defaults.object(forKey: defaultsKeyPrefix + "screenshotEnabled") != nil
-        let screenshotEnabled = hasScreenshotKey ? defaults.bool(forKey: defaultsKeyPrefix + "screenshotEnabled") : true
+        let hasScreenshotKey = defaults.object(forKey: p + "screenshotEnabled") != nil
+        let screenshotEnabled = hasScreenshotKey ? defaults.bool(forKey: p + "screenshotEnabled") : true
 
-        let hasAutoUpdateKey = defaults.object(forKey: defaultsKeyPrefix + "autoCheckUpdates") != nil
-        let autoCheckUpdates = hasAutoUpdateKey ? defaults.bool(forKey: defaultsKeyPrefix + "autoCheckUpdates") : true
+        let hasAutoUpdateKey = defaults.object(forKey: p + "autoCheckUpdates") != nil
+        let autoCheckUpdates = hasAutoUpdateKey ? defaults.bool(forKey: p + "autoCheckUpdates") : true
 
         return AppConfig(
-            windowTilingEnabled: defaults.bool(forKey: defaultsKeyPrefix + "windowTilingEnabled"),
+            windowTilingEnabled: defaults.bool(forKey: p + "windowTilingEnabled"),
             screenshotEnabled: screenshotEnabled,
             autoCheckUpdates: autoCheckUpdates,
+            batteryLimitEnabled: defaults.bool(forKey: p + "batteryLimitEnabled"),
             batteryLimitPercent: limit,
             lidAwakeDurationSeconds: duration,
             safetyLimits: .default
@@ -37,10 +41,12 @@ struct AppConfig: Sendable, Equatable {
     }
 
     func save(to defaults: UserDefaults = .standard) {
-        defaults.set(windowTilingEnabled, forKey: Self.defaultsKeyPrefix + "windowTilingEnabled")
-        defaults.set(screenshotEnabled, forKey: Self.defaultsKeyPrefix + "screenshotEnabled")
-        defaults.set(autoCheckUpdates, forKey: Self.defaultsKeyPrefix + "autoCheckUpdates")
-        defaults.set(batteryLimitPercent, forKey: Self.defaultsKeyPrefix + "batteryLimitPercent")
-        defaults.set(lidAwakeDurationSeconds, forKey: Self.defaultsKeyPrefix + "lidAwakeDurationSeconds")
+        let p = Self.defaultsKeyPrefix
+        defaults.set(windowTilingEnabled, forKey: p + "windowTilingEnabled")
+        defaults.set(screenshotEnabled, forKey: p + "screenshotEnabled")
+        defaults.set(autoCheckUpdates, forKey: p + "autoCheckUpdates")
+        defaults.set(batteryLimitEnabled, forKey: p + "batteryLimitEnabled")
+        defaults.set(batteryLimitPercent, forKey: p + "batteryLimitPercent")
+        defaults.set(lidAwakeDurationSeconds, forKey: p + "lidAwakeDurationSeconds")
     }
 }

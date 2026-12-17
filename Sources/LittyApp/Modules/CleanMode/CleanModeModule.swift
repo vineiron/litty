@@ -37,7 +37,12 @@ final class CleanModeModule {
 
         guard permissionManager.isAccessibilityGranted else {
             permissionManager.requestAccessibilityPrompt()
-            permissionManager.openAccessibilitySettings()
+            LittyFloatingToast.shared.show(
+                message: "Allow Accessibility in System Settings to lock keyboard & trackpad",
+                symbolName: "lock.shield",
+                accent: .caution,
+                duration: 3.2
+            )
             logger.notice("Clean Mode requires Accessibility permission")
             return .missingAccessibilityPermission
         }
@@ -59,9 +64,10 @@ final class CleanModeModule {
         return .active
     }
 
-    func deactivate() {
+    func deactivate(playUnlockHaptic: Bool = true) {
         guard isActive || !overlayWindows.isEmpty || cursorHidden else { return }
 
+        let wasActive = isActive
         hudTimer?.invalidate()
         hudTimer = nil
 
@@ -71,6 +77,9 @@ final class CleanModeModule {
         isActive = false
         inputTapEngine.stop()
         restorePreviousTapMode()
+        if wasActive && playUnlockHaptic {
+            LittyTheme.performHaptic(.generic)
+        }
 
         logger.notice("Physical Clean Mode unlocked and input restored")
     }

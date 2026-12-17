@@ -17,9 +17,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
     private var menuBarController: MenuBarController?
     private var settingsWindowController: SettingsWindowController?
+    private var helperOptInController: HelperOptInWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        logger.notice("Litty starting (M4 — Full 6-Module Suite)")
+        logger.notice("Litty starting (Machined Instrument Suite)")
 
         let tiling = WindowTilingModule(
             inputTapEngine: inputTapEngine,
@@ -30,9 +31,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             onTapFailed: { [weak self] in
                 guard let self else { return }
                 if self.cleanModeModule?.isActive == true {
-                    self.cleanModeModule?.deactivate()
+                    self.cleanModeModule?.deactivate(playUnlockHaptic: false)
                 }
                 self.menuBarController?.refreshNow()
+                self.settingsWindowController?.refreshState()
             }
         )
         self.windowTilingModule = tiling
@@ -65,9 +67,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         )
         hwControl.onStateChanged = { [weak self] in
             self?.menuBarController?.refreshNow()
+            self?.settingsWindowController?.refreshState()
         }
         self.hardwareControlModule = hwControl
-        hwControl.syncFromHelper()
+        hwControl.applyStandingPreferencesOnLaunch()
 
         helperXPCClient.onSystemWake = { [weak self] in
             guard let self else { return }
@@ -99,9 +102,6 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             readTelemetry: { [weak self] in
                 self?.telemetryReader.readSnapshot()
             },
-            readPermissions: { [weak self] in
-                self?.permissionManager.currentSnapshot()
-            },
             readWindowTilingState: { [weak self] in
                 self?.currentWindowTilingStatus() ?? (false, false)
             },
@@ -109,16 +109,18 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                 self?.config.screenshotEnabled ?? false
             },
             readHardwareControlState: { [weak self] in
-                self?.hardwareControlModule?.syncFromHelper()
-                return self?.hardwareControlModule?.state
+                self?.hardwareControlModule?.state
             },
             readAvailableUpdateVersion: { [weak self] in
                 self?.updateChecker.status.availableVersion
             },
+            onSyncHardwareState: { [weak self] in
+                self?.hardwareControlModule?.syncFromHelper()
+            },
             onToggleWindowTiling: { [weak self] enabled in
                 self?.handleToggleWindowTiling(enabled)
             },
-            onToggleScreenshotHotkeys: { [weak self] enabled in
+            onToggleCapture: { [weak self] enabled in
                 self?.handleToggleScreenshotHotkeys(enabled)
             },
             onCaptureScreenshot: { [weak self] kind in
@@ -132,6 +134,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             },
             onToggleBatteryLimit: { [weak self] enabled, limit in
                 guard let self else { return }
+                self.config.batteryLimitEnabled = enabled
                 self.config.batteryLimitPercent = limit
                 self.config.save()
                 self.hardwareControlModule?.setBatteryChargeLimit(enabled: enabled, limitPercent: limit)
@@ -148,8 +151,11 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                 self.config.save()
                 self.hardwareControlModule?.setLidClosedAwake(enabled: enabled, durationSeconds: durationSeconds)
             },
+            onDismissSafetyEvent: { [weak self] in
+                self?.hardwareControlModule?.dismissSafetyEvent()
+            },
             onOpenAccessibilitySettings: { [weak self] in
-                self?.permissionManager.openAccessibilitySettings()
+                self?.openAccessibilityAndWatch()
             },
             onOpenSettings: { [weak self] in
                 self?.showSettings()
@@ -160,6 +166,8 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             },
             onPopoverOpened: { [weak self] in
                 guard let self else { return }
+                self.hardwareControlModule?.acknowledgeSafetyEventBadge()
+                self.hardwareControlModule?.fetchLastSafetyEvent(markUnacknowledged: false)
                 self.updateChecker.checkIfDue(autoEnabled: self.config.autoCheckUpdates)
             },
             onQuit: {
@@ -179,6 +187,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         logger.notice("Litty terminating cleanly")
+        permissionManager.stopWatching()
         cleanModeModule?.shutdown()
         screenshotModule?.shutdown()
         windowTilingModule?.shutdown()
@@ -203,9 +212,28 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
         let result = windowTilingModule?.setEnabled(enabled, promptIfNeeded: enabled)
         if result == .missingAccessibilityPermission {
-            permissionManager.openAccessibilitySettings()
+            openAccessibilityAndWatch()
         }
         menuBarController?.refreshNow()
+    }
+
+    private func openAccessibilityAndWatch() {
+        permissionManager.openAccessibilitySettings()
+        permissionManager.watchForGrant(
+            timeoutSeconds: 90.0,
+            check: { [weak self] in
+                self?.permissionManager.isAccessibilityGranted == true
+            },
+            onGranted: { [weak self] in
+                guard let self else { return }
+                if self.config.windowTilingEnabled && self.cleanModeModule?.isActive != true {
+                    _ = self.windowTilingModule?.setEnabled(true, promptIfNeeded: false)
+                }
+                self.menuBarController?.refreshNow()
+                self.settingsWindowController?.refreshState()
+                LittyFloatingToast.shared.show(message: "Window Tiling ready")
+            }
+        )
     }
 
     private func handleToggleScreenshotHotkeys(_ enabled: Bool) {
@@ -213,9 +241,11 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         config.save()
         screenshotModule?.setHotkeysEnabled(enabled)
         menuBarController?.refreshNow()
+        settingsWindowController?.refreshState()
     }
 
     private func handleCaptureScreenshot(_ kind: ScreenshotModule.CaptureKind) {
+        guard config.screenshotEnabled else { return }
         menuBarController?.closePopover()
         screenshotModule?.triggerCapture(kind, delayMilliseconds: 140, excludeOwnApp: true)
     }
@@ -224,38 +254,69 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         menuBarController?.closePopover()
         screenshotModule?.setHotkeysEnabled(false)
         let result = cleanModeModule?.activate()
-        if result != .active && config.screenshotEnabled {
-            screenshotModule?.setHotkeysEnabled(true)
+        if result != .active {
+            if config.screenshotEnabled {
+                screenshotModule?.setHotkeysEnabled(true)
+            }
+            if result == .missingAccessibilityPermission {
+                openAccessibilityAndWatch()
+            }
         }
     }
 
     private func handleEnableHelper() {
         guard let hw = hardwareControlModule else { return }
         hw.refreshHelperStatus()
-        if hw.state.helperStatus == .enabled || hw.state.helperStatus == .requiresApproval {
-            hw.enableHelper()
+        if hw.state.helperStatus == .enabled {
+            return
+        }
+        if hw.state.helperStatus == .requiresApproval {
+            permissionManager.openLoginItemsSettings()
+            watchForHelperApproval()
             return
         }
 
         menuBarController?.closePopover()
-        NSApp.activate()
 
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Enable Hardware Helper?"
-        alert.informativeText = """
-        This installs an optional root helper to write AppleSMC battery and fan registers and pmset sleep settings.
-
-        Litty enforces automatic thermal and battery cutoffs and reverts overrides on quit or crash, but hardware controls interact directly with low-level system registers and vary across Mac models and macOS updates.
-
-        Provided "AS IS", without warranty of any kind, under the MIT License. The author and contributors are not responsible for system crashes, overheating, battery wear, data loss, or hardware damage. You use hardware controls at your own risk.
-        """
-        alert.addButton(withTitle: "I Understand, Enable")
-        alert.addButton(withTitle: "Cancel")
-
-        if alert.runModal() == .alertFirstButtonReturn {
-            hw.enableHelper()
+        if let existing = helperOptInController {
+            existing.present()
+            return
         }
+
+        let optIn = HelperOptInWindowController(
+            safetyLimits: config.safetyLimits,
+            onConfirm: { [weak self] in
+                guard let self, let hw = self.hardwareControlModule else { return }
+                hw.enableHelper()
+                if hw.state.helperStatus == .requiresApproval {
+                    self.watchForHelperApproval()
+                } else if hw.state.helperStatus == .enabled {
+                    LittyFloatingToast.shared.show(message: "Hardware Controls ready")
+                }
+            },
+            onDismiss: { [weak self] in
+                self?.helperOptInController = nil
+            }
+        )
+        helperOptInController = optIn
+        optIn.present()
+    }
+
+    private func watchForHelperApproval() {
+        permissionManager.watchForGrant(
+            timeoutSeconds: 90.0,
+            check: { [weak self] in
+                self?.helperXPCClient.isDaemonEnabled == true
+            },
+            onGranted: { [weak self] in
+                guard let self else { return }
+                self.hardwareControlModule?.refreshHelperStatus()
+                self.hardwareControlModule?.applyStandingPreferencesOnLaunch()
+                self.menuBarController?.refreshNow()
+                self.settingsWindowController?.refreshState()
+                LittyFloatingToast.shared.show(message: "Hardware Controls enabled")
+            }
+        )
     }
 
     private func showSettings() {
@@ -287,7 +348,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                     self?.updateChecker.openReleasePage()
                 },
                 onUninstallHelper: { [weak self] in
-                    self?.hardwareControlModule?.uninstallHelper()
+                    guard let self else { return }
+                    self.config.batteryLimitEnabled = false
+                    self.config.save()
+                    self.hardwareControlModule?.uninstallHelper()
                 }
             )
         }

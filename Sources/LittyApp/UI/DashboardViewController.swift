@@ -1,10 +1,17 @@
 import AppKit
 import LittyCore
+import QuartzCore
 import ServiceManagement
 
 final class DashboardViewController: NSViewController {
+    private static let safetyTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
     private let onToggleWindowTiling: (Bool) -> Void
-    private let onToggleScreenshotHotkeys: (Bool) -> Void
+    private let onToggleCapture: (Bool) -> Void
     private let onCaptureScreenshot: (ScreenshotModule.CaptureKind) -> Void
     private let onStartCleanMode: () -> Void
     private let onEnableHelper: () -> Void
@@ -12,6 +19,7 @@ final class DashboardViewController: NSViewController {
     private let onSetFansAuto: () -> Void
     private let onSetFansManual: (Double, [FanSnapshot]) -> Void
     private let onToggleLidAwake: (Bool, Int) -> Void
+    private let onDismissSafetyEvent: () -> Void
     private let onOpenAccessibilitySettings: () -> Void
     private let onOpenSettings: () -> Void
     private let onOpenUpdate: () -> Void
@@ -20,20 +28,37 @@ final class DashboardViewController: NSViewController {
     var onPreferredHeightChanged: ((CGFloat) -> Void)?
 
     private var latestFans: [FanSnapshot] = []
-    private var latestBattery: BatterySnapshot?
+    private var latestHardwareControl: HardwareControlState?
     private var currentBatteryLimitPercent: Int = 80
     private var currentLidDurationSeconds: Int = 3600
     private let mainStack = NSStackView()
     private var lastReportedHeight: CGFloat = 0
 
+    private let safetyBannerCard = LittyCardView(cornerRadius: 10)
+    private let safetyBannerTitle = NSTextField(labelWithString: "")
+    private let safetyBannerBody = NSTextField(wrappingLabelWithString: "")
+
+    private let hardwareHeroRow = NSStackView()
+    private let batteryColumn = NSStackView()
+    private let heroVerticalDivider = LittyHairlineDivider(vertical: true)
+    private let fansColumn = NSStackView()
+    private var batteryColWidthConstraint: NSLayoutConstraint?
+    private var fansColWidthConstraint: NSLayoutConstraint?
+    private var fansFullWidthConstraint: NSLayoutConstraint?
+
+    private let batteryIconView = NSImageView()
+    private var lastBatterySymbolName: String = ""
     private let batteryInfoBtn = LittyInfoButton(tooltip: "Battery telemetry")
     private let batteryLimitSwitch = LittySwitch()
     private let batteryHeroLabel = NSTextField(labelWithString: "—")
     private let batterySubLabel = NSTextField(labelWithString: "")
     private let batterySlider = LittyHairlineSlider(mode: .batteryCap)
 
+    private let fansIconView = NSImageView()
+    private var lastFansSymbolName: String = ""
     private let fansTitleLabel = NSTextField(labelWithString: "Fans")
     private let fansInfoBtn = LittyInfoButton(tooltip: "Thermals & fans")
+    private let fanlessTagLabel = NSTextField(labelWithString: "Fanless")
     private lazy var fanModeControl = LittyModeSegmentControl(firstTitle: "Auto", secondTitle: "Max") { [weak self] selection in
         guard let self else { return }
         switch selection {
@@ -45,10 +70,18 @@ final class DashboardViewController: NSViewController {
     }
     private let fanHeroLabel = NSTextField(labelWithString: "0")
     private let fanUnitLabel = NSTextField(labelWithString: "RPM")
+    private let fanTempPill = NSView()
     private let fanTempLabel = NSTextField(labelWithString: "")
     private let fanSlider = LittyHairlineSlider(mode: .fanSpeed)
+    private let fanlessBottomRow = NSStackView()
+    private let fanlessCPULabel = NSTextField(labelWithString: "")
+    private let fanlessGPULabel = NSTextField(labelWithString: "")
 
+    private let awakeSectionStack = NSStackView()
+    private var lidAwakeWrapper = NSView()
     private let lidAwakeRowContainer = NSView()
+    private let lidAuraLayer = CAGradientLayer()
+    private let lidIconView = NSImageView()
     private let lidTitleLabel = NSTextField(labelWithString: "Lid-Closed Awake")
     private let lidInfoBtn = LittyInfoButton(
         tooltip: "Keeps Mac awake with lid closed.\nAuto-off at ≤20% unplugged, ≥42°C battery, or ≥95°C SoC.\nReverts immediately on quit or within 15s if Litty crashes."
@@ -68,44 +101,42 @@ final class DashboardViewController: NSViewController {
     }
     private let lidAwakeSwitch = LittySwitch()
 
-    private let helperOptInCard = LittyCardView(cornerRadius: 10)
-    private let helperOptInLabel = NSTextField(labelWithString: "Hardware Helper")
-    private let helperOptInInfo = LittyInfoButton(
-        tooltip: "Opt-in root helper unlocking Battery Charge Limit, Fan Control, and Lid-Closed Awake.\nAuto-reverts all overrides on quit or crash. Provided as-is (MIT)."
-    )
-    private lazy var helperEnableBtn = LittyTactileButton(style: .compactPill(title: "Enable")) { [weak self] in
+    private let helperOptInCard = LittyCardView(cornerRadius: 11)
+    private let helperOptInTitle = NSTextField(labelWithString: "Unlock Hardware Controls")
+    private let helperOptInSub = NSTextField(wrappingLabelWithString: "Battery Cap, Manual Fans, Lid-Closed Awake")
+    private lazy var helperEnableBtn = LittyTactileButton(style: .primaryPill(title: "Set Up")) { [weak self] in
         self?.onEnableHelper()
     }
-
     private let helperStatusMessageLabel = NSTextField(wrappingLabelWithString: "")
 
-    private let captureHotkeysSwitch = LittySwitch()
-    private lazy var areaTile = LittyCaptureTileButton(title: "Area", shortcut: "⌘ ⇧ 2") { [weak self] in
+    private let captureSwitch = LittySwitch()
+    private lazy var areaTile = LittyCaptureTileButton(title: "Area", shortcut: "⌘⇧2", symbolName: "viewfinder") { [weak self] in
         self?.onCaptureScreenshot(.area)
     }
-    private lazy var screenTile = LittyCaptureTileButton(title: "Screen", shortcut: "⌘ ⇧ 1") { [weak self] in
+    private lazy var screenTile = LittyCaptureTileButton(title: "Screen", shortcut: "⌘⇧1", symbolName: "macwindow") { [weak self] in
         self?.onCaptureScreenshot(.fullscreen)
     }
-    private lazy var ocrTile = LittyCaptureTileButton(title: "Text", shortcut: "⌃ ⌥ ⌘ O") { [weak self] in
+    private lazy var ocrTile = LittyCaptureTileButton(title: "Text", shortcut: "⌃⌥⌘O", symbolName: "text.viewfinder") { [weak self] in
         self?.onCaptureScreenshot(.ocr)
     }
 
-    private let tilingShortcutLabel = NSTextField(labelWithString: "⌃ ⌥")
+    private let tilingShortcutLabel = NSTextField(labelWithString: "⌃⌥ Arrows")
     private lazy var grantAXButton = LittyTactileButton(style: .compactPill(title: "Grant AX")) { [weak self] in
         self?.onOpenAccessibilitySettings()
     }
     private let windowTilingSwitch = LittySwitch()
 
-    private lazy var cleanRow = LittyGhostActionRow(title: "Clean Mode", trailing: "Start →") { [weak self] in
+    private lazy var cleanRow = LittyGhostActionRow(title: "Clean Mode", trailing: "Start →", symbolName: "sparkles") { [weak self] in
         self?.onStartCleanMode()
     }
-    private lazy var updateBadgeButton = LittyTactileButton(style: .plainText(title: "", accent: .caution)) { [weak self] in
+    private let footerVersionLabel = NSTextField(labelWithString: "")
+    private lazy var updateBadgeButton = LittyTactileButton(style: .plainText(title: "", accent: .caution, pillBackground: true)) { [weak self] in
         self?.onOpenUpdate()
     }
 
     init(
         onToggleWindowTiling: @escaping (Bool) -> Void,
-        onToggleScreenshotHotkeys: @escaping (Bool) -> Void,
+        onToggleCapture: @escaping (Bool) -> Void,
         onCaptureScreenshot: @escaping (ScreenshotModule.CaptureKind) -> Void,
         onStartCleanMode: @escaping () -> Void,
         onEnableHelper: @escaping () -> Void,
@@ -113,13 +144,14 @@ final class DashboardViewController: NSViewController {
         onSetFansAuto: @escaping () -> Void,
         onSetFansManual: @escaping (Double, [FanSnapshot]) -> Void,
         onToggleLidAwake: @escaping (Bool, Int) -> Void,
+        onDismissSafetyEvent: @escaping () -> Void,
         onOpenAccessibilitySettings: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
         onOpenUpdate: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.onToggleWindowTiling = onToggleWindowTiling
-        self.onToggleScreenshotHotkeys = onToggleScreenshotHotkeys
+        self.onToggleCapture = onToggleCapture
         self.onCaptureScreenshot = onCaptureScreenshot
         self.onStartCleanMode = onStartCleanMode
         self.onEnableHelper = onEnableHelper
@@ -127,6 +159,7 @@ final class DashboardViewController: NSViewController {
         self.onSetFansAuto = onSetFansAuto
         self.onSetFansManual = onSetFansManual
         self.onToggleLidAwake = onToggleLidAwake
+        self.onDismissSafetyEvent = onDismissSafetyEvent
         self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
         self.onOpenSettings = onOpenSettings
         self.onOpenUpdate = onOpenUpdate
@@ -141,14 +174,17 @@ final class DashboardViewController: NSViewController {
 
     override func loadView() {
         let contentWidth = LittyTheme.popoverWidth - LittyTheme.outerPadding * 2
-        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: LittyTheme.popoverWidth, height: 396))
+        let root = PopoverRootView(frame: NSRect(x: 0, y: 0, width: LittyTheme.popoverWidth, height: 368))
         root.material = .popover
         root.blendingMode = .behindWindow
         root.state = .active
+        root.onOpenSettingsShortcut = { [weak self] in
+            self?.onOpenSettings()
+        }
 
         mainStack.orientation = .vertical
         mainStack.alignment = .leading
-        mainStack.spacing = 12
+        mainStack.spacing = 10
         mainStack.clipsToBounds = false
         mainStack.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(mainStack)
@@ -158,31 +194,23 @@ final class DashboardViewController: NSViewController {
             mainStack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: LittyTheme.outerPadding),
             mainStack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -LittyTheme.outerPadding),
             mainStack.widthAnchor.constraint(equalToConstant: contentWidth),
-            mainStack.bottomAnchor.constraint(lessThanOrEqualTo: root.bottomAnchor, constant: -14),
+            mainStack.bottomAnchor.constraint(lessThanOrEqualTo: root.bottomAnchor, constant: -13),
         ])
 
+        let safetyBanner = buildSafetyBanner(maxWidth: contentWidth)
         let hardwareHero = buildHardwareHero(contentWidth: contentWidth)
-        let sepHeroAwake = LittyHairlineDivider()
         let awakeSection = buildAwakeAndHelperSection(maxWidth: contentWidth)
-        let sepHardwareTools = LittyHairlineDivider()
-        let captureSection = buildCaptureSection()
-        let sepCaptureTiling = LittyHairlineDivider()
-        let tilingRow = buildWindowTilingRow()
-        let sepTilingClean = LittyHairlineDivider()
-        let cleanRowWrapper = buildBleedWrapper(for: cleanRow)
+        let sepHardwareActions = LittyHairlineDivider()
+        let actionsSection = buildActionsSection()
         let sepFooter = LittyHairlineDivider()
         let footerRow = buildFooterRow()
 
         let ordered: [NSView] = [
+            safetyBanner,
             hardwareHero,
-            sepHeroAwake,
             awakeSection,
-            sepHardwareTools,
-            captureSection,
-            sepCaptureTiling,
-            tilingRow,
-            sepTilingClean,
-            cleanRowWrapper,
+            sepHardwareActions,
+            actionsSection,
             sepFooter,
             footerRow,
         ]
@@ -192,15 +220,11 @@ final class DashboardViewController: NSViewController {
             v.widthAnchor.constraint(equalTo: mainStack.widthAnchor).isActive = true
         }
 
-        mainStack.setCustomSpacing(12, after: hardwareHero)
-        mainStack.setCustomSpacing(10, after: sepHeroAwake)
+        mainStack.setCustomSpacing(10, after: safetyBanner)
+        mainStack.setCustomSpacing(9, after: hardwareHero)
         mainStack.setCustomSpacing(10, after: awakeSection)
-        mainStack.setCustomSpacing(12, after: sepHardwareTools)
-        mainStack.setCustomSpacing(10, after: captureSection)
-        mainStack.setCustomSpacing(9, after: sepCaptureTiling)
-        mainStack.setCustomSpacing(9, after: tilingRow)
-        mainStack.setCustomSpacing(5, after: sepTilingClean)
-        mainStack.setCustomSpacing(5, after: cleanRowWrapper)
+        mainStack.setCustomSpacing(11, after: sepHardwareActions)
+        mainStack.setCustomSpacing(10, after: actionsSection)
         mainStack.setCustomSpacing(8, after: sepFooter)
 
         self.view = root
@@ -208,7 +232,6 @@ final class DashboardViewController: NSViewController {
 
     func update(
         telemetry: HardwareTelemetry,
-        permissions: PermissionSnapshot?,
         windowTilingEnabled: Bool,
         windowTilingActive: Bool,
         screenshotHotkeysEnabled: Bool,
@@ -216,10 +239,36 @@ final class DashboardViewController: NSViewController {
         availableUpdateVersion: String? = nil
     ) {
         latestFans = telemetry.fans
-        latestBattery = telemetry.battery
+        latestHardwareControl = hardwareControl
+
         let dark = LittyTheme.isDark(view.effectiveAppearance)
         let helperEnabled = (hardwareControl?.helperStatus == .enabled)
-        let canLimitBattery = helperEnabled && telemetry.batteryBackend != .readOnlyNativeFallback
+        let hasBattery = (telemetry.battery != nil)
+        let canLimitBattery = helperEnabled && hasBattery && telemetry.batteryBackend != .readOnlyNativeFallback
+
+        if let safetyMsg = hardwareControl?.lastSafetyEventMessage, !safetyMsg.isEmpty {
+            if let ts = hardwareControl?.lastSafetyEventTimestamp {
+                safetyBannerTitle.stringValue = "Safety cutoff at \(Self.safetyTimeFormatter.string(from: ts))"
+            } else {
+                safetyBannerTitle.stringValue = "Safety cutoff"
+            }
+            safetyBannerBody.stringValue = safetyMsg
+            safetyBannerCard.isHidden = false
+        } else {
+            safetyBannerCard.isHidden = true
+        }
+
+        batteryColumn.isHidden = !hasBattery
+        heroVerticalDivider.isHidden = !hasBattery
+        if hasBattery {
+            fansFullWidthConstraint?.isActive = false
+            batteryColWidthConstraint?.isActive = true
+            fansColWidthConstraint?.isActive = true
+        } else {
+            batteryColWidthConstraint?.isActive = false
+            fansColWidthConstraint?.isActive = false
+            fansFullWidthConstraint?.isActive = true
+        }
 
         let limitEnabled = (hardwareControl?.batteryLimitEnabled == true)
         if let hwLimit = hardwareControl?.batteryLimitPercent, !batterySlider.isDragging {
@@ -227,7 +276,27 @@ final class DashboardViewController: NSViewController {
         }
 
         if let b = telemetry.battery {
-            batteryHeroLabel.attributedStringValue = makeHeroPercent(b.chargePercent)
+            let batSymbol: String
+            if b.isCharging {
+                batSymbol = "battery.100.bolt"
+            } else if b.chargePercent >= 88 {
+                batSymbol = "battery.100"
+            } else if b.chargePercent >= 63 {
+                batSymbol = "battery.75"
+            } else if b.chargePercent >= 38 {
+                batSymbol = "battery.50"
+            } else if b.chargePercent >= 13 {
+                batSymbol = "battery.25"
+            } else {
+                batSymbol = "battery.0"
+            }
+            if batSymbol != lastBatterySymbolName {
+                lastBatterySymbolName = batSymbol
+                let cfg = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .regular)
+                batteryIconView.image = NSImage(systemSymbolName: batSymbol, accessibilityDescription: nil)?
+                    .withSymbolConfiguration(cfg)
+            }
+            batteryHeroLabel.attributedStringValue = LittyTheme.makeHeroNumber("\(b.chargePercent)", suffix: "%")
             if !batterySlider.isDragging {
                 batterySubLabel.stringValue = formatBatterySub(
                     battery: b,
@@ -235,11 +304,16 @@ final class DashboardViewController: NSViewController {
                     limitPercent: currentBatteryLimitPercent
                 )
             }
-            let healthStr = b.healthPercent.map { String(format: "%.1f%% health", $0) } ?? "Health —"
-            let dragHint = canLimitBattery ? "\nDrag slider to set Charge Limit (60–90%)." : ""
+            let healthStr = b.healthPercent.map { String(format: "%.1f%% health", $0) } ?? "Health unknown"
+            let dragHint = canLimitBattery
+                ? "\nDrag slider to set Charge Limit (60-90%)."
+                : (telemetry.batteryBackend == .readOnlyNativeFallback
+                    ? "\nDirect SMC cap unavailable on this Mac; use macOS Battery settings."
+                    : "")
             batteryInfoBtn.update(
-                tooltip: "\(b.statusText) · \(healthStr) · \(b.cycleCount) cycles\nBattery temp: \(String(format: "%.1f °C", b.temperatureC)) · Load: \(String(format: "%.1f W", b.systemLoadWatts))\nSMC Backend: \(telemetry.batteryBackend.displayName)\(dragHint)"
+                tooltip: "\(b.statusText), \(healthStr), \(b.cycleCount) cycles\nBattery temp: \(String(format: "%.1f °C", b.temperatureC)), Load: \(String(format: "%.1f W", max(0, b.systemLoadWatts)))\nSMC Backend: \(telemetry.batteryBackend.displayName)\(dragHint)"
             )
+            batterySlider.isHidden = !helperEnabled
             batterySlider.update(
                 fillFraction: CGFloat(b.chargePercent) / 100.0,
                 thumbFraction: CGFloat(currentBatteryLimitPercent) / 100.0,
@@ -249,11 +323,12 @@ final class DashboardViewController: NSViewController {
         } else {
             batteryHeroLabel.stringValue = "—"
             batterySubLabel.stringValue = ""
-            batterySlider.update(fillFraction: 0, thumbFraction: 0.8, isActive: false, interactive: false)
+            batterySlider.isHidden = true
         }
 
         batteryLimitSwitch.isHidden = !helperEnabled
         batteryLimitSwitch.isEnabled = canLimitBattery
+        batteryLimitSwitch.setAccessibilityLabel("Battery Charge Limit")
         if !batterySlider.isDragging {
             batteryLimitSwitch.setOn(limitEnabled, animated: false)
         }
@@ -263,18 +338,30 @@ final class DashboardViewController: NSViewController {
         let peak = telemetry.thermals.socPeakC ?? cpu ?? gpu
         let tempStr = peak.map { String(format: "%.0f°", $0) } ?? "—"
         let hasFans = !telemetry.isFanless && !telemetry.fans.isEmpty
-        fansTitleLabel.stringValue = hasFans ? "Fans" : "Thermals"
-        fansTitleLabel.textColor = .secondaryLabelColor
+        let fansSymbol = hasFans ? "fan" : "thermometer.medium"
+        if fansSymbol != lastFansSymbolName {
+            lastFansSymbolName = fansSymbol
+            let cfg = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .regular)
+            fansIconView.image = NSImage(systemSymbolName: fansSymbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(cfg)
+        }
+
+        fansTitleLabel.stringValue = hasFans ? (hasBattery ? "Fans" : "Fans & Thermals") : "Thermals"
+        fanlessTagLabel.isHidden = hasFans
+        fanModeControl.isHidden = !(helperEnabled && hasFans)
+        fanSlider.isHidden = !(helperEnabled && hasFans)
+        fanlessBottomRow.isHidden = hasFans || !helperEnabled
+        fanTempPill.isHidden = !hasFans || peak == nil
 
         let fanLines = telemetry.fans.map {
-            String(format: "Fan %d: %.0f RPM (%.0f–%.0f) · %@", $0.index + 1, $0.actualRPM, $0.minRPM, $0.maxRPM, $0.isManualMode ? "Manual" : "Auto")
+            String(format: "Fan %d: %.0f RPM (%.0f-%.0f), %@", $0.index + 1, $0.actualRPM, $0.minRPM, $0.maxRPM, $0.isManualMode ? "Manual" : "Auto")
         }.joined(separator: "\n")
-        let thermLine = "CPU Peak: \(cpu.map { String(format: "%.1f °C", $0) } ?? "—") · GPU Peak: \(gpu.map { String(format: "%.1f °C", $0) } ?? "—")"
-        fansInfoBtn.update(tooltip: fanLines.isEmpty ? thermLine : "\(thermLine)\n\(fanLines)\nManual fans auto-revert at ≥95°C or 10s crash.")
-
-        fanSlider.isHidden = !hasFans
-        fanModeControl.isHidden = !(helperEnabled && hasFans)
-        fanTempLabel.isHidden = !hasFans || peak == nil
+        let thermLine = "CPU Peak: \(cpu.map { String(format: "%.1f °C", $0) } ?? "-"), GPU Peak: \(gpu.map { String(format: "%.1f °C", $0) } ?? "-")"
+        fansInfoBtn.update(
+            tooltip: fanLines.isEmpty
+                ? thermLine
+                : "\(thermLine)\n\(fanLines)\nDrag slider to 0% for Auto. Auto-reverts at ≥95°C or 10s crash."
+        )
 
         if hasFans {
             let isManual = (hardwareControl?.fanManualEnabled == true)
@@ -290,25 +377,18 @@ final class DashboardViewController: NSViewController {
             let avgRPM = telemetry.fans.map(\.actualRPM).reduce(0, +) / Double(telemetry.fans.count)
             let safeRPM = avgRPM.isFinite ? max(0, Int(avgRPM.rounded())) : 0
             if !fanSlider.isDragging {
-                fanHeroLabel.stringValue = "\(safeRPM)"
+                fanHeroLabel.attributedStringValue = LittyTheme.makeHeroNumber("\(safeRPM)")
                 fanUnitLabel.stringValue = "RPM"
             }
 
-            fanTempLabel.stringValue = tempStr
-            if let peak, peak >= 90 {
-                fanTempLabel.textColor = LittyAccent.danger.color(dark: dark)
-            } else if let peak, peak >= 80 {
-                fanTempLabel.textColor = LittyAccent.caution.color(dark: dark)
-            } else {
-                fanTempLabel.textColor = .tertiaryLabelColor
-            }
+            updateThermalPill(peak: peak, text: tempStr, dark: dark)
 
-            let avgMax = telemetry.fans.map(\.maxRPM).reduce(0, +) / Double(telemetry.fans.count)
             let sliderFrac: CGFloat
             if isManual {
-                sliderFrac = CGFloat(min(max(manualPct / 100.0, 0), 1))
+                sliderFrac = CGFloat(min(max(manualPct / 100.0, 0.04), 1.0))
             } else {
-                sliderFrac = avgMax > 0 ? CGFloat(min(max(avgRPM / avgMax, 0), 1)) : 0
+                let avgMax = telemetry.fans.map(\.maxRPM).reduce(0, +) / Double(telemetry.fans.count)
+                sliderFrac = (safeRPM <= 10 || avgMax <= 0) ? 0 : CGFloat(min(max(avgRPM / avgMax, 0), 1))
             }
             fanSlider.update(
                 fillFraction: sliderFrac,
@@ -317,19 +397,24 @@ final class DashboardViewController: NSViewController {
                 interactive: helperEnabled
             )
         } else {
-            fanHeroLabel.stringValue = tempStr
+            fanHeroLabel.attributedStringValue = LittyTheme.makeHeroNumber(tempStr)
             fanUnitLabel.stringValue = "SoC"
+            fanlessCPULabel.stringValue = "CPU \(cpu.map { String(format: "%.0f°", $0) } ?? "—")"
+            fanlessGPULabel.stringValue = "GPU \(gpu.map { String(format: "%.0f°", $0) } ?? "—")"
         }
 
-        lidAwakeRowContainer.isHidden = !helperEnabled
+        let showLidAwake = helperEnabled && hasBattery
+        lidAwakeWrapper.isHidden = !showLidAwake
         helperOptInCard.isHidden = helperEnabled
 
-        if helperEnabled, let hw = hardwareControl {
+        if showLidAwake, let hw = hardwareControl {
             lidAwakeSwitch.setOn(hw.lidAwakeEnabled, animated: false)
+            lidAwakeSwitch.setAccessibilityLabel("Lid-Closed Awake")
             currentLidDurationSeconds = hw.lidAwakeDurationSeconds
-            lidTitleLabel.textColor = hw.lidAwakeEnabled
-                ? LittyAccent.caution.color(dark: dark)
-                : .labelColor
+            let activeAccent = LittyAccent.caution.color(dark: dark)
+            lidTitleLabel.textColor = hw.lidAwakeEnabled ? activeAccent : .labelColor
+            lidIconView.contentTintColor = hw.lidAwakeEnabled ? activeAccent : .secondaryLabelColor
+            updateLidAwakeAura(active: hw.lidAwakeEnabled, dark: dark)
 
             let durationText = formatAwakeDuration(
                 enabled: hw.lidAwakeEnabled,
@@ -341,16 +426,25 @@ final class DashboardViewController: NSViewController {
                 selectedValue: hw.lidAwakeDurationSeconds,
                 accent: hw.lidAwakeEnabled ? .caution : nil
             )
-            lidInfoBtn.update(
-                tooltip: "Keeps Mac awake with lid closed.\nAuto-off at ≤20% unplugged, ≥42°C battery, or ≥95°C SoC.\nReverts immediately on quit or within 15s if Litty crashes.",
-                accent: nil
-            )
-        } else if hardwareControl?.helperStatus == .requiresApproval {
-            helperOptInLabel.stringValue = "Approve in Login Items"
-            helperEnableBtn.titleText = "Open"
-        } else {
-            helperOptInLabel.stringValue = "Hardware Helper"
-            helperEnableBtn.titleText = "Enable"
+        } else if !helperEnabled {
+            if hardwareControl?.helperStatus == .requiresApproval {
+                helperOptInTitle.stringValue = "Approve in Login Items"
+                helperOptInSub.stringValue = "Allow Litty in System Settings → Login Items to activate hardware controls."
+                helperEnableBtn.titleText = "Open"
+                helperOptInCard.statusAccent = .caution
+            } else if let persistent = hardwareControl?.persistentHelperMessage, !persistent.isEmpty {
+                helperOptInTitle.stringValue = "Hardware Helper Setup"
+                helperOptInSub.stringValue = persistent
+                helperEnableBtn.titleText = "Retry"
+                helperOptInCard.statusAccent = .caution
+            } else {
+                helperOptInTitle.stringValue = "Unlock Hardware Controls"
+                helperOptInSub.stringValue = hasBattery
+                    ? "Battery Cap, Manual Fans, Lid-Closed Awake"
+                    : "Manual Fan Control, Thermal Safeguards"
+                helperEnableBtn.titleText = "Set Up"
+                helperOptInCard.statusAccent = nil
+            }
         }
 
         if let msg = hardwareControl?.statusMessage, !msg.isEmpty {
@@ -359,13 +453,16 @@ final class DashboardViewController: NSViewController {
         } else {
             helperStatusMessageLabel.isHidden = true
         }
+        awakeSectionStack.isHidden = lidAwakeWrapper.isHidden && helperOptInCard.isHidden && helperStatusMessageLabel.isHidden
 
-        captureHotkeysSwitch.setOn(screenshotHotkeysEnabled, animated: false)
+        captureSwitch.setOn(screenshotHotkeysEnabled, animated: false)
+        captureSwitch.setAccessibilityLabel("Capture")
         for tile in [areaTile, screenTile, ocrTile] {
-            tile.setShortcutDimmed(!screenshotHotkeysEnabled)
+            tile.isEnabled = screenshotHotkeysEnabled
         }
 
         windowTilingSwitch.setOn(windowTilingEnabled, animated: false)
+        windowTilingSwitch.setAccessibilityLabel("Window Tiling")
         let needsAX = windowTilingEnabled && !windowTilingActive
         grantAXButton.isHidden = !needsAX
         tilingShortcutLabel.isHidden = needsAX
@@ -373,19 +470,71 @@ final class DashboardViewController: NSViewController {
         if let version = availableUpdateVersion {
             updateBadgeButton.titleText = "Update \(version) ↗"
             updateBadgeButton.isHidden = false
+            footerVersionLabel.isHidden = true
         } else {
             updateBadgeButton.isHidden = true
+            footerVersionLabel.isHidden = false
         }
 
         notifyDynamicHeightIfNeeded()
     }
 
+    private func buildSafetyBanner(maxWidth: CGFloat) -> NSView {
+        safetyBannerCard.statusAccent = .caution
+        safetyBannerCard.isHidden = true
+
+        safetyBannerTitle.font = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+        safetyBannerTitle.textColor = .labelColor
+
+        let dismissBtn = LittyTactileButton(style: .plainText(title: "✕")) { [weak self] in
+            self?.onDismissSafetyEvent()
+        }
+        dismissBtn.setAccessibilityLabel("Dismiss safety notice")
+
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let head = NSStackView(views: [safetyBannerTitle, spacer, dismissBtn])
+        head.orientation = .horizontal
+        head.alignment = .centerY
+
+        safetyBannerBody.font = NSFont.systemFont(ofSize: 11)
+        safetyBannerBody.textColor = .secondaryLabelColor
+        safetyBannerBody.preferredMaxLayoutWidth = maxWidth - 22
+        safetyBannerBody.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        let stack = NSStackView(views: [head, safetyBannerBody])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        safetyBannerCard.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: safetyBannerCard.topAnchor, constant: 8),
+            stack.leadingAnchor.constraint(equalTo: safetyBannerCard.leadingAnchor, constant: 11),
+            stack.trailingAnchor.constraint(equalTo: safetyBannerCard.trailingAnchor, constant: -8),
+            stack.bottomAnchor.constraint(equalTo: safetyBannerCard.bottomAnchor, constant: -9),
+            head.widthAnchor.constraint(equalTo: stack.widthAnchor),
+        ])
+        return safetyBannerCard
+    }
+
     private func buildHardwareHero(contentWidth: CGFloat) -> NSView {
         let colWidth = floor((contentWidth - 25) / 2.0)
+
+        batteryIconView.contentTintColor = .secondaryLabelColor
+        batteryIconView.imageAlignment = .alignCenter
+        batteryIconView.imageScaling = .scaleProportionallyDown
+        batteryIconView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            batteryIconView.widthAnchor.constraint(equalToConstant: 14),
+            batteryIconView.heightAnchor.constraint(equalToConstant: 11),
+        ])
 
         let batTitle = NSTextField(labelWithString: "Battery")
         batTitle.font = LittyTheme.rowSubFont
         batTitle.textColor = .secondaryLabelColor
+        batTitle.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         batteryLimitSwitch.onToggle = { [weak self] isOn in
             guard let self else { return }
@@ -394,28 +543,41 @@ final class DashboardViewController: NSViewController {
 
         let batSpacer = NSView()
         batSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let batHead = NSStackView(views: [batTitle, batteryInfoBtn, batSpacer, batteryLimitSwitch])
+        let batHead = NSStackView(views: [batteryIconView, batTitle, batteryInfoBtn, batSpacer, batteryLimitSwitch])
         batHead.orientation = .horizontal
         batHead.alignment = .centerY
         batHead.spacing = 4
 
         batteryHeroLabel.font = LittyTheme.heroMetricFont
         batteryHeroLabel.textColor = .labelColor
+        batteryHeroLabel.translatesAutoresizingMaskIntoConstraints = false
+        batteryHeroLabel.setContentHuggingPriority(.required, for: .horizontal)
 
         batterySubLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         batterySubLabel.textColor = .secondaryLabelColor
+        batterySubLabel.lineBreakMode = .byTruncatingTail
+        batterySubLabel.translatesAutoresizingMaskIntoConstraints = false
+        batterySubLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let batMetricRow = NSStackView(views: [batteryHeroLabel, batterySubLabel])
-        batMetricRow.orientation = .horizontal
-        batMetricRow.alignment = .firstBaseline
-        batMetricRow.spacing = 5
+        let batMetricRow = NSView()
+        batMetricRow.translatesAutoresizingMaskIntoConstraints = false
+        batMetricRow.addSubview(batteryHeroLabel)
+        batMetricRow.addSubview(batterySubLabel)
+        NSLayoutConstraint.activate([
+            batMetricRow.heightAnchor.constraint(equalToConstant: 31),
+            batteryHeroLabel.leadingAnchor.constraint(equalTo: batMetricRow.leadingAnchor),
+            batteryHeroLabel.centerYAnchor.constraint(equalTo: batMetricRow.centerYAnchor),
+            batterySubLabel.leadingAnchor.constraint(equalTo: batteryHeroLabel.trailingAnchor, constant: 5),
+            batterySubLabel.trailingAnchor.constraint(lessThanOrEqualTo: batMetricRow.trailingAnchor),
+            batterySubLabel.firstBaselineAnchor.constraint(equalTo: batteryHeroLabel.firstBaselineAnchor),
+        ])
 
         batterySlider.onPreviewValue = { [weak self] pct in
             guard let self else { return }
             let rounded = Int(pct.rounded())
             self.currentBatteryLimitPercent = rounded
             self.batteryLimitSwitch.setOn(true, animated: false)
-            self.batterySubLabel.stringValue = "≤\(rounded)%"
+            self.batterySubLabel.stringValue = "Cap \(rounded)%"
         }
         batterySlider.onCommitValue = { [weak self] pct in
             guard let self else { return }
@@ -425,86 +587,177 @@ final class DashboardViewController: NSViewController {
             self.onToggleBatteryLimit(true, rounded)
         }
 
-        let leftCol = NSStackView(views: [batHead, batMetricRow, batterySlider])
-        leftCol.orientation = .vertical
-        leftCol.alignment = .leading
-        leftCol.spacing = 7
-        leftCol.translatesAutoresizingMaskIntoConstraints = false
-        for v in [batHead, batterySlider] {
-            v.widthAnchor.constraint(equalTo: leftCol.widthAnchor).isActive = true
+        batteryColumn.orientation = .vertical
+        batteryColumn.alignment = .leading
+        batteryColumn.spacing = 6
+        batteryColumn.translatesAutoresizingMaskIntoConstraints = false
+        for v in [batHead, batMetricRow, batterySlider] {
+            batteryColumn.addArrangedSubview(v)
         }
+        for v in [batHead, batMetricRow, batterySlider] {
+            v.widthAnchor.constraint(equalTo: batteryColumn.widthAnchor).isActive = true
+        }
+
+        fansIconView.contentTintColor = .secondaryLabelColor
+        fansIconView.imageAlignment = .alignCenter
+        fansIconView.imageScaling = .scaleProportionallyDown
+        fansIconView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            fansIconView.widthAnchor.constraint(equalToConstant: 12),
+            fansIconView.heightAnchor.constraint(equalToConstant: 12),
+        ])
 
         fansTitleLabel.font = LittyTheme.rowSubFont
         fansTitleLabel.textColor = .secondaryLabelColor
+        fansTitleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        fanlessTagLabel.font = NSFont.systemFont(ofSize: 10, weight: .medium)
+        fanlessTagLabel.textColor = .tertiaryLabelColor
+        fanlessTagLabel.isHidden = true
 
         let fanSpacer = NSView()
         fanSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let fanHead = NSStackView(views: [fansTitleLabel, fansInfoBtn, fanSpacer, fanModeControl])
+        let fanHead = NSStackView(views: [fansIconView, fansTitleLabel, fansInfoBtn, fanSpacer, fanlessTagLabel, fanModeControl])
         fanHead.orientation = .horizontal
         fanHead.alignment = .centerY
-        fanHead.spacing = 4
+        fanHead.spacing = 3
 
         fanHeroLabel.font = LittyTheme.heroMetricFont
         fanHeroLabel.textColor = .labelColor
+        fanHeroLabel.translatesAutoresizingMaskIntoConstraints = false
+        fanHeroLabel.setContentHuggingPriority(.required, for: .horizontal)
 
         fanUnitLabel.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         fanUnitLabel.textColor = .tertiaryLabelColor
+        fanUnitLabel.translatesAutoresizingMaskIntoConstraints = false
+        fanUnitLabel.setContentHuggingPriority(.required, for: .horizontal)
+
+        fanTempPill.wantsLayer = true
+        fanTempPill.layer?.cornerRadius = 5
+        fanTempPill.layer?.cornerCurve = .continuous
+        fanTempPill.translatesAutoresizingMaskIntoConstraints = false
 
         fanTempLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         fanTempLabel.textColor = .tertiaryLabelColor
         fanTempLabel.alignment = .right
+        fanTempLabel.translatesAutoresizingMaskIntoConstraints = false
+        fanTempLabel.setContentHuggingPriority(.required, for: .horizontal)
+        fanTempPill.addSubview(fanTempLabel)
+        NSLayoutConstraint.activate([
+            fanTempLabel.topAnchor.constraint(equalTo: fanTempPill.topAnchor, constant: 1),
+            fanTempLabel.bottomAnchor.constraint(equalTo: fanTempPill.bottomAnchor, constant: -1),
+            fanTempLabel.leadingAnchor.constraint(equalTo: fanTempPill.leadingAnchor, constant: 4),
+            fanTempLabel.trailingAnchor.constraint(equalTo: fanTempPill.trailingAnchor, constant: -4),
+        ])
 
-        let fanTempSpacer = NSView()
-        fanTempSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        let fanMetricRow = NSStackView(views: [fanHeroLabel, fanUnitLabel, fanTempSpacer, fanTempLabel])
-        fanMetricRow.orientation = .horizontal
-        fanMetricRow.alignment = .firstBaseline
-        fanMetricRow.spacing = 4
+        let fanMetricRow = NSView()
+        fanMetricRow.translatesAutoresizingMaskIntoConstraints = false
+        fanMetricRow.addSubview(fanHeroLabel)
+        fanMetricRow.addSubview(fanUnitLabel)
+        fanMetricRow.addSubview(fanTempPill)
+        NSLayoutConstraint.activate([
+            fanMetricRow.heightAnchor.constraint(equalToConstant: 31),
+            fanHeroLabel.leadingAnchor.constraint(equalTo: fanMetricRow.leadingAnchor),
+            fanHeroLabel.centerYAnchor.constraint(equalTo: fanMetricRow.centerYAnchor),
+            fanUnitLabel.leadingAnchor.constraint(equalTo: fanHeroLabel.trailingAnchor, constant: 4),
+            fanUnitLabel.firstBaselineAnchor.constraint(equalTo: fanHeroLabel.firstBaselineAnchor),
+            fanTempLabel.firstBaselineAnchor.constraint(equalTo: fanHeroLabel.firstBaselineAnchor),
+            fanTempPill.trailingAnchor.constraint(equalTo: fanMetricRow.trailingAnchor),
+            fanTempPill.leadingAnchor.constraint(greaterThanOrEqualTo: fanUnitLabel.trailingAnchor, constant: 4),
+        ])
 
         fanSlider.onPreviewValue = { [weak self] pct in
             guard let self else { return }
-            let estRPM = self.estimatedRPM(forPercent: pct)
-            self.fanHeroLabel.stringValue = "\(estRPM)"
-            self.fanModeControl.selection = pct >= 99.0 ? .second : nil
+            if pct <= 0.5 {
+                self.fanHeroLabel.attributedStringValue = LittyTheme.makeHeroNumber("Auto")
+                self.fanUnitLabel.stringValue = ""
+                self.fanModeControl.selection = .first
+            } else {
+                let estRPM = self.estimatedRPM(forPercent: pct)
+                self.fanHeroLabel.attributedStringValue = LittyTheme.makeHeroNumber("\(estRPM)")
+                self.fanUnitLabel.stringValue = "RPM"
+                self.fanModeControl.selection = pct >= 99.0 ? .second : nil
+            }
         }
         fanSlider.onCommitValue = { [weak self] pct in
             guard let self else { return }
-            self.onSetFansManual(pct, self.latestFans)
+            if pct <= 0.5 {
+                self.onSetFansAuto()
+            } else {
+                self.onSetFansManual(pct, self.latestFans)
+            }
         }
 
-        let rightCol = NSStackView(views: [fanHead, fanMetricRow, fanSlider])
-        rightCol.orientation = .vertical
-        rightCol.alignment = .leading
-        rightCol.spacing = 7
-        rightCol.translatesAutoresizingMaskIntoConstraints = false
-        for v in [fanHead, fanMetricRow, fanSlider] {
-            v.widthAnchor.constraint(equalTo: rightCol.widthAnchor).isActive = true
+        fanlessCPULabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        fanlessCPULabel.textColor = .secondaryLabelColor
+        fanlessGPULabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        fanlessGPULabel.textColor = .secondaryLabelColor
+        let fanlessSpacer = NSView()
+        fanlessSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        fanlessBottomRow.orientation = .horizontal
+        fanlessBottomRow.alignment = .centerY
+        fanlessBottomRow.addArrangedSubview(fanlessCPULabel)
+        fanlessBottomRow.addArrangedSubview(fanlessSpacer)
+        fanlessBottomRow.addArrangedSubview(fanlessGPULabel)
+        fanlessBottomRow.heightAnchor.constraint(equalToConstant: 18).isActive = true
+        fanlessBottomRow.isHidden = true
+
+        fansColumn.orientation = .vertical
+        fansColumn.alignment = .leading
+        fansColumn.spacing = 6
+        fansColumn.translatesAutoresizingMaskIntoConstraints = false
+        for v in [fanHead, fanMetricRow, fanSlider, fanlessBottomRow] {
+            fansColumn.addArrangedSubview(v)
+        }
+        for v in [fanHead, fanMetricRow, fanSlider, fanlessBottomRow] {
+            v.widthAnchor.constraint(equalTo: fansColumn.widthAnchor).isActive = true
         }
 
-        let vDivider = LittyHairlineDivider(vertical: true)
+        hardwareHeroRow.orientation = .horizontal
+        hardwareHeroRow.alignment = .top
+        hardwareHeroRow.spacing = 12
+        hardwareHeroRow.translatesAutoresizingMaskIntoConstraints = false
+        for v in [batteryColumn, heroVerticalDivider, fansColumn] {
+            hardwareHeroRow.addArrangedSubview(v)
+        }
 
-        let row = NSStackView(views: [leftCol, vDivider, rightCol])
-        row.orientation = .horizontal
-        row.alignment = .top
-        row.spacing = 12
-        row.translatesAutoresizingMaskIntoConstraints = false
+        let batW = batteryColumn.widthAnchor.constraint(equalToConstant: colWidth)
+        let fanW = fansColumn.widthAnchor.constraint(equalToConstant: colWidth)
+        let fanFullW = fansColumn.widthAnchor.constraint(equalToConstant: contentWidth)
+        batteryColWidthConstraint = batW
+        fansColWidthConstraint = fanW
+        fansFullWidthConstraint = fanFullW
 
         NSLayoutConstraint.activate([
-            leftCol.widthAnchor.constraint(equalToConstant: colWidth),
-            rightCol.widthAnchor.constraint(equalToConstant: colWidth),
-            batHead.heightAnchor.constraint(equalToConstant: 20),
-            fanHead.heightAnchor.constraint(equalToConstant: 20),
-            vDivider.heightAnchor.constraint(equalTo: leftCol.heightAnchor),
+            batW,
+            fanW,
+            batHead.heightAnchor.constraint(equalToConstant: 21),
+            fanHead.heightAnchor.constraint(equalToConstant: 21),
+            heroVerticalDivider.heightAnchor.constraint(equalTo: batteryColumn.heightAnchor),
         ])
-        return row
+        return hardwareHeroRow
     }
 
     private func buildAwakeAndHelperSection(maxWidth: CGFloat) -> NSView {
-        let stack = NSStackView()
+        let stack = awakeSectionStack
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 6
+        stack.clipsToBounds = false
+
+        lidAwakeRowContainer.wantsLayer = true
+        lidAwakeRowContainer.layer?.cornerRadius = 9
+        lidAwakeRowContainer.layer?.cornerCurve = .continuous
+        lidAwakeRowContainer.layer?.borderWidth = 0.75
+        lidAwakeRowContainer.layer?.masksToBounds = true
+        lidAuraLayer.startPoint = CGPoint(x: 0.0, y: 0.5)
+        lidAuraLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
+        lidAwakeRowContainer.layer?.addSublayer(lidAuraLayer)
+
+        let iconCfg = NSImage.SymbolConfiguration(pointSize: 11.5, weight: .medium)
+        lidIconView.image = NSImage(systemSymbolName: "sun.max", accessibilityDescription: nil)?
+            .withSymbolConfiguration(iconCfg)
+        lidIconView.contentTintColor = .secondaryLabelColor
 
         lidTitleLabel.font = LittyTheme.rowTitleMediumFont
         lidTitleLabel.textColor = .labelColor
@@ -517,35 +770,48 @@ final class DashboardViewController: NSViewController {
         let lidSpacer = NSView()
         lidSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let lidRow = NSStackView(views: [lidTitleLabel, lidInfoBtn, lidSpacer, lidDurationPill, lidAwakeSwitch])
+        let lidRow = NSStackView(views: [lidIconView, lidTitleLabel, lidInfoBtn, lidSpacer, lidDurationPill, lidAwakeSwitch])
         lidRow.orientation = .horizontal
         lidRow.alignment = .centerY
-        lidRow.spacing = 6
+        lidRow.spacing = 5
         lidRow.translatesAutoresizingMaskIntoConstraints = false
         lidAwakeRowContainer.translatesAutoresizingMaskIntoConstraints = false
         lidAwakeRowContainer.addSubview(lidRow)
         NSLayoutConstraint.activate([
-            lidAwakeRowContainer.heightAnchor.constraint(equalToConstant: 24),
-            lidRow.leadingAnchor.constraint(equalTo: lidAwakeRowContainer.leadingAnchor),
-            lidRow.trailingAnchor.constraint(equalTo: lidAwakeRowContainer.trailingAnchor),
+            lidAwakeRowContainer.heightAnchor.constraint(equalToConstant: 32),
+            lidRow.leadingAnchor.constraint(equalTo: lidAwakeRowContainer.leadingAnchor, constant: 8),
+            lidRow.trailingAnchor.constraint(equalTo: lidAwakeRowContainer.trailingAnchor, constant: -8),
             lidRow.centerYAnchor.constraint(equalTo: lidAwakeRowContainer.centerYAnchor),
         ])
 
-        helperOptInLabel.font = LittyTheme.rowTitleMediumFont
-        helperOptInLabel.textColor = .labelColor
+        lidAwakeWrapper = buildBleedWrapper(for: lidAwakeRowContainer, bleed: 8)
+
+        helperOptInTitle.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        helperOptInTitle.textColor = .labelColor
+        helperOptInSub.font = NSFont.systemFont(ofSize: 10.5, weight: .regular)
+        helperOptInSub.textColor = .secondaryLabelColor
+        helperOptInSub.preferredMaxLayoutWidth = maxWidth - 94
+        helperOptInSub.maximumNumberOfLines = 2
+        helperOptInSub.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        let optText = NSStackView(views: [helperOptInTitle, helperOptInSub])
+        optText.orientation = .vertical
+        optText.alignment = .leading
+        optText.spacing = 2
+
         let optSpacer = NSView()
         optSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let optRow = NSStackView(views: [helperOptInLabel, helperOptInInfo, optSpacer, helperEnableBtn])
+        let optRow = NSStackView(views: [optText, optSpacer, helperEnableBtn])
         optRow.orientation = .horizontal
         optRow.alignment = .centerY
-        optRow.spacing = 6
+        optRow.spacing = 8
         optRow.translatesAutoresizingMaskIntoConstraints = false
         helperOptInCard.addSubview(optRow)
         NSLayoutConstraint.activate([
-            helperOptInCard.heightAnchor.constraint(equalToConstant: 36),
-            optRow.leadingAnchor.constraint(equalTo: helperOptInCard.leadingAnchor, constant: 11),
-            optRow.trailingAnchor.constraint(equalTo: helperOptInCard.trailingAnchor, constant: -10),
-            optRow.centerYAnchor.constraint(equalTo: helperOptInCard.centerYAnchor),
+            optRow.topAnchor.constraint(equalTo: helperOptInCard.topAnchor, constant: 10),
+            optRow.bottomAnchor.constraint(equalTo: helperOptInCard.bottomAnchor, constant: -10),
+            optRow.leadingAnchor.constraint(equalTo: helperOptInCard.leadingAnchor, constant: 12),
+            optRow.trailingAnchor.constraint(equalTo: helperOptInCard.trailingAnchor, constant: -11),
         ])
 
         helperStatusMessageLabel.font = NSFont.systemFont(ofSize: 10.5)
@@ -555,54 +821,64 @@ final class DashboardViewController: NSViewController {
         helperStatusMessageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         helperStatusMessageLabel.isHidden = true
 
-        for v in [lidAwakeRowContainer, helperOptInCard, helperStatusMessageLabel] {
+        for v in [lidAwakeWrapper, helperOptInCard, helperStatusMessageLabel] {
             stack.addArrangedSubview(v)
             v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
         return stack
     }
 
-    private func buildCaptureSection() -> NSView {
+    private func buildActionsSection() -> NSView {
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 8
+        stack.spacing = 9
+        stack.clipsToBounds = false
 
-        let title = NSTextField(labelWithString: "Capture")
-        title.font = LittyTheme.rowTitleMediumFont
-        title.textColor = .labelColor
-
-        captureHotkeysSwitch.toolTip = "Enable global capture shortcuts"
-        captureHotkeysSwitch.onToggle = { [weak self] isOn in
-            self?.onToggleScreenshotHotkeys(isOn)
+        let captureTitle = NSTextField(labelWithString: "Capture")
+        captureTitle.font = LittyTheme.rowSubFont
+        captureTitle.textColor = .secondaryLabelColor
+        captureSwitch.onToggle = { [weak self] isOn in
+            self?.onToggleCapture(isOn)
         }
-
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let head = NSStackView(views: [title, spacer, captureHotkeysSwitch])
-        head.orientation = .horizontal
-        head.alignment = .centerY
-        head.spacing = 7
+        let captureSpacer = NSView()
+        captureSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let captureHeader = NSStackView(views: [captureTitle, captureSpacer, captureSwitch])
+        captureHeader.orientation = .horizontal
+        captureHeader.alignment = .centerY
 
         let grid = NSStackView(views: [areaTile, screenTile, ocrTile])
         grid.orientation = .horizontal
         grid.distribution = .fillEqually
-        grid.spacing = 6
+        grid.spacing = 8
 
-        for v in [head, grid] {
+        let tilingRow = buildWindowTilingRow()
+        let cleanWrapper = buildBleedWrapper(for: cleanRow, bleed: 6)
+
+        for v in [captureHeader, grid, tilingRow, cleanWrapper] {
             stack.addArrangedSubview(v)
             v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
+        stack.setCustomSpacing(7, after: captureHeader)
+        stack.setCustomSpacing(12, after: grid)
+        stack.setCustomSpacing(6, after: tilingRow)
         return stack
     }
 
     private func buildWindowTilingRow() -> NSView {
+        let iconView = NSImageView()
+        let cfg = NSImage.SymbolConfiguration(pointSize: 11.5, weight: .regular)
+        iconView.image = NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: nil)?
+            .withSymbolConfiguration(cfg)
+        iconView.contentTintColor = .secondaryLabelColor
+
         let title = NSTextField(labelWithString: "Window Tiling")
         title.font = LittyTheme.rowTitleMediumFont
         title.textColor = .labelColor
 
         tilingShortcutLabel.font = LittyTheme.shortcutFont
         tilingShortcutLabel.textColor = .tertiaryLabelColor
+        tilingShortcutLabel.toolTip = "⌃⌥ Arrows (halves & repeat thirds), ⌃⌥ ↑← quarters, ⌃⌥ ↵ fill, ⌃⌥ C center, ⌃⌥⌘ ←/→ display"
 
         grantAXButton.isHidden = true
 
@@ -613,14 +889,14 @@ final class DashboardViewController: NSViewController {
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let row = NSStackView(views: [title, tilingShortcutLabel, spacer, grantAXButton, windowTilingSwitch])
+        let row = NSStackView(views: [iconView, title, tilingShortcutLabel, spacer, grantAXButton, windowTilingSwitch])
         row.orientation = .horizontal
         row.alignment = .centerY
-        row.spacing = 7
+        row.spacing = 6
         return row
     }
 
-    private func buildBleedWrapper(for child: NSView) -> NSView {
+    private func buildBleedWrapper(for child: NSView, bleed: CGFloat = 6) -> NSView {
         let wrapper = NSView()
         wrapper.translatesAutoresizingMaskIntoConstraints = false
         wrapper.clipsToBounds = false
@@ -628,21 +904,31 @@ final class DashboardViewController: NSViewController {
         NSLayoutConstraint.activate([
             child.topAnchor.constraint(equalTo: wrapper.topAnchor),
             child.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor),
-            child.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor, constant: -6),
-            child.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor, constant: 6),
+            child.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor, constant: -bleed),
+            child.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor, constant: bleed),
         ])
         return wrapper
     }
 
     private func buildFooterRow() -> NSView {
-        let settingsBtn = LittyTactileButton(style: .plainText(title: "Settings…")) { [weak self] in
+        let settingsBtn = LittyTactileButton(style: .plainText(title: "Settings…", symbolName: "gearshape")) { [weak self] in
             self?.onOpenSettings()
         }
-        let quitTitle = LittyChannel.currentMainBundle.isDev ? "Quit Litty Dev" : "Quit Litty"
-        let quitBtn = LittyTactileButton(style: .plainText(title: quitTitle)) { [weak self] in
+        settingsBtn.toolTip = "Open Settings (⌘,)"
+
+        let quitBtn = LittyTactileButton(style: .plainText(title: "Quit", symbolName: "power", hoverAccent: .danger)) { [weak self] in
             self?.onQuit()
         }
-        quitBtn.toolTip = "Quit and revert all hardware overrides"
+        let appName = LittyChannel.currentMainBundle.displayName
+        quitBtn.toolTip = "Quit \(appName) and revert all hardware overrides"
+
+        let shortVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.0"
+        footerVersionLabel.stringValue = shortVer.hasPrefix("v") ? shortVer : "v\(shortVer)"
+        footerVersionLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
+        footerVersionLabel.textColor = .tertiaryLabelColor
+        footerVersionLabel.alignment = .center
+        footerVersionLabel.toolTip = "\(appName) v\(shortVer) (Up to date)"
+        footerVersionLabel.translatesAutoresizingMaskIntoConstraints = false
 
         updateBadgeButton.isHidden = true
         updateBadgeButton.toolTip = "Open latest Litty release on GitHub"
@@ -651,12 +937,15 @@ final class DashboardViewController: NSViewController {
         container.translatesAutoresizingMaskIntoConstraints = false
         container.clipsToBounds = false
         container.addSubview(settingsBtn)
+        container.addSubview(footerVersionLabel)
         container.addSubview(updateBadgeButton)
         container.addSubview(quitBtn)
         NSLayoutConstraint.activate([
             container.heightAnchor.constraint(equalToConstant: 22),
             settingsBtn.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: -6),
             settingsBtn.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            footerVersionLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            footerVersionLabel.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             updateBadgeButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
             updateBadgeButton.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             quitBtn.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: 6),
@@ -665,40 +954,71 @@ final class DashboardViewController: NSViewController {
         return container
     }
 
-    private func makeHeroPercent(_ percent: Int) -> NSAttributedString {
-        let str = NSMutableAttributedString(
-            string: "\(percent)",
-            attributes: [
-                .font: LittyTheme.heroMetricFont,
-                .foregroundColor: NSColor.labelColor,
-            ]
-        )
-        str.append(
-            NSAttributedString(
-                string: "%",
-                attributes: [
-                    .font: NSFont.systemFont(ofSize: 13.5, weight: .regular),
-                    .foregroundColor: NSColor.tertiaryLabelColor,
-                ]
-            )
-        )
-        return str
+    private func updateThermalPill(peak: Double?, text: String, dark: Bool) {
+        fanTempLabel.stringValue = text
+        if let peak, peak >= 90 {
+            let c = LittyAccent.danger.color(dark: dark)
+            fanTempLabel.textColor = c
+            fanTempPill.layer?.backgroundColor = c.withAlphaComponent(dark ? 0.16 : 0.12).cgColor
+        } else if let peak, peak >= 80 {
+            let c = LittyAccent.caution.color(dark: dark)
+            fanTempLabel.textColor = c
+            fanTempPill.layer?.backgroundColor = c.withAlphaComponent(dark ? 0.16 : 0.12).cgColor
+        } else {
+            fanTempLabel.textColor = .tertiaryLabelColor
+            fanTempPill.layer?.backgroundColor = NSColor.clear.cgColor
+        }
     }
 
-    private func formatBatterySub(battery: BatterySnapshot, limitEnabled: Bool, limitPercent: Int) -> String {
-        if limitEnabled {
-            return (!battery.isCharging || battery.chargePercent >= limitPercent)
-                ? "Cap \(limitPercent)%"
-                : "≤\(limitPercent)%"
+    private func updateLidAwakeAura(active: Bool, dark: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        lidAuraLayer.frame = lidAwakeRowContainer.bounds
+        if active {
+            let amber = LittyAccent.caution.color(dark: dark)
+            lidAuraLayer.colors = [
+                amber.withAlphaComponent(dark ? 0.15 : 0.11).cgColor,
+                amber.withAlphaComponent(dark ? 0.04 : 0.03).cgColor,
+                NSColor.clear.cgColor,
+            ]
+            lidAwakeRowContainer.layer?.borderColor = amber.withAlphaComponent(dark ? 0.24 : 0.20).cgColor
+        } else {
+            lidAuraLayer.colors = nil
+            lidAwakeRowContainer.layer?.borderColor = NSColor.clear.cgColor
         }
+        CATransaction.commit()
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        let dark = LittyTheme.isDark(view.effectiveAppearance)
+        updateLidAwakeAura(active: latestHardwareControl?.lidAwakeEnabled == true, dark: dark)
+    }
+
+    private func formatBatterySub(
+        battery: BatterySnapshot,
+        limitEnabled: Bool,
+        limitPercent: Int
+    ) -> String {
         let watts = battery.batteryPowerWatts
+        let absW = Int(abs(watts).rounded())
+        let loadW = Int(max(0, battery.systemLoadWatts).rounded())
+
+        if !battery.isExternalConnected {
+            return "-\(absW)W"
+        }
+
+        if limitEnabled {
+            if !battery.isCharging || battery.chargePercent >= limitPercent {
+                return "Holding \(loadW)W"
+            }
+            return "+\(absW)W → \(limitPercent)%"
+        }
+
         if battery.isCharging {
-            return String(format: "%+.0fW", watts)
+            return "+\(absW)W"
         }
-        if battery.isExternalConnected {
-            return String(format: "%.0fW AC", max(0, battery.systemLoadWatts))
-        }
-        return String(format: "%.0fW", abs(watts))
+        return "\(loadW)W AC"
     }
 
     private func formatAwakeDuration(enabled: Bool, selectedSeconds: Int, remainingSeconds: Int) -> String {
@@ -735,11 +1055,24 @@ final class DashboardViewController: NSViewController {
 
     private func notifyDynamicHeightIfNeeded() {
         view.layoutSubtreeIfNeeded()
-        let contentHeight = mainStack.fittingSize.height + 30
-        let clamped = min(max(ceil(contentHeight), 280), 500)
+        let contentHeight = mainStack.fittingSize.height + 29
+        let clamped = min(max(ceil(contentHeight), 260), 500)
         if abs(clamped - lastReportedHeight) > 1.0 {
             lastReportedHeight = clamped
             onPreferredHeightChanged?(clamped)
         }
+    }
+}
+
+private final class PopoverRootView: NSVisualEffectView {
+    var onOpenSettingsShortcut: (() -> Void)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if mods == [.command] && event.charactersIgnoringModifiers == "," {
+            onOpenSettingsShortcut?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
     }
 }

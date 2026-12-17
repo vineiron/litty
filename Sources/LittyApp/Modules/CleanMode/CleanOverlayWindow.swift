@@ -62,8 +62,8 @@ private final class CleanModeHUDView: NSView {
     private func setupLayout() {
         ringView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            ringView.widthAnchor.constraint(equalToConstant: 72),
-            ringView.heightAnchor.constraint(equalToConstant: 72),
+            ringView.widthAnchor.constraint(equalToConstant: 96),
+            ringView.heightAnchor.constraint(equalToConstant: 96),
         ])
 
         titleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
@@ -122,7 +122,28 @@ private final class BrandUnlockGaugeView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let box = bounds.insetBy(dx: 4, dy: 4)
+
+        if progress > 0.002 {
+            ctx.saveGState()
+            let colors = [
+                NSColor.white.withAlphaComponent(CGFloat(progress) * 0.22).cgColor,
+                NSColor.white.withAlphaComponent(0).cgColor,
+            ] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                let center = CGPoint(x: bounds.midX, y: bounds.midY)
+                ctx.drawRadialGradient(
+                    gradient,
+                    startCenter: center,
+                    startRadius: 0,
+                    endCenter: center,
+                    endRadius: min(bounds.width, bounds.height) * 0.5,
+                    options: .drawsBeforeStartLocation
+                )
+            }
+            ctx.restoreGState()
+        }
+
+        let box = bounds.insetBy(dx: 12, dy: 12)
         LittyTheme.drawBrandMark(
             in: ctx,
             rect: box,

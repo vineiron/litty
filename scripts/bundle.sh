@@ -88,9 +88,9 @@ else
     if [[ "${SIGN_IDENTITY}" == Developer\ ID* ]]; then
         EXTRA_FLAGS+=(--timestamp)
     fi
-    codesign --force --options runtime "${EXTRA_FLAGS[@]}" --sign "${SIGN_IDENTITY}" --identifier "${HELPER_ID}" --entitlements "${ROOT_DIR}/Resources/LittyHelper.entitlements" "${APP_BUNDLE}/Contents/Resources/LittyHelper"
-    codesign --force --options runtime "${EXTRA_FLAGS[@]}" --sign "${SIGN_IDENTITY}" --identifier "${APP_ID}" --entitlements "${ROOT_DIR}/Resources/Litty.entitlements" "${APP_BUNDLE}/Contents/MacOS/Litty"
-    codesign --force --options runtime "${EXTRA_FLAGS[@]}" --sign "${SIGN_IDENTITY}" --identifier "${APP_ID}" --entitlements "${ROOT_DIR}/Resources/Litty.entitlements" "${APP_BUNDLE}"
+    codesign --force --options runtime ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"} --sign "${SIGN_IDENTITY}" --identifier "${HELPER_ID}" --entitlements "${ROOT_DIR}/Resources/LittyHelper.entitlements" "${APP_BUNDLE}/Contents/Resources/LittyHelper"
+    codesign --force --options runtime ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"} --sign "${SIGN_IDENTITY}" --identifier "${APP_ID}" --entitlements "${ROOT_DIR}/Resources/Litty.entitlements" "${APP_BUNDLE}/Contents/MacOS/Litty"
+    codesign --force --options runtime ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"} --sign "${SIGN_IDENTITY}" --identifier "${APP_ID}" --entitlements "${ROOT_DIR}/Resources/Litty.entitlements" "${APP_BUNDLE}"
 fi
 
 echo "==> Built: ${APP_BUNDLE}"
