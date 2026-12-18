@@ -57,7 +57,16 @@ bool litty_read_smart_battery(litty_battery_raw_t *out_battery) {
     (void)dict_get_bool(props, CFSTR("ExternalConnected"), &out_battery->external_connected);
     (void)dict_get_bool(props, CFSTR("IsCharging"), &out_battery->is_charging);
 
-    out_battery->current_capacity_pct = dict_get_i32_or(props, CFSTR("CurrentCapacity"), 0);
+    int32_t cur_cap = dict_get_i32_or(props, CFSTR("CurrentCapacity"), 0);
+    int32_t max_cap = dict_get_i32_or(props, CFSTR("MaxCapacity"), 100);
+    if (max_cap > 0 && max_cap != 100) {
+        int64_t pct = ((int64_t)cur_cap * 100 + (max_cap / 2)) / max_cap;
+        if (pct < 0) pct = 0;
+        if (pct > 100) pct = 100;
+        out_battery->current_capacity_pct = (int32_t)pct;
+    } else {
+        out_battery->current_capacity_pct = cur_cap;
+    }
     out_battery->raw_max_capacity_mah = dict_get_i32_or(props, CFSTR("AppleRawMaxCapacity"), 0);
     out_battery->design_capacity_mah = dict_get_i32_or(props, CFSTR("DesignCapacity"), 0);
     out_battery->cycle_count = dict_get_i32_or(props, CFSTR("CycleCount"), 0);

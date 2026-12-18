@@ -40,6 +40,15 @@ public enum FanSafetyVerdict: Sendable, Equatable {
 public enum FanRevertReason: Sendable, Equatable {
     case thermalCeilingExceeded(tempC: Double, limitC: Double)
     case heartbeatExpired(elapsedSeconds: TimeInterval)
+
+    public var cutoffEventMessage: String {
+        switch self {
+        case let .thermalCeilingExceeded(tempC, _):
+            "Manual Fans restored to Auto: SoC reached \(Int(tempC.rounded()))°C"
+        case .heartbeatExpired:
+            "Manual Fans restored to Auto: Litty became unresponsive"
+        }
+    }
 }
 
 public enum ClamshellSafetyVerdict: Sendable, Equatable {
@@ -51,6 +60,28 @@ public enum ClamshellRevertReason: Sendable, Equatable {
     case batteryBelowFloor(percent: Int, floorPercent: Int)
     case batteryOverheated(tempC: Double, limitC: Double)
     case socOverheated(tempC: Double, limitC: Double)
+
+    public var preflightMessage: String {
+        switch self {
+        case let .batteryBelowFloor(percent, floorPercent):
+            "Blocked: battery is \(percent)% unplugged (≤\(floorPercent)% cutoff)"
+        case let .batteryOverheated(tempC, limitC):
+            "Blocked: battery is \(Int(tempC.rounded()))°C (≥\(Int(limitC.rounded()))°C cutoff)"
+        case let .socOverheated(tempC, limitC):
+            "Blocked: SoC is \(Int(tempC.rounded()))°C (≥\(Int(limitC.rounded()))°C cutoff)"
+        }
+    }
+
+    public var cutoffEventMessage: String {
+        switch self {
+        case let .batteryBelowFloor(percent, _):
+            "Lid-Closed Awake stopped: battery dropped to \(percent)% unplugged"
+        case let .batteryOverheated(tempC, _):
+            "Lid-Closed Awake stopped: battery reached \(Int(tempC.rounded()))°C"
+        case let .socOverheated(tempC, _):
+            "Lid-Closed Awake stopped: SoC reached \(Int(tempC.rounded()))°C"
+        }
+    }
 }
 
 public enum SafetyEvaluator {

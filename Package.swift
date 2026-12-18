@@ -28,6 +28,9 @@ let package = Package(
             path: "Sources/LittyCore",
             swiftSettings: [
                 .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            ],
+            linkerSettings: [
+                .linkedFramework("Security"),
             ]
         ),
         .executableTarget(

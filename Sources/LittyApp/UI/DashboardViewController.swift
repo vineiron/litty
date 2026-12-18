@@ -242,9 +242,9 @@ final class DashboardViewController: NSViewController {
         latestHardwareControl = hardwareControl
 
         let dark = LittyTheme.isDark(view.effectiveAppearance)
-        let helperEnabled = (hardwareControl?.helperStatus == .enabled)
+        let helperReady = (hardwareControl?.isHelperInteractive == true)
         let hasBattery = (telemetry.battery != nil)
-        let canLimitBattery = helperEnabled && hasBattery && telemetry.batteryBackend != .readOnlyNativeFallback
+        let canLimitBattery = helperReady && hasBattery && telemetry.batteryBackend != .readOnlyNativeFallback
 
         if let safetyMsg = hardwareControl?.lastSafetyEventMessage, !safetyMsg.isEmpty {
             if let ts = hardwareControl?.lastSafetyEventTimestamp {
@@ -313,7 +313,7 @@ final class DashboardViewController: NSViewController {
             batteryInfoBtn.update(
                 tooltip: "\(b.statusText), \(healthStr), \(b.cycleCount) cycles\nBattery temp: \(String(format: "%.1f °C", b.temperatureC)), Load: \(String(format: "%.1f W", max(0, b.systemLoadWatts)))\nSMC Backend: \(telemetry.batteryBackend.displayName)\(dragHint)"
             )
-            batterySlider.isHidden = !helperEnabled
+            batterySlider.isHidden = !helperReady
             batterySlider.update(
                 fillFraction: CGFloat(b.chargePercent) / 100.0,
                 thumbFraction: CGFloat(currentBatteryLimitPercent) / 100.0,
@@ -326,7 +326,7 @@ final class DashboardViewController: NSViewController {
             batterySlider.isHidden = true
         }
 
-        batteryLimitSwitch.isHidden = !helperEnabled
+        batteryLimitSwitch.isHidden = !helperReady
         batteryLimitSwitch.isEnabled = canLimitBattery
         batteryLimitSwitch.setAccessibilityLabel("Battery Charge Limit")
         if !batterySlider.isDragging {
@@ -348,9 +348,9 @@ final class DashboardViewController: NSViewController {
 
         fansTitleLabel.stringValue = hasFans ? (hasBattery ? "Fans" : "Fans & Thermals") : "Thermals"
         fanlessTagLabel.isHidden = hasFans
-        fanModeControl.isHidden = !(helperEnabled && hasFans)
-        fanSlider.isHidden = !(helperEnabled && hasFans)
-        fanlessBottomRow.isHidden = hasFans || !helperEnabled
+        fanModeControl.isHidden = !(helperReady && hasFans)
+        fanSlider.isHidden = !(helperReady && hasFans)
+        fanlessBottomRow.isHidden = hasFans || !helperReady
         fanTempPill.isHidden = !hasFans || peak == nil
 
         let fanLines = telemetry.fans.map {
@@ -394,7 +394,7 @@ final class DashboardViewController: NSViewController {
                 fillFraction: sliderFrac,
                 thumbFraction: sliderFrac,
                 isActive: isManual,
-                interactive: helperEnabled
+                interactive: helperReady
             )
         } else {
             fanHeroLabel.attributedStringValue = LittyTheme.makeHeroNumber(tempStr)
@@ -403,9 +403,9 @@ final class DashboardViewController: NSViewController {
             fanlessGPULabel.stringValue = "GPU \(gpu.map { String(format: "%.0f°", $0) } ?? "—")"
         }
 
-        let showLidAwake = helperEnabled && hasBattery
+        let showLidAwake = helperReady && hasBattery
         lidAwakeWrapper.isHidden = !showLidAwake
-        helperOptInCard.isHidden = helperEnabled
+        helperOptInCard.isHidden = helperReady
 
         if showLidAwake, let hw = hardwareControl {
             lidAwakeSwitch.setOn(hw.lidAwakeEnabled, animated: false)
@@ -426,24 +426,57 @@ final class DashboardViewController: NSViewController {
                 selectedValue: hw.lidAwakeDurationSeconds,
                 accent: hw.lidAwakeEnabled ? .caution : nil
             )
-        } else if !helperEnabled {
-            if hardwareControl?.helperStatus == .requiresApproval {
+        } else if !helperReady {
+            let availability = hardwareControl?.helperAvailability ?? .notInstalled
+            switch availability {
+            case .requiresApproval:
                 helperOptInTitle.stringValue = "Approve in Login Items"
                 helperOptInSub.stringValue = "Allow Litty in System Settings → Login Items to activate hardware controls."
                 helperEnableBtn.titleText = "Open"
+                helperEnableBtn.isEnabled = true
                 helperOptInCard.statusAccent = .caution
-            } else if let persistent = hardwareControl?.persistentHelperMessage, !persistent.isEmpty {
-                helperOptInTitle.stringValue = "Hardware Helper Setup"
-                helperOptInSub.stringValue = persistent
-                helperEnableBtn.titleText = "Retry"
-                helperOptInCard.statusAccent = .caution
-            } else {
-                helperOptInTitle.stringValue = "Unlock Hardware Controls"
-                helperOptInSub.stringValue = hasBattery
-                    ? "Battery Cap, Manual Fans, Lid-Closed Awake"
-                    : "Manual Fan Control, Thermal Safeguards"
-                helperEnableBtn.titleText = "Set Up"
+            case .verifying:
+                helperOptInTitle.stringValue = "Connecting to Helper"
+                helperOptInSub.stringValue = "Verifying background hardware daemon…"
+                helperEnableBtn.titleText = "Checking…"
+                helperEnableBtn.isEnabled = false
                 helperOptInCard.statusAccent = nil
+            case .signingRequired(isRegisteredInLoginItems: true):
+                helperOptInTitle.stringValue = "Helper Blocked by macOS"
+                helperOptInSub.stringValue = "Ad-hoc builds can't run root daemons. Remove it or build with a Keychain cert."
+                helperEnableBtn.titleText = "Remove"
+                helperEnableBtn.isEnabled = true
+                helperOptInCard.statusAccent = .caution
+            case .signingRequired(isRegisteredInLoginItems: false):
+                helperOptInTitle.stringValue = "Hardware Controls Need Signing"
+                helperOptInSub.stringValue = "Ad-hoc releases run Workspace tools only. Build with a Keychain cert to unlock."
+                helperEnableBtn.titleText = "Guide ↗"
+                helperEnableBtn.isEnabled = true
+                helperOptInCard.statusAccent = nil
+            case let .unreachable(reason):
+                helperOptInTitle.stringValue = "Hardware Helper Unreachable"
+                helperOptInSub.stringValue = reason.isEmpty
+                    ? "Daemon didn't respond. Retry or check Login Items."
+                    : "\(reason). Retry or check Login Items."
+                helperEnableBtn.titleText = "Retry"
+                helperEnableBtn.isEnabled = true
+                helperOptInCard.statusAccent = .caution
+            case .notInstalled, .ready:
+                if let persistent = hardwareControl?.persistentHelperMessage, !persistent.isEmpty {
+                    helperOptInTitle.stringValue = "Hardware Helper Setup"
+                    helperOptInSub.stringValue = persistent
+                    helperEnableBtn.titleText = "Retry"
+                    helperEnableBtn.isEnabled = true
+                    helperOptInCard.statusAccent = .caution
+                } else {
+                    helperOptInTitle.stringValue = "Unlock Hardware Controls"
+                    helperOptInSub.stringValue = hasBattery
+                        ? "Battery Cap, Manual Fans, Lid-Closed Awake"
+                        : "Manual Fan Control, Thermal Safeguards"
+                    helperEnableBtn.titleText = "Set Up"
+                    helperEnableBtn.isEnabled = true
+                    helperOptInCard.statusAccent = nil
+                }
             }
         }
 
@@ -791,7 +824,7 @@ final class DashboardViewController: NSViewController {
         helperOptInSub.font = NSFont.systemFont(ofSize: 10.5, weight: .regular)
         helperOptInSub.textColor = .secondaryLabelColor
         helperOptInSub.preferredMaxLayoutWidth = maxWidth - 94
-        helperOptInSub.maximumNumberOfLines = 2
+        helperOptInSub.maximumNumberOfLines = 3
         helperOptInSub.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let optText = NSStackView(views: [helperOptInTitle, helperOptInSub])

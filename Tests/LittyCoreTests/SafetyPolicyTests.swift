@@ -50,10 +50,14 @@ struct SafetyPolicyTests {
         #expect(verdict == .forceRestoreAuto(reason: .heartbeatExpired(elapsedSeconds: 12.5)))
     }
 
-    @Test func `Clamshell awake disables when unplugged at or below battery floor`() {
-        let lowBattery = sampleBattery(percent: 20, externalConnected: false, tempC: 33.0)
+    @Test(arguments: [19, 20])
+    func `Clamshell awake disables when unplugged at or below battery floor`(percent: Int) {
+        let lowBattery = sampleBattery(percent: percent, externalConnected: false, tempC: 33.0)
         let verdict = SafetyEvaluator.evaluateClamshellAwake(battery: lowBattery, socPeakC: 65.0)
-        #expect(verdict == .disableKeepAwake(reason: .batteryBelowFloor(percent: 20, floorPercent: 20)))
+        let expectedReason = ClamshellRevertReason.batteryBelowFloor(percent: percent, floorPercent: 20)
+        #expect(verdict == .disableKeepAwake(reason: expectedReason))
+        #expect(expectedReason.preflightMessage == "Blocked: battery is \(percent)% unplugged (≤20% cutoff)")
+        #expect(expectedReason.cutoffEventMessage == "Lid-Closed Awake stopped: battery dropped to \(percent)% unplugged")
     }
 
     @Test func `Clamshell awake stays safe at low battery when plugged into AC`() {

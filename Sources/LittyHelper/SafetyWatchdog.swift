@@ -137,7 +137,7 @@ final class SafetyWatchdog: @unchecked Sendable {
                 limits: limits
             )
             if case let .disableKeepAwake(reason) = preflight {
-                return (false, "Blocked by safety policy: \(reason)")
+                return (false, reason.preflightMessage)
             }
 
             let res = sleepController.setSleepDisabled(true)
@@ -307,12 +307,7 @@ final class SafetyWatchdog: @unchecked Sendable {
                 logger.warning("SafetyWatchdog restoring Auto fans: \(String(describing: reason), privacy: .public)")
                 fanManualActive = false
                 _ = smcController.restoreAutoFans()
-                switch reason {
-                case let .thermalCeilingExceeded(tempC, _):
-                    recordSafetyEventLocked("Manual Fans restored to Auto: SoC reached \(Int(tempC.rounded()))°C")
-                case .heartbeatExpired:
-                    recordSafetyEventLocked("Manual Fans restored to Auto: Litty became unresponsive")
-                }
+                recordSafetyEventLocked(reason.cutoffEventMessage)
             }
         }
 
@@ -334,14 +329,7 @@ final class SafetyWatchdog: @unchecked Sendable {
                     lidAwakeActive = false
                     lidAwakeDeadlineUptime = nil
                     _ = sleepController.setSleepDisabled(false)
-                    switch reason {
-                    case let .batteryBelowFloor(percent, _):
-                        recordSafetyEventLocked("Lid-Closed Awake stopped: battery dropped to \(percent)% unplugged")
-                    case let .batteryOverheated(tempC, _):
-                        recordSafetyEventLocked("Lid-Closed Awake stopped: battery reached \(Int(tempC.rounded()))°C")
-                    case let .socOverheated(tempC, _):
-                        recordSafetyEventLocked("Lid-Closed Awake stopped: SoC reached \(Int(tempC.rounded()))°C")
-                    }
+                    recordSafetyEventLocked(reason.cutoffEventMessage)
                 }
             }
         }

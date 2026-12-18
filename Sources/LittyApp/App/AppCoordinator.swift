@@ -149,7 +149,12 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 self.config.lidAwakeDurationSeconds = durationSeconds
                 self.config.save()
-                self.hardwareControlModule?.setLidClosedAwake(enabled: enabled, durationSeconds: durationSeconds)
+                let snap = enabled ? self.telemetryReader.readSnapshot() : nil
+                self.hardwareControlModule?.setLidClosedAwake(
+                    enabled: enabled,
+                    durationSeconds: durationSeconds,
+                    telemetry: snap
+                )
             },
             onDismissSafetyEvent: { [weak self] in
                 self?.hardwareControlModule?.dismissSafetyEvent()
@@ -280,13 +285,33 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private func handleEnableHelper() {
         guard let hw = hardwareControlModule else { return }
         hw.refreshHelperStatus()
-        if hw.state.helperStatus == .enabled {
+        switch hw.state.helperAvailability {
+        case .ready, .verifying:
             return
-        }
-        if hw.state.helperStatus == .requiresApproval {
+        case .requiresApproval:
             permissionManager.openLoginItemsSettings()
             watchForHelperApproval()
             return
+        case .signingRequired(isRegisteredInLoginItems: true):
+            config.batteryLimitEnabled = false
+            config.save()
+            hw.uninstallHelper { ok in
+                if ok {
+                    LittyFloatingToast.shared.show(message: "Hardware Helper removed")
+                }
+            }
+            return
+        case .signingRequired(isRegisteredInLoginItems: false):
+            menuBarController?.closePopover()
+            if let url = URL(string: "https://github.com/vineiron/litty#build-from-source-full-features") {
+                NSWorkspace.shared.open(url)
+            }
+            return
+        case .unreachable:
+            hw.retryHelperConnection()
+            return
+        case .notInstalled:
+            break
         }
 
         menuBarController?.closePopover()
@@ -300,11 +325,13 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             safetyLimits: config.safetyLimits,
             onConfirm: { [weak self] in
                 guard let self, let hw = self.hardwareControlModule else { return }
-                hw.enableHelper()
-                if hw.state.helperStatus == .requiresApproval {
+                hw.enableHelper { reachable in
+                    if reachable {
+                        LittyFloatingToast.shared.show(message: "Hardware Controls ready")
+                    }
+                }
+                if hw.state.helperAvailability == .requiresApproval {
                     self.watchForHelperApproval()
-                } else if hw.state.helperStatus == .enabled {
-                    LittyFloatingToast.shared.show(message: "Hardware Controls ready")
                 }
             },
             onDismiss: { [weak self] in
@@ -323,11 +350,14 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             },
             onGranted: { [weak self] in
                 guard let self else { return }
-                self.hardwareControlModule?.refreshHelperStatus()
-                self.hardwareControlModule?.applyStandingPreferencesOnLaunch()
-                self.menuBarController?.refreshNow()
-                self.settingsWindowController?.refreshState()
-                LittyFloatingToast.shared.show(message: "Hardware Controls enabled")
+                self.hardwareControlModule?.verifyHelperReachability(restoreStandingBattery: true) { [weak self] reachable in
+                    guard let self else { return }
+                    self.menuBarController?.refreshNow()
+                    self.settingsWindowController?.refreshState()
+                    if reachable {
+                        LittyFloatingToast.shared.show(message: "Hardware Controls enabled")
+                    }
+                }
             }
         )
     }
@@ -338,6 +368,9 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             settingsWindowController = SettingsWindowController(
                 safetyLimits: config.safetyLimits,
                 permissionManager: permissionManager,
+                readHelperAvailability: { [weak self] in
+                    self?.hardwareControlModule?.state.helperAvailability ?? .notInstalled
+                },
                 readAutoCheckUpdates: { [weak self] in
                     self?.config.autoCheckUpdates ?? true
                 },

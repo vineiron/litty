@@ -14,25 +14,41 @@ private nonisolated enum XPCBridge {
         } as? LittyHelperProtocol
     }
 
-    static func setInvalidationHandler(
+    static func setHandlers(
         on connection: NSXPCConnection,
-        handler: @escaping @Sendable () -> Void
+        onInterruption: @escaping @Sendable () -> Void,
+        onInvalidation: @escaping @Sendable () -> Void
     ) {
+        connection.interruptionHandler = {
+            onInterruption()
+        }
         connection.invalidationHandler = {
-            handler()
+            onInvalidation()
         }
     }
 }
 
 final class HelperXPCClient {
+    private struct PendingRequest {
+        let timeoutTask: Task<Void, Never>
+        let onSuccess: (Any) -> Void
+        let onFailure: (String) -> Void
+    }
+
     private let channel = LittyChannel.currentMainBundle
     private let logger = Logger(subsystem: LittyChannel.currentMainBundle.appBundleIdentifier, category: "xpc-client")
+    let signingDisposition: HelperSigningDisposition = HelperSigningDisposition.inspectCurrentProcess()
+
     private var connection: NSXPCConnection?
+    private var connectionGeneration: UInt64 = 0
+    private var inFlightRequests: [UUID: PendingRequest] = [:]
     private var heartbeatTimer: Timer?
     private var activeOverrideActivity: NSObjectProtocol?
     private nonisolated(unsafe) var wakeObserver: NSObjectProtocol?
+
     var onHeartbeatTick: (() -> Void)?
     var onSystemWake: (() -> Void)?
+    var onConnectionLost: ((String) -> Void)?
 
     init() {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -64,12 +80,32 @@ final class HelperXPCClient {
         daemonService.status
     }
 
+    var registrationState: HelperRegistrationState {
+        switch daemonService.status {
+        case .enabled:
+            .enabled
+        case .requiresApproval:
+            .requiresApproval
+        case .notRegistered, .notFound:
+            .notRegistered
+        @unknown default:
+            .notRegistered
+        }
+    }
+
     var isDaemonEnabled: Bool {
         daemonService.status == .enabled
     }
 
     func registerDaemon() -> (status: SMAppService.Status, message: String) {
         let service = daemonService
+        guard signingDisposition.canRunSMAppServiceDaemon else {
+            logger.warning("Blocked SMAppService.register() on ad-hoc/unsigned build")
+            return (
+                service.status,
+                "Ad-hoc builds cannot run macOS root daemons. Build locally with a Keychain signing certificate."
+            )
+        }
         do {
             try service.register()
             let current = service.status
@@ -89,8 +125,13 @@ final class HelperXPCClient {
         }
     }
 
-    func unregisterDaemon() async -> (ok: Bool, message: String) {
-        revertAllOverridesSync()
+    func unregisterDaemon(shouldRevertOverrides: Bool) async -> (ok: Bool, message: String) {
+        if shouldRevertOverrides {
+            revertAllOverridesSync()
+        } else {
+            stopHeartbeat()
+            invalidateConnection()
+        }
         do {
             try await daemonService.unregister()
             logger.notice("LittyHelper daemon unregistered cleanly")
@@ -133,93 +174,165 @@ final class HelperXPCClient {
         }
     }
 
-    func getHelperStatus(
-        completion: @escaping @MainActor @Sendable (Bool, Bool, Bool, Int, String) -> Void
+    func ping(
+        timeoutSeconds: TimeInterval = 2.0,
+        completion: @escaping @MainActor (Bool, String) -> Void
     ) {
-        guard let proxy = remoteProxy(onError: { _ in }) else { return }
-        proxy.getHelperStatus { lidAwake, fanManual, batteryEnabled, batteryLimit, backend in
-            Task { @MainActor in
-                completion(lidAwake, fanManual, batteryEnabled, batteryLimit, backend)
+        executeRequest(
+            timeoutSeconds: timeoutSeconds,
+            notifyDropOnFailure: false,
+            invoke: { proxy, reply in
+                proxy.ping { ok, msg in
+                    reply((ok, msg))
+                }
+            },
+            onSuccess: { result in
+                completion(result.0, result.1)
+            },
+            onFailure: { reason in
+                completion(false, reason)
             }
-        }
+        )
+    }
+
+    func getHelperStatus(
+        completion: @escaping @MainActor (Bool, Bool, Bool, Int, String) -> Void,
+        onFailure: (@MainActor (String) -> Void)? = nil
+    ) {
+        executeRequest(
+            timeoutSeconds: 2.5,
+            notifyDropOnFailure: true,
+            invoke: { proxy, reply in
+                proxy.getHelperStatus { lidAwake, fanManual, batteryEnabled, batteryLimit, backend in
+                    reply((lidAwake, fanManual, batteryEnabled, batteryLimit, backend))
+                }
+            },
+            onSuccess: { result in
+                completion(result.0, result.1, result.2, result.3, result.4)
+            },
+            onFailure: { reason in
+                onFailure?(reason)
+            }
+        )
     }
 
     func getLidAwakeRemainingSeconds(
-        completion: @escaping @MainActor @Sendable (Int) -> Void
+        completion: @escaping @MainActor (Int) -> Void
     ) {
-        guard let proxy = remoteProxy(onError: { _ in }) else { return }
-        proxy.getLidAwakeRemainingSeconds { remaining in
-            Task { @MainActor in
+        executeRequest(
+            timeoutSeconds: 2.5,
+            notifyDropOnFailure: false,
+            invoke: { proxy, reply in
+                proxy.getLidAwakeRemainingSeconds { remaining in
+                    reply(remaining)
+                }
+            },
+            onSuccess: { remaining in
                 completion(remaining)
-            }
-        }
+            },
+            onFailure: { _ in }
+        )
     }
 
     func getLastSafetyEvent(
-        completion: @escaping @MainActor @Sendable (String, Double) -> Void
+        completion: @escaping @MainActor (String, Double) -> Void
     ) {
-        guard let proxy = remoteProxy(onError: { _ in }) else { return }
-        proxy.getLastSafetyEvent { message, timestamp in
-            Task { @MainActor in
-                completion(message, timestamp)
-            }
-        }
+        executeRequest(
+            timeoutSeconds: 2.5,
+            notifyDropOnFailure: false,
+            invoke: { proxy, reply in
+                proxy.getLastSafetyEvent { message, timestamp in
+                    reply((message, timestamp))
+                }
+            },
+            onSuccess: { result in
+                completion(result.0, result.1)
+            },
+            onFailure: { _ in }
+        )
     }
 
     func clearLastSafetyEvent() {
-        guard let proxy = remoteProxy(onError: { _ in }) else { return }
-        proxy.clearLastSafetyEvent { _ in }
+        executeRequest(
+            timeoutSeconds: 2.0,
+            notifyDropOnFailure: false,
+            invoke: { proxy, reply in
+                proxy.clearLastSafetyEvent { ok in
+                    reply(ok)
+                }
+            },
+            onSuccess: { _ in },
+            onFailure: { _ in }
+        )
     }
 
     func setLidClosedAwake(
         enabled: Bool,
         durationSeconds: Int,
         limits: SafetyLimits,
-        completion: @escaping @MainActor @Sendable (Bool, String) -> Void
+        completion: @escaping @MainActor (Bool, String) -> Void
     ) {
-        guard let proxy = remoteProxy(onError: { msg in completion(false, msg) }) else {
-            completion(false, "Hardware Helper not enabled")
-            return
-        }
-        proxy.setLidClosedAwake(
-            enabled,
-            durationSeconds: durationSeconds,
-            batteryFloorPercent: limits.clamshellBatteryFloorPercent,
-            maxBatteryTempC: limits.clamshellMaxBatteryTempC,
-            maxSoCTempC: limits.clamshellMaxSoCTempC
-        ) { ok, msg in
-            Task { @MainActor in
-                completion(ok, msg)
+        executeRequest(
+            timeoutSeconds: 3.0,
+            notifyDropOnFailure: true,
+            invoke: { proxy, reply in
+                proxy.setLidClosedAwake(
+                    enabled,
+                    durationSeconds: durationSeconds,
+                    batteryFloorPercent: limits.clamshellBatteryFloorPercent,
+                    maxBatteryTempC: limits.clamshellMaxBatteryTempC,
+                    maxSoCTempC: limits.clamshellMaxSoCTempC
+                ) { ok, msg in
+                    reply((ok, msg))
+                }
+            },
+            onSuccess: { result in
+                completion(result.0, result.1)
+            },
+            onFailure: { reason in
+                completion(false, reason)
             }
-        }
+        )
     }
 
     func setFanManual(
         fanIndex: Int,
         targetRPM: Double,
-        completion: @escaping @MainActor @Sendable (Bool, String) -> Void
+        completion: @escaping @MainActor (Bool, String) -> Void
     ) {
-        guard let proxy = remoteProxy(onError: { msg in completion(false, msg) }) else {
-            completion(false, "Hardware Helper not enabled")
-            return
-        }
-        proxy.setFanManual(fanIndex: fanIndex, targetRPM: targetRPM) { ok, msg in
-            Task { @MainActor in
-                completion(ok, msg)
+        executeRequest(
+            timeoutSeconds: 3.0,
+            notifyDropOnFailure: true,
+            invoke: { proxy, reply in
+                proxy.setFanManual(fanIndex: fanIndex, targetRPM: targetRPM) { ok, msg in
+                    reply((ok, msg))
+                }
+            },
+            onSuccess: { result in
+                completion(result.0, result.1)
+            },
+            onFailure: { reason in
+                completion(false, reason)
             }
-        }
+        )
     }
 
-    func restoreAutoFans(completion: @escaping @MainActor @Sendable (Bool, String) -> Void) {
-        guard let proxy = remoteProxy(onError: { msg in completion(false, msg) }) else {
-            completion(false, "Hardware Helper not enabled")
-            return
-        }
-        proxy.restoreAutoFans { ok, msg in
-            Task { @MainActor in
-                completion(ok, msg)
+    func restoreAutoFans(completion: @escaping @MainActor (Bool, String) -> Void) {
+        executeRequest(
+            timeoutSeconds: 3.0,
+            notifyDropOnFailure: true,
+            invoke: { proxy, reply in
+                proxy.restoreAutoFans { ok, msg in
+                    reply((ok, msg))
+                }
+            },
+            onSuccess: { result in
+                completion(result.0, result.1)
+            },
+            onFailure: { reason in
+                completion(false, reason)
             }
-        }
+        )
     }
 
     func setBatteryChargeLimit(
@@ -227,27 +340,36 @@ final class HelperXPCClient {
         limitPercent: Int,
         hysteresisPercent: Int = 5,
         syncMagSafeLED: Bool = true,
-        completion: @escaping @MainActor @Sendable (Bool, String) -> Void
+        completion: @escaping @MainActor (Bool, String) -> Void
     ) {
-        guard let proxy = remoteProxy(onError: { msg in completion(false, msg) }) else {
-            completion(false, "Hardware Helper not enabled")
-            return
-        }
-        proxy.setBatteryChargeLimit(
-            enabled,
-            limitPercent: limitPercent,
-            hysteresisPercent: hysteresisPercent,
-            syncMagSafeLED: syncMagSafeLED
-        ) { ok, msg in
-            Task { @MainActor in
-                completion(ok, msg)
+        executeRequest(
+            timeoutSeconds: 3.0,
+            notifyDropOnFailure: true,
+            invoke: { proxy, reply in
+                proxy.setBatteryChargeLimit(
+                    enabled,
+                    limitPercent: limitPercent,
+                    hysteresisPercent: hysteresisPercent,
+                    syncMagSafeLED: syncMagSafeLED
+                ) { ok, msg in
+                    reply((ok, msg))
+                }
+            },
+            onSuccess: { result in
+                completion(result.0, result.1)
+            },
+            onFailure: { reason in
+                completion(false, reason)
             }
-        }
+        )
     }
 
     func revertAllOverridesSync() {
         stopHeartbeat()
-        guard isDaemonEnabled, let conn = activeConnection() else { return }
+        guard isDaemonEnabled, let conn = activeConnection() else {
+            invalidateConnection()
+            return
+        }
         let sem = DispatchSemaphore(value: 0)
         guard let proxy = XPCBridge.makeProxy(connection: conn, onError: { _ in
             sem.signal()
@@ -263,22 +385,90 @@ final class HelperXPCClient {
     }
 
     private func sendHeartbeat() {
-        guard let proxy = remoteProxy(onError: { _ in }) else { return }
-        proxy.heartbeat { [weak self] _ in
-            Task { @MainActor in
+        executeRequest(
+            timeoutSeconds: 2.5,
+            notifyDropOnFailure: true,
+            invoke: { proxy, reply in
+                proxy.heartbeat { ok in
+                    reply(ok)
+                }
+            },
+            onSuccess: { [weak self] _ in
                 self?.onHeartbeatTick?()
-            }
-        }
+            },
+            onFailure: { _ in }
+        )
     }
 
-    private func remoteProxy(onError: @escaping @MainActor @Sendable (String) -> Void) -> LittyHelperProtocol? {
-        guard isDaemonEnabled, let conn = activeConnection() else { return nil }
+    private func executeRequest<Value: Sendable>(
+        timeoutSeconds: TimeInterval,
+        notifyDropOnFailure: Bool,
+        invoke: (LittyHelperProtocol, @escaping @Sendable (Value) -> Void) -> Void,
+        onSuccess: @escaping (Value) -> Void,
+        onFailure: @escaping (String) -> Void
+    ) {
+        guard isDaemonEnabled, let conn = activeConnection() else {
+            onFailure("Hardware Helper not enabled")
+            return
+        }
+
+        let callID = UUID()
         let log = self.logger
-        return XPCBridge.makeProxy(connection: conn) { error in
+        let timeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(timeoutSeconds))
+            guard !Task.isCancelled, let self else { return }
+            guard let pending = self.inFlightRequests.removeValue(forKey: callID) else { return }
+            let reason = "Hardware Helper did not respond"
+            log.error("XPC request timed out after \(timeoutSeconds, privacy: .public)s")
+            self.invalidateConnection()
+            pending.onFailure(reason)
+            self.failAllInFlightRequests(reason: reason)
+            if notifyDropOnFailure {
+                self.stopHeartbeat()
+                self.onConnectionLost?(reason)
+            }
+        }
+
+        inFlightRequests[callID] = PendingRequest(
+            timeoutTask: timeoutTask,
+            onSuccess: { raw in
+                if let typed = raw as? Value {
+                    onSuccess(typed)
+                }
+            },
+            onFailure: onFailure
+        )
+
+        guard let proxy = XPCBridge.makeProxy(connection: conn, onError: { [weak self] error in
             let desc = error.localizedDescription
             log.error("XPC error: \(desc, privacy: .public)")
-            Task { @MainActor in
-                onError("Helper connection error: \(desc)")
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard let pending = self.inFlightRequests.removeValue(forKey: callID) else { return }
+                pending.timeoutTask.cancel()
+                let reason = "Hardware Helper unreachable"
+                self.invalidateConnection()
+                pending.onFailure(reason)
+                self.failAllInFlightRequests(reason: reason)
+                if notifyDropOnFailure {
+                    self.stopHeartbeat()
+                    self.onConnectionLost?(reason)
+                }
+            }
+        }) else {
+            if let pending = inFlightRequests.removeValue(forKey: callID) {
+                pending.timeoutTask.cancel()
+                pending.onFailure("Hardware Helper unavailable")
+            }
+            return
+        }
+
+        invoke(proxy) { [weak self] value in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard let pending = self.inFlightRequests.removeValue(forKey: callID) else { return }
+                pending.timeoutTask.cancel()
+                pending.onSuccess(value)
             }
         }
     }
@@ -292,18 +482,54 @@ final class HelperXPCClient {
             options: .privileged
         )
         conn.remoteObjectInterface = NSXPCInterface(with: LittyHelperProtocol.self)
-        XPCBridge.setInvalidationHandler(on: conn) { [weak self] in
-            Task { @MainActor in
-                self?.connection = nil
+        connectionGeneration &+= 1
+        let gen = connectionGeneration
+        let log = self.logger
+        XPCBridge.setHandlers(
+            on: conn,
+            onInterruption: { [weak self] in
+                log.warning("XPC connection to LittyHelper interrupted")
+                Task { @MainActor [weak self] in
+                    guard let self, self.connectionGeneration == gen else { return }
+                    self.handleConnectionDropped(reason: "Hardware Helper stopped responding")
+                }
+            },
+            onInvalidation: { [weak self] in
+                log.info("XPC connection to LittyHelper invalidated")
+                Task { @MainActor [weak self] in
+                    guard let self, self.connectionGeneration == gen else { return }
+                    self.handleConnectionDropped(reason: "Hardware Helper connection closed")
+                }
             }
-        }
+        )
         conn.resume()
         self.connection = conn
         return conn
     }
 
+    private func handleConnectionDropped(reason: String) {
+        let hadActiveOverridesOrRequests = !inFlightRequests.isEmpty || heartbeatTimer != nil
+        invalidateConnection()
+        stopHeartbeat()
+        failAllInFlightRequests(reason: reason)
+        if hadActiveOverridesOrRequests {
+            onConnectionLost?(reason)
+        }
+    }
+
+    private func failAllInFlightRequests(reason: String) {
+        let pending = Array(inFlightRequests.values)
+        inFlightRequests.removeAll()
+        for req in pending {
+            req.timeoutTask.cancel()
+            req.onFailure(reason)
+        }
+    }
+
     private func invalidateConnection() {
-        connection?.invalidate()
+        connectionGeneration &+= 1
+        let existing = connection
         connection = nil
+        existing?.invalidate()
     }
 }

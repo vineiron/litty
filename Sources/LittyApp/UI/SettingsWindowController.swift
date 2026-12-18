@@ -4,6 +4,7 @@ import LittyCore
 final class SettingsWindowController: NSWindowController {
     private let safetyLimits: SafetyLimits
     private let permissionManager: PermissionManager
+    private let readHelperAvailability: () -> HelperAvailability
     private let readAutoCheckUpdates: () -> Bool
     private let onToggleAutoCheckUpdates: (Bool) -> Void
     private let readUpdateStatus: () -> UpdateStatus
@@ -40,6 +41,7 @@ final class SettingsWindowController: NSWindowController {
     init(
         safetyLimits: SafetyLimits,
         permissionManager: PermissionManager,
+        readHelperAvailability: @escaping () -> HelperAvailability,
         readAutoCheckUpdates: @escaping () -> Bool,
         onToggleAutoCheckUpdates: @escaping (Bool) -> Void,
         readUpdateStatus: @escaping () -> UpdateStatus,
@@ -50,6 +52,7 @@ final class SettingsWindowController: NSWindowController {
     ) {
         self.safetyLimits = safetyLimits
         self.permissionManager = permissionManager
+        self.readHelperAvailability = readHelperAvailability
         self.readAutoCheckUpdates = readAutoCheckUpdates
         self.onToggleAutoCheckUpdates = onToggleAutoCheckUpdates
         self.readUpdateStatus = readUpdateStatus
@@ -107,8 +110,7 @@ final class SettingsWindowController: NSWindowController {
         let dark = LittyTheme.isDark(window?.effectiveAppearance)
         applyPermissionStatus(dot: axDot, label: axStatusLabel, state: snap.accessibility, grantedWord: "Granted", dark: dark)
         applyPermissionStatus(dot: screenDot, label: screenStatusLabel, state: snap.screenRecording, grantedWord: "Granted", dark: dark)
-        applyPermissionStatus(dot: helperDot, label: helperStatusLabel, state: snap.privilegedHelper, grantedWord: "Active", dark: dark)
-        uninstallHelperBtn.isHidden = (snap.privilegedHelper == .notGranted)
+        applyHelperAvailabilityStatus(readHelperAvailability(), dark: dark)
     }
 
     func refreshUpdateState() {
@@ -506,6 +508,46 @@ final class SettingsWindowController: NSWindowController {
             dot.layer?.backgroundColor = NSColor.tertiaryLabelColor.withAlphaComponent(0.55).cgColor
             label.stringValue = "Off"
             label.textColor = .tertiaryLabelColor
+        }
+    }
+
+    private func applyHelperAvailabilityStatus(_ availability: HelperAvailability, dark: Bool) {
+        switch availability {
+        case .ready:
+            helperDot.layer?.backgroundColor = LittyAccent.nominal.color(dark: dark).cgColor
+            helperStatusLabel.stringValue = "Active"
+            helperStatusLabel.textColor = .tertiaryLabelColor
+            uninstallHelperBtn.isHidden = false
+        case .verifying:
+            helperDot.layer?.backgroundColor = NSColor.tertiaryLabelColor.withAlphaComponent(0.55).cgColor
+            helperStatusLabel.stringValue = "Checking…"
+            helperStatusLabel.textColor = .tertiaryLabelColor
+            uninstallHelperBtn.isHidden = false
+        case .requiresApproval:
+            helperDot.layer?.backgroundColor = LittyAccent.caution.color(dark: dark).cgColor
+            helperStatusLabel.stringValue = "Needs Approval"
+            helperStatusLabel.textColor = LittyAccent.caution.color(dark: dark)
+            uninstallHelperBtn.isHidden = false
+        case .signingRequired(isRegisteredInLoginItems: true):
+            helperDot.layer?.backgroundColor = LittyAccent.caution.color(dark: dark).cgColor
+            helperStatusLabel.stringValue = "Blocked"
+            helperStatusLabel.textColor = LittyAccent.caution.color(dark: dark)
+            uninstallHelperBtn.isHidden = false
+        case .signingRequired(isRegisteredInLoginItems: false):
+            helperDot.layer?.backgroundColor = NSColor.tertiaryLabelColor.withAlphaComponent(0.55).cgColor
+            helperStatusLabel.stringValue = "Needs Signing"
+            helperStatusLabel.textColor = .tertiaryLabelColor
+            uninstallHelperBtn.isHidden = true
+        case .unreachable:
+            helperDot.layer?.backgroundColor = LittyAccent.caution.color(dark: dark).cgColor
+            helperStatusLabel.stringValue = "Unreachable"
+            helperStatusLabel.textColor = LittyAccent.caution.color(dark: dark)
+            uninstallHelperBtn.isHidden = false
+        case .notInstalled:
+            helperDot.layer?.backgroundColor = NSColor.tertiaryLabelColor.withAlphaComponent(0.55).cgColor
+            helperStatusLabel.stringValue = "Off"
+            helperStatusLabel.textColor = .tertiaryLabelColor
+            uninstallHelperBtn.isHidden = true
         }
     }
 
