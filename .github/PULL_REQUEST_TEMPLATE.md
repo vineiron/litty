@@ -1,17 +1,16 @@
-## Summary
+<!-- Optional: Fixes #123 / Discussed in #456 -->
 
-<!-- Describe the specific bug fixed or pre-discussed change. -->
+## Problem
 
-## Related Issue / Discussion
+<!-- Describe the concrete bug, gap, or motivation and root cause in 1-2 short paragraphs. -->
 
-<!-- Link the issue or discussion (required for anything beyond a small bug fix). -->
+## Solution
+
+<!-- Summarize what changed, what intentionally stayed unchanged, and any safety or scope limits. -->
+<!-- For UI changes, add a | Before | After | table with screenshots (or a short clip for motion). -->
 
 ## Verification
 
-- [ ] Read [`CONTRIBUTING.md`](CONTRIBUTING.md) (bug fix or pre-approved in Issues/Discussions)
-- [ ] `swift test` passes with zero warnings
-- [ ] `./scripts/bundle.sh prod` builds and passes `codesign --verify --deep --strict`
-- [ ] Verified zero code comments in `Sources/` and `Tests/` (`grep -rnE '(^|[[:space:]])//|/\*' Sources Tests`)
-- [ ] Zero third-party dependencies, zero SwiftUI, zero private frameworks
-- [ ] Hardware Safety Contract preserved (dead-man's switch, thermal/battery ceilings, XPC compatibility)
-- [ ] Updated `docs/design-system.md` & `docs/design-system/index.html` if UI changed
+<!-- Concrete evidence: how you reproduced the issue before the fix, what you tested on real macOS hardware, exact commands/counts run (`swift test`, `./scripts/bundle.sh prod`, `codesign --verify`, zero-comment check), which regression tests were added ("Tests kept:"), and anything explicitly not verified. -->
+
+<!-- If AI-assisted, include a one-line attribution footer, e.g.: Created with Gemini 4 Neon in Antigravity. -->

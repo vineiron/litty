@@ -19,7 +19,15 @@ grep -rnE '(^|[[:space:]])//|/\*' Sources Tests   # Must exit 1 (zero code comme
 - **Never commit or push directly to `main`.** Always create a scoped branch (`fix/<slug>`, `feat/<slug>`, `docs/<slug>`, `chore/<slug>`) from up-to-date `main`.
 - **Always ship changes through a Pull Request** targeting `main` using `.github/PULL_REQUEST_TEMPLATE.md` and wait for `Build, Test & Bundle (macOS)` CI to pass before merging.
 - **Releases:** Only tag and push `vX.Y.Z` after the version-bump PR (`Resources/Info.plist`, `Resources/Info.dev.plist`, `Sources/LittyHelper/HelperServer.swift`, `CHANGELOG.md`) is merged into `main`. Tagging triggers `.github/workflows/release.yml`.
-- **Commit messages:** Conventional Commits (`fix(scope):`, `feat(scope):`, `refactor(scope):`, `docs(scope):`, `chore(scope):`), lowercase after the colon.
+- **Commit messages & PR titles:** Outcome-focused Conventional Commits (`fix(scope):`, `feat(scope):`, `perf(scope):`, `refactor(scope):`, `docs(scope):`, `test(scope):`, `chore(scope):`), lowercase after the colon.
+
+## PR Description Format
+
+Write concise, evidence-first PR descriptions (no boilerplate checkbox lists):
+
+- **Opening (`## Problem` / `## Solution`, or 1-2 crisp prose paragraphs):** State the exact root cause, what changed, what intentionally stayed unchanged, and any safety or scope limits (`Fixes #...` at the top if applicable). Include a `| Before | After |` table with screenshots for UI changes (or a short clip for motion).
+- **`## Verification`:** Give concrete proof: before -> after repro or measurements, exact checks run with test counts (`swift test`, `./scripts/bundle.sh prod`, `codesign --verify`, zero-comment check), `Tests kept:` listing added regression tests, and an explicit note of anything **not** verified (e.g., untested Mac models or signing modes).
+- **Attribution footer:** End AI-assisted PRs with a plain one-line footer (e.g., `Created with Gemini 4 Neon in Antigravity.`).
 
 ## Dev / Prod Isolation
 
