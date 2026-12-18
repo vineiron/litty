@@ -89,7 +89,7 @@ final class UpdateChecker {
     var onStatusChanged: (() -> Void)?
 
     var currentVersionString: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -153,7 +153,7 @@ final class UpdateChecker {
             onStatusChanged?()
         }
 
-        let currentVersion = ReleaseVersion(parsing: currentVersionString) ?? ReleaseVersion(major: 0, minor: 1, patch: 0)
+        let currentVersion = ReleaseVersion(parsing: currentVersionString) ?? ReleaseVersion(major: 0, minor: 1, patch: 1)
 
         Task { [weak self] in
             do {

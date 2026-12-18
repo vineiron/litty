@@ -2,6 +2,15 @@
 
 All notable changes to Litty are documented in this file.
 
+## [0.1.1]
+
+### Hardware Helper & Safety Fixes
+- **Verified Helper Reachability:** Verify `LittyHelper` with a live XPC `ping` before unlocking Battery Charge Limit, Fan Speed Control, and Lid-Closed Awake, instead of relying only on `SMAppService.status == .enabled`.
+- **No Fake "ON" States on Hung/Blocked Daemons:** Add bounded XPC timeouts, `NSXPCConnection` interruption handling, and immediate optimistic state rollback when the helper fails to launch or stops responding.
+- **Honest Ad-Hoc Signing Handling:** Detect ad-hoc signed builds (which macOS AMFI blocks from launching `SMAppService` root daemons), prevent doomed daemon registration loops, and surface clear `Remove`, `Retry`, and `Guide` actions in the popover and Settings.
+- **Instant Lid-Closed Awake Preflight & Readable Cutoff Reasons:** Run client-side battery/thermal preflight alongside the helper watchdog and display human-readable cutoff reasons (such as `<=20%` unplugged) instead of raw enum descriptions.
+- **Intel Battery Percentage Normalization:** Normalize `AppleSmartBattery` `CurrentCapacity` against `MaxCapacity` when `MaxCapacity != 100`.
+
 ## [0.1.0] (Initial Open-Source Release)
 
 ### Workspace Tools (100% Unprivileged)
