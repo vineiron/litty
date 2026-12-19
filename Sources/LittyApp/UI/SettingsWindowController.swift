@@ -37,6 +37,17 @@ final class SettingsWindowController: NSWindowController {
     private lazy var uninstallHelperBtn = LittyTactileButton(style: .compactPill(title: "Uninstall", hoverAccent: .danger)) { [weak self] in
         self?.handleUninstallHelper()
     }
+    private nonisolated(unsafe) var windowKeyObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var appActiveObserver: NSObjectProtocol?
+
+    deinit {
+        if let obs = windowKeyObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        if let obs = appActiveObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+    }
 
     init(
         safetyLimits: SafetyLimits,
@@ -80,6 +91,26 @@ final class SettingsWindowController: NSWindowController {
         buildContent(in: window)
         selectTab(0, animated: false)
         refreshState()
+
+        windowKeyObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refreshState()
+            }
+        }
+        appActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.window?.isVisible == true else { return }
+                self.refreshState()
+            }
+        }
     }
 
     @available(*, unavailable)
@@ -103,11 +134,12 @@ final class SettingsWindowController: NSWindowController {
     }
 
     func refreshState() {
-        launchAtLoginSwitch.setOn(permissionManager.isLaunchAtLoginEnabled, animated: false)
+        let dark = LittyTheme.isDark(window?.effectiveAppearance)
+        let launchPresentation = LaunchAtLoginPresentation.resolve(status: permissionManager.launchAtLoginStatus)
+        applyLaunchAtLoginPresentation(launchPresentation, dark: dark)
         refreshUpdateState()
 
         let snap = permissionManager.currentSnapshot()
-        let dark = LittyTheme.isDark(window?.effectiveAppearance)
         applyPermissionStatus(dot: axDot, label: axStatusLabel, state: snap.accessibility, grantedWord: "Granted", dark: dark)
         applyPermissionStatus(dot: screenDot, label: screenStatusLabel, state: snap.screenRecording, grantedWord: "Granted", dark: dark)
         applyHelperAvailabilityStatus(readHelperAvailability(), dark: dark)
@@ -244,6 +276,9 @@ final class SettingsWindowController: NSWindowController {
             self?.handleLaunchAtLogin(desired)
         }
         launchAtLoginHint.font = NSFont.systemFont(ofSize: 10.5)
+        launchAtLoginHint.lineBreakMode = .byWordWrapping
+        launchAtLoginHint.maximumNumberOfLines = 2
+        launchAtLoginHint.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         launchAtLoginHint.isHidden = true
 
         autoUpdatesSwitch.setAccessibilityLabel("Check Updates Daily")
@@ -551,15 +586,48 @@ final class SettingsWindowController: NSWindowController {
         }
     }
 
-    private func handleLaunchAtLogin(_ desired: Bool) {
-        let res = permissionManager.setLaunchAtLogin(desired)
-        launchAtLoginSwitch.setOn(permissionManager.isLaunchAtLoginEnabled, animated: false)
-        if let msg = res.message, !msg.isEmpty {
+    private func applyLaunchAtLoginPresentation(
+        _ presentation: LaunchAtLoginPresentation,
+        dark: Bool
+    ) {
+        let wasHidden = launchAtLoginHint.isHidden
+        launchAtLoginSwitch.setOn(presentation.isSwitchOn, animated: false)
+        if let msg = presentation.hintMessage, !msg.isEmpty {
             launchAtLoginHint.stringValue = msg
-            launchAtLoginHint.textColor = res.ok ? .systemOrange : .systemRed
+            launchAtLoginHint.textColor = switch presentation.hintTone {
+            case .caution: LittyAccent.caution.color(dark: dark)
+            case .danger: LittyAccent.danger.color(dark: dark)
+            case nil: .secondaryLabelColor
+            }
             launchAtLoginHint.isHidden = false
         } else {
+            launchAtLoginHint.stringValue = ""
             launchAtLoginHint.isHidden = true
+        }
+        if wasHidden != launchAtLoginHint.isHidden, currentTabIndex == 0, window?.isVisible == true {
+            fitWindowToCurrentTab(animated: true)
+        }
+    }
+
+    private func handleLaunchAtLogin(_ desired: Bool) {
+        let wasRequiresApproval = permissionManager.launchAtLoginStatus == .requiresApproval
+        let presentation = permissionManager.setLaunchAtLogin(desired)
+        let dark = LittyTheme.isDark(window?.effectiveAppearance)
+        applyLaunchAtLoginPresentation(presentation, dark: dark)
+
+        if desired && permissionManager.launchAtLoginStatus == .requiresApproval {
+            if wasRequiresApproval {
+                permissionManager.openLoginItemsSettings()
+            }
+            permissionManager.watchForGrant(
+                timeoutSeconds: 90.0,
+                check: { [weak self] in
+                    self?.permissionManager.isLaunchAtLoginEnabled == true
+                },
+                onGranted: { [weak self] in
+                    self?.refreshState()
+                }
+            )
         }
     }
 
