@@ -109,25 +109,36 @@ final class PermissionManager {
         CGPreflightScreenCaptureAccess()
     }
 
+    var launchAtLoginStatus: LaunchAtLoginServiceStatus {
+        switch SMAppService.mainApp.status {
+        case .notRegistered: .notRegistered
+        case .enabled: .enabled
+        case .requiresApproval: .requiresApproval
+        case .notFound: .notFound
+        @unknown default: .notRegistered
+        }
+    }
+
     var isLaunchAtLoginEnabled: Bool {
-        SMAppService.mainApp.status == .enabled
+        launchAtLoginStatus == .enabled
     }
 
     @discardableResult
-    func setLaunchAtLogin(_ enabled: Bool) -> (ok: Bool, message: String?) {
+    func setLaunchAtLogin(_ enabled: Bool) -> LaunchAtLoginPresentation {
         do {
             if enabled {
-                try SMAppService.mainApp.register()
-                if SMAppService.mainApp.status == .requiresApproval {
-                    return (true, "Approve in System Settings -> Login Items")
+                if SMAppService.mainApp.status != .enabled {
+                    try SMAppService.mainApp.register()
                 }
-                return (true, nil)
             } else {
                 try SMAppService.mainApp.unregister()
-                return (true, nil)
             }
+            return LaunchAtLoginPresentation.resolve(status: launchAtLoginStatus)
         } catch {
-            return (false, error.localizedDescription)
+            return LaunchAtLoginPresentation.resolve(
+                status: launchAtLoginStatus,
+                actionError: error.localizedDescription
+            )
         }
     }
 
