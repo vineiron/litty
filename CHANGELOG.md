@@ -2,6 +2,14 @@
 
 All notable changes to Litty are documented in this file.
 
+## [0.1.2]
+
+### Battery Charge Limit & Settings Fixes
+- **Prevent Idle-Sleep Overshoot While Charging:** Hold a temporary user-idle system sleep assertion while plugged in, lid open, and actively charging below the Battery Charge Limit (within safe battery and SoC thermal bounds), releasing immediately at the cap, on unplug, on lid close, or on disable/revert.
+- **Preserve Battery Cap Across Dark Wake / Power Nap:** Monitor IOKit `IORegisterForSystemPower` sleep and full-wake transitions in `LittyHelper` so battery-only caps are not dropped by background Dark Wake uptime while keeping strict 10s Manual Fan and 15s Lid-Closed Awake timeouts intact.
+- **Resume Charging Immediately on Cap Raise:** Explicitly raising the Battery Charge Limit slider above the current charge inside the 5% sailing band immediately unblocks charging up to the new target while keeping wake re-assertions hysteresis-safe.
+- **Launch at Login Status Sync:** Keep Settings Launch at Login hints synced with `SMAppService` status and automatically refresh when returning focus to Settings.
+
 ## [0.1.1]
 
 ### Hardware Helper & Safety Fixes

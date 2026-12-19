@@ -955,7 +955,7 @@ final class DashboardViewController: NSViewController {
         let appName = LittyChannel.currentMainBundle.displayName
         quitBtn.toolTip = "Quit \(appName) and revert all hardware overrides"
 
-        let shortVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.1"
+        let shortVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.2"
         footerVersionLabel.stringValue = shortVer.hasPrefix("v") ? shortVer : "v\(shortVer)"
         footerVersionLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
         footerVersionLabel.textColor = .tertiaryLabelColor
