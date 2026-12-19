@@ -8,6 +8,8 @@ final class SleepController {
     private let markerURL: URL
     private var idleAssertionID: IOPMAssertionID = 0
     private var hasAssertion: Bool = false
+    private var chargingIdleAssertionID: IOPMAssertionID = 0
+    private var hasChargingIdleAssertion: Bool = false
 
     private(set) var isSleepDisabled: Bool = false
 
@@ -17,6 +19,7 @@ final class SleepController {
     }
 
     deinit {
+        setPreventIdleSleepForCharging(false)
         if isSleepDisabled || hasAssertion {
             _ = setSleepDisabled(false)
         }
@@ -54,6 +57,30 @@ final class SleepController {
         }
         logger.notice("Lid-Closed Keep-Awake disabled (pmset disablesleep 0, ok=\(ok))")
         return (ok, ok ? "Normal sleep restored" : "Failed to reset pmset disablesleep")
+    }
+
+    func setPreventIdleSleepForCharging(_ active: Bool) {
+        if active {
+            guard !hasChargingIdleAssertion else { return }
+            var id: IOPMAssertionID = 0
+            let kr = IOPMAssertionCreateWithName(
+                kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
+                IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                "Litty Battery Charge Limit active charging" as CFString,
+                &id
+            )
+            if kr == kIOReturnSuccess {
+                chargingIdleAssertionID = id
+                hasChargingIdleAssertion = true
+                logger.info("Acquired idle-sleep assertion while charging toward Battery Charge Limit")
+            }
+        } else {
+            guard hasChargingIdleAssertion else { return }
+            IOPMAssertionRelease(chargingIdleAssertionID)
+            chargingIdleAssertionID = 0
+            hasChargingIdleAssertion = false
+            logger.info("Released Battery Charge Limit idle-sleep assertion")
+        }
     }
 
     private func writeOwnershipMarker() {

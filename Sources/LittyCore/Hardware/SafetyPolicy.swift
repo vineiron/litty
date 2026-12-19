@@ -87,8 +87,13 @@ public enum ClamshellRevertReason: Sendable, Equatable {
 public enum SafetyEvaluator {
     public static func evaluateUniversalHeartbeat(
         secondsSinceLastHeartbeat: TimeInterval,
-        limits: SafetyLimits = .default
+        limits: SafetyLimits = .default,
+        isSystemSleepingOrDarkWake: Bool = false,
+        hasThermalOrClamshellOverride: Bool = true
     ) -> OverrideHeartbeatVerdict {
+        if isSystemSleepingOrDarkWake && !hasThermalOrClamshellOverride {
+            return .alive
+        }
         if secondsSinceLastHeartbeat > limits.overrideHeartbeatTimeoutSeconds {
             return .revertAllOverrides(elapsedSeconds: secondsSinceLastHeartbeat)
         }

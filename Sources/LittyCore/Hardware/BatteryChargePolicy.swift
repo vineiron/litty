@@ -38,7 +38,8 @@ public struct BatteryLimitPolicy: Sendable, Equatable {
     public func evaluate(
         currentChargePercent: Int,
         isCurrentlyInhibited: Bool,
-        isHardwareCharging: Bool = false
+        isHardwareCharging: Bool = false,
+        didRaiseLimit: Bool = false
     ) -> BatteryChargeAction {
         guard isEnabled, limitPercent < 100 else {
             return isCurrentlyInhibited ? .allowCharging : .keepCurrent
@@ -48,11 +49,29 @@ public struct BatteryLimitPolicy: Sendable, Equatable {
             return (isCurrentlyInhibited && !isHardwareCharging) ? .keepCurrent : .inhibitCharging
         }
 
-        if currentChargePercent <= resumePercent {
+        if didRaiseLimit || currentChargePercent <= resumePercent {
             return isCurrentlyInhibited ? .allowCharging : .keepCurrent
         }
 
         return .keepCurrent
+    }
+
+    public func shouldPreventIdleSleep(
+        battery: BatterySnapshot?,
+        clamshell: ClamshellSnapshot?,
+        socPeakC: Double?,
+        isChargingInhibited: Bool,
+        isSystemSleepingOrDarkWake: Bool = false,
+        limits: SafetyLimits = .default
+    ) -> Bool {
+        guard isEnabled, limitPercent < 100 else { return false }
+        guard !isChargingInhibited, !isSystemSleepingOrDarkWake else { return false }
+        guard let battery, battery.isExternalConnected else { return false }
+        guard battery.chargePercent < limitPercent else { return false }
+        if clamshell?.isLidClosed == true { return false }
+        if battery.temperatureC >= limits.clamshellMaxBatteryTempC { return false }
+        if let socPeakC, socPeakC >= limits.clamshellMaxSoCTempC { return false }
+        return true
     }
 
     public func desiredLEDMode(isChargingInhibited: Bool) -> MagSafeLEDMode? {
