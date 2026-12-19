@@ -1,6 +1,16 @@
+import CLittyIOKit
 import Foundation
 import LittyCore
 import OSLog
+
+private func safetyWatchdogPowerCallback(
+    event: litty_power_event_t,
+    context: UnsafeMutableRawPointer?
+) {
+    guard let context else { return }
+    let watchdog = Unmanaged<SafetyWatchdog>.fromOpaque(context).takeUnretainedValue()
+    watchdog.handlePowerEventOnQueue(event)
+}
 
 final class SafetyWatchdog: @unchecked Sendable {
     private let logger = Logger(subsystem: "dev.litty.helper", category: "watchdog")
@@ -10,6 +20,7 @@ final class SafetyWatchdog: @unchecked Sendable {
     private let smcController: SMCController
     private let sleepController: SleepController
     private let batteryMarkerURL: URL
+    private let powerMonitorStorage: UnsafeMutablePointer<litty_power_monitor_t>
 
     private var timer: DispatchSourceTimer?
 
@@ -19,6 +30,7 @@ final class SafetyWatchdog: @unchecked Sendable {
 
     private var fanManualActive: Bool = false
     private var lastHeartbeatUptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    private var isSystemSleepingOrDarkWake: Bool = false
 
     private var batteryPolicy = BatteryLimitPolicy(isEnabled: false)
     private var isChargingInhibited: Bool = false
@@ -34,6 +46,43 @@ final class SafetyWatchdog: @unchecked Sendable {
         self.sleepController = sleepController
         let dir = URL(fileURLWithPath: "/Library/Application Support/Litty", isDirectory: true)
         self.batteryMarkerURL = dir.appendingPathComponent("battery_override.\(channel.rawValue).marker")
+        self.powerMonitorStorage = UnsafeMutablePointer<litty_power_monitor_t>.allocate(capacity: 1)
+        self.powerMonitorStorage.initialize(to: litty_power_monitor_t())
+
+        let started = litty_power_monitor_start(
+            powerMonitorStorage,
+            queue,
+            safetyWatchdogPowerCallback,
+            Unmanaged.passUnretained(self).toOpaque()
+        )
+        if !started {
+            logger.warning("Failed to start IOKit system sleep/wake monitor")
+        }
+    }
+
+    deinit {
+        litty_power_monitor_stop(powerMonitorStorage)
+        powerMonitorStorage.deinitialize(count: 1)
+        powerMonitorStorage.deallocate()
+    }
+
+    fileprivate func handlePowerEventOnQueue(_ event: litty_power_event_t) {
+        switch event {
+        case LITTY_POWER_EVENT_WILL_SLEEP:
+            isSystemSleepingOrDarkWake = true
+            sleepController.setPreventIdleSleepForCharging(false)
+            logger.notice("System entering sleep; battery-only heartbeat timeout paused during sleep/Dark Wake")
+        case LITTY_POWER_EVENT_HAS_POWERED_ON:
+            isSystemSleepingOrDarkWake = false
+            lastHeartbeatUptime = ProcessInfo.processInfo.systemUptime
+            logger.notice("System completed full wake; resuming heartbeat supervision")
+            if batteryPolicy.isEnabled {
+                let snap = telemetryReader.readSnapshot()
+                _ = applyBatteryPolicy(snapshot: snap)
+            }
+        default:
+            break
+        }
     }
 
     func sanitizeStaleStateOnLaunch() {
@@ -192,6 +241,7 @@ final class SafetyWatchdog: @unchecked Sendable {
         queue.sync {
             if enabled && smcController.batteryBackend == .readOnlyNativeFallback {
                 batteryPolicy = BatteryLimitPolicy(isEnabled: false)
+                sleepController.setPreventIdleSleepForCharging(false)
                 removeBatteryMarker()
                 updateTimerState()
                 return (
@@ -200,12 +250,16 @@ final class SafetyWatchdog: @unchecked Sendable {
                 )
             }
 
+            let previousPolicy = batteryPolicy
             batteryPolicy = BatteryLimitPolicy(
                 isEnabled: enabled,
                 limitPercent: limitPercent,
                 hysteresisPercent: hysteresisPercent,
                 syncMagSafeLED: syncMagSafeLED
             )
+            let didRaiseLimit = previousPolicy.isEnabled
+                && enabled
+                && batteryPolicy.limitPercent > previousPolicy.limitPercent
 
             if enabled {
                 lastHeartbeatUptime = ProcessInfo.processInfo.systemUptime
@@ -215,9 +269,14 @@ final class SafetyWatchdog: @unchecked Sendable {
             }
 
             let snap = telemetryReader.readSnapshot()
-            let applyRes = applyBatteryPolicy(battery: snap.battery, forceApply: enabled)
+            let applyRes = applyBatteryPolicy(
+                snapshot: snap,
+                forceApply: enabled,
+                didRaiseLimit: didRaiseLimit
+            )
             if enabled && !applyRes.ok {
                 batteryPolicy = BatteryLimitPolicy(isEnabled: false)
+                sleepController.setPreventIdleSleepForCharging(false)
                 removeBatteryMarker()
                 updateTimerState()
                 return (false, applyRes.message)
@@ -235,6 +294,7 @@ final class SafetyWatchdog: @unchecked Sendable {
 
     private func revertAllOverridesLocked(reason: String) {
         logger.notice("Reverting ALL privileged hardware overrides (\(reason, privacy: .public))")
+        sleepController.setPreventIdleSleepForCharging(false)
         if lidAwakeActive || sleepController.hasStaleOwnershipMarker {
             lidAwakeActive = false
             lidAwakeDeadlineUptime = nil
@@ -287,7 +347,9 @@ final class SafetyWatchdog: @unchecked Sendable {
         if lidAwakeActive || fanManualActive || batteryPolicy.isEnabled {
             let hbVerdict = SafetyEvaluator.evaluateUniversalHeartbeat(
                 secondsSinceLastHeartbeat: elapsed,
-                limits: lidSafetyLimits
+                limits: lidSafetyLimits,
+                isSystemSleepingOrDarkWake: isSystemSleepingOrDarkWake,
+                hasThermalOrClamshellOverride: fanManualActive || lidAwakeActive
             )
             if case .revertAllOverrides = hbVerdict {
                 logger.warning("SafetyWatchdog universal heartbeat timeout (\(Int(elapsed))s) — reverting ALL overrides")
@@ -335,26 +397,32 @@ final class SafetyWatchdog: @unchecked Sendable {
         }
 
         if batteryPolicy.isEnabled {
-            _ = applyBatteryPolicy(battery: snap.battery)
+            _ = applyBatteryPolicy(snapshot: snap)
+        } else {
+            sleepController.setPreventIdleSleepForCharging(false)
         }
 
         updateTimerState()
     }
 
     private func applyBatteryPolicy(
-        battery: BatterySnapshot?,
-        forceApply: Bool = false
+        snapshot: HardwareTelemetry,
+        forceApply: Bool = false,
+        didRaiseLimit: Bool = false
     ) -> (ok: Bool, message: String) {
-        guard let battery else {
+        guard let battery = snapshot.battery else {
+            sleepController.setPreventIdleSleepForCharging(false)
             return (false, "Battery telemetry unavailable")
         }
 
         let action = batteryPolicy.evaluate(
             currentChargePercent: battery.chargePercent,
             isCurrentlyInhibited: isChargingInhibited,
-            isHardwareCharging: battery.isCharging
+            isHardwareCharging: battery.isCharging,
+            didRaiseLimit: didRaiseLimit
         )
 
+        let result: (ok: Bool, message: String)
         switch action {
         case .inhibitCharging:
             let res = smcController.setChargingInhibited(true)
@@ -364,7 +432,7 @@ final class SafetyWatchdog: @unchecked Sendable {
                     smcController.setMagSafeLED(led)
                 }
             }
-            return res
+            result = res
 
         case .allowCharging:
             let res = smcController.setChargingInhibited(false)
@@ -374,12 +442,13 @@ final class SafetyWatchdog: @unchecked Sendable {
                     smcController.setMagSafeLED(led)
                 }
             }
-            return res
+            result = res
 
         case .keepCurrent:
             if forceApply && batteryPolicy.isEnabled {
                 let res = smcController.setChargingInhibited(isChargingInhibited)
                 if !res.ok {
+                    sleepController.setPreventIdleSleepForCharging(false)
                     return res
                 }
             }
@@ -389,8 +458,19 @@ final class SafetyWatchdog: @unchecked Sendable {
             let msg = batteryPolicy.isEnabled
                 ? "Charge limit active (\(batteryPolicy.limitPercent)%, resume \(batteryPolicy.resumePercent)%)"
                 : "Charge limit off"
-            return (true, msg)
+            result = (true, msg)
         }
+
+        let preventIdle = result.ok && batteryPolicy.shouldPreventIdleSleep(
+            battery: battery,
+            clamshell: snapshot.clamshell,
+            socPeakC: snapshot.thermals.socPeakC,
+            isChargingInhibited: isChargingInhibited,
+            isSystemSleepingOrDarkWake: isSystemSleepingOrDarkWake,
+            limits: lidSafetyLimits
+        )
+        sleepController.setPreventIdleSleepForCharging(preventIdle)
+        return result
     }
 
     private func writeBatteryMarker() {

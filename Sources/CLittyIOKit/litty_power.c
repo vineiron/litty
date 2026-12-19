@@ -3,6 +3,8 @@
 #include <string.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
+#include <IOKit/IOMessage.h>
+#include <IOKit/pwr_mgt/IOPMLib.h>
 
 static bool dict_get_bool(CFDictionaryRef dict, CFStringRef key, bool *out_val) {
     CFTypeRef val = CFDictionaryGetValue(dict, key);
@@ -136,4 +138,86 @@ bool litty_read_power_domain(litty_power_domain_raw_t *out_domain) {
     IOObjectRelease(service);
     out_domain->valid = true;
     return true;
+}
+
+static void power_monitor_callback(
+    void *refcon,
+    io_service_t service,
+    natural_t message_type,
+    void *message_argument
+) {
+    (void)service;
+    litty_power_monitor_t *monitor = (litty_power_monitor_t *)refcon;
+    if (!monitor || !monitor->is_started) {
+        return;
+    }
+
+    switch (message_type) {
+    case kIOMessageCanSystemSleep:
+        IOAllowPowerChange(monitor->root_port, (intptr_t)message_argument);
+        break;
+    case kIOMessageSystemWillSleep:
+        IOAllowPowerChange(monitor->root_port, (intptr_t)message_argument);
+        if (monitor->callback) {
+            monitor->callback(LITTY_POWER_EVENT_WILL_SLEEP, monitor->context);
+        }
+        break;
+    case kIOMessageSystemHasPoweredOn:
+        if (monitor->callback) {
+            monitor->callback(LITTY_POWER_EVENT_HAS_POWERED_ON, monitor->context);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+bool litty_power_monitor_start(
+    litty_power_monitor_t *monitor,
+    dispatch_queue_t queue,
+    litty_power_event_callback_t callback,
+    void *context
+) {
+    if (!monitor || !queue || !callback) {
+        return false;
+    }
+    memset(monitor, 0, sizeof(*monitor));
+    monitor->callback = callback;
+    monitor->context = context;
+
+    monitor->root_port = IORegisterForSystemPower(
+        monitor,
+        &monitor->notify_port,
+        power_monitor_callback,
+        &monitor->notifier
+    );
+    if (monitor->root_port == IO_OBJECT_NULL || !monitor->notify_port) {
+        memset(monitor, 0, sizeof(*monitor));
+        return false;
+    }
+
+    monitor->is_started = true;
+    IONotificationPortSetDispatchQueue(monitor->notify_port, queue);
+    return true;
+}
+
+void litty_power_monitor_stop(litty_power_monitor_t *monitor) {
+    if (!monitor || !monitor->is_started) {
+        return;
+    }
+    monitor->is_started = false;
+    if (monitor->notifier != IO_OBJECT_NULL) {
+        IODeregisterForSystemPower(&monitor->notifier);
+        monitor->notifier = IO_OBJECT_NULL;
+    }
+    if (monitor->root_port != IO_OBJECT_NULL) {
+        IOServiceClose(monitor->root_port);
+        monitor->root_port = IO_OBJECT_NULL;
+    }
+    if (monitor->notify_port) {
+        IONotificationPortDestroy(monitor->notify_port);
+        monitor->notify_port = NULL;
+    }
+    monitor->callback = NULL;
+    monitor->context = NULL;
 }

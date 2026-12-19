@@ -80,6 +80,29 @@ struct SafetyPolicyTests {
         #expect(expired == .revertAllOverrides(elapsedSeconds: 16.5))
     }
 
+    @Test func `Battery-only override survives Dark Wake while awake and thermal overrides keep 15s timeout`() {
+        let batteryDuringDarkWake = SafetyEvaluator.evaluateUniversalHeartbeat(
+            secondsSinceLastHeartbeat: 45.0,
+            isSystemSleepingOrDarkWake: true,
+            hasThermalOrClamshellOverride: false
+        )
+        #expect(batteryDuringDarkWake == .alive)
+
+        let thermalDuringDarkWake = SafetyEvaluator.evaluateUniversalHeartbeat(
+            secondsSinceLastHeartbeat: 16.5,
+            isSystemSleepingOrDarkWake: true,
+            hasThermalOrClamshellOverride: true
+        )
+        #expect(thermalDuringDarkWake == .revertAllOverrides(elapsedSeconds: 16.5))
+
+        let batteryWhileAwake = SafetyEvaluator.evaluateUniversalHeartbeat(
+            secondsSinceLastHeartbeat: 16.5,
+            isSystemSleepingOrDarkWake: false,
+            hasThermalOrClamshellOverride: false
+        )
+        #expect(batteryWhileAwake == .revertAllOverrides(elapsedSeconds: 16.5))
+    }
+
     @Test func `Battery health and signed power math match real hardware probe`() throws {
         let signedAmps = Double(Int64(bitPattern: 18446744073709550151)) / 1000.0
         #expect(abs(signedAmps - (-1.465)) < 0.0001)
