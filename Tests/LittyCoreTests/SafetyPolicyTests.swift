@@ -80,7 +80,7 @@ struct SafetyPolicyTests {
         #expect(expired == .revertAllOverrides(elapsedSeconds: 16.5))
     }
 
-    @Test func `Battery-only override survives Dark Wake while awake and thermal overrides keep 15s timeout`() {
+    @Test func `Battery limit survives Dark Wake while thermal overrides revert independently and awake timeouts revert all`() {
         let batteryDuringDarkWake = SafetyEvaluator.evaluateUniversalHeartbeat(
             secondsSinceLastHeartbeat: 45.0,
             isSystemSleepingOrDarkWake: true,
@@ -93,7 +93,14 @@ struct SafetyPolicyTests {
             isSystemSleepingOrDarkWake: true,
             hasThermalOrClamshellOverride: true
         )
-        #expect(thermalDuringDarkWake == .revertAllOverrides(elapsedSeconds: 16.5))
+        #expect(thermalDuringDarkWake == .revertThermalAndClamshellOverrides(elapsedSeconds: 16.5))
+
+        let thermalWhileAwake = SafetyEvaluator.evaluateUniversalHeartbeat(
+            secondsSinceLastHeartbeat: 16.5,
+            isSystemSleepingOrDarkWake: false,
+            hasThermalOrClamshellOverride: true
+        )
+        #expect(thermalWhileAwake == .revertAllOverrides(elapsedSeconds: 16.5))
 
         let batteryWhileAwake = SafetyEvaluator.evaluateUniversalHeartbeat(
             secondsSinceLastHeartbeat: 16.5,

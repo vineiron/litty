@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import LittyCore
 
@@ -157,6 +158,123 @@ struct BatteryChargePolicyTests {
                 clamshell: lidOpen,
                 socPeakC: 60.0,
                 isChargingInhibited: false
+            )
+        )
+    }
+
+    @Test func `Scheduled sleep wake delay adapts to remaining charge and fast-charge current`() throws {
+        let policy = BatteryLimitPolicy(isEnabled: true, limitPercent: 80, hysteresisPercent: 5)
+
+        func makeBattery(percent: Int, pluggedIn: Bool = true, amps: Double = 2.0, capmAh: Int = 7000) -> BatterySnapshot {
+            BatterySnapshot(
+                isInstalled: true,
+                isExternalConnected: pluggedIn,
+                isCharging: pluggedIn && percent < 80,
+                chargePercent: percent,
+                rawMaxCapacitymAh: capmAh,
+                designCapacitymAh: 8000,
+                cycleCount: 100,
+                designCycleCount: 1000,
+                voltageVolts: 12.0,
+                currentAmps: amps,
+                temperatureC: 32.0,
+                systemLoadWatts: 15.0
+            )
+        }
+
+        let fromLow = try #require(
+            policy.scheduledSleepWakeDelaySeconds(battery: makeBattery(percent: 20), isChargingInhibited: false)
+        )
+        #expect(fromLow == 900.0)
+
+        let from53 = try #require(
+            policy.scheduledSleepWakeDelaySeconds(battery: makeBattery(percent: 53), isChargingInhibited: false)
+        )
+        #expect(from53 == 810.0)
+
+        let from77 = try #require(
+            policy.scheduledSleepWakeDelaySeconds(battery: makeBattery(percent: 77), isChargingInhibited: false)
+        )
+        #expect(from77 == 90.0)
+
+        let from79 = try #require(
+            policy.scheduledSleepWakeDelaySeconds(battery: makeBattery(percent: 79), isChargingInhibited: false)
+        )
+        #expect(from79 == 60.0)
+
+        let fastCharger70 = try #require(
+            policy.scheduledSleepWakeDelaySeconds(
+                battery: makeBattery(percent: 70, amps: 10.5, capmAh: 7000),
+                isChargingInhibited: false
+            )
+        )
+        #expect(fastCharger70 == 180.0)
+
+        #expect(
+            policy.scheduledSleepWakeDelaySeconds(battery: makeBattery(percent: 80), isChargingInhibited: false) == nil
+        )
+        #expect(
+            policy.scheduledSleepWakeDelaySeconds(battery: makeBattery(percent: 77), isChargingInhibited: true) == nil
+        )
+        #expect(
+            policy.scheduledSleepWakeDelaySeconds(
+                battery: makeBattery(percent: 53, pluggedIn: false),
+                isChargingInhibited: false
+            ) == nil
+        )
+        #expect(
+            policy.scheduledSleepWakeDelaySeconds(battery: nil, isChargingInhibited: false) == nil
+        )
+
+        let disabled = BatteryLimitPolicy(isEnabled: false, limitPercent: 80, hysteresisPercent: 5)
+        #expect(
+            disabled.scheduledSleepWakeDelaySeconds(battery: makeBattery(percent: 53), isChargingInhibited: false) == nil
+        )
+    }
+
+    @Test func `Sleep wake reschedule policy avoids churn while tightening or renewing expired wakes`() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+        #expect(
+            BatteryLimitPolicy.shouldRescheduleSleepWake(
+                existingWakeDate: nil,
+                desiredWakeDate: now.addingTimeInterval(300),
+                now: now
+            )
+        )
+        #expect(
+            BatteryLimitPolicy.shouldRescheduleSleepWake(
+                existingWakeDate: now.addingTimeInterval(-5),
+                desiredWakeDate: now.addingTimeInterval(300),
+                now: now
+            )
+        )
+        #expect(
+            BatteryLimitPolicy.shouldRescheduleSleepWake(
+                existingWakeDate: now.addingTimeInterval(10),
+                desiredWakeDate: now.addingTimeInterval(120),
+                now: now
+            )
+        )
+        #expect(
+            BatteryLimitPolicy.shouldRescheduleSleepWake(
+                existingWakeDate: now.addingTimeInterval(300),
+                desiredWakeDate: now.addingTimeInterval(240),
+                now: now
+            )
+        )
+        #expect(
+            !BatteryLimitPolicy.shouldRescheduleSleepWake(
+                existingWakeDate: now.addingTimeInterval(300),
+                desiredWakeDate: now.addingTimeInterval(315),
+                now: now
+            )
+        )
+        #expect(
+            !BatteryLimitPolicy.shouldRescheduleSleepWake(
+                existingWakeDate: now.addingTimeInterval(300),
+                desiredWakeDate: now.addingTimeInterval(280),
+                now: now
             )
         )
     }
