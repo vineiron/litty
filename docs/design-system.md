@@ -105,7 +105,7 @@
 - **Footer (3-slot, zero shift):** `⚙ Settings…` (`⌘,`) on the left, muted `vX.Y.Z` (swapping in-place to an amber `Update X.Y.Z ↗` pill when a newer release exists) centered, and `⏻ Quit` (subtle danger red on hover) on the right.
 
 ### B. Settings Window (`446 pt` wide, Top-Anchored Dynamic Height, Esc-Closable, Active-Space Aware)
-- Gliding frosted monochrome `LittySegmentedTabs` (`General | Shortcuts | Safety`) and centered `Open Source (MIT)   GitHub ↗` footer.
+- Gliding frosted monochrome `LittySegmentedTabs` (`General | Shortcuts | Safety`) and centered `vX.Y.Z   Open Source (MIT)   GitHub ↗` footer.
 - **General:** Pure app plumbing grouped into **App** (`Launch at Login`, `Check Updates Daily`, `Updates`) and **Permissions** (`Accessibility`, `Screen Recording`, `Hardware Helper` with aligned `Open` buttons and red-hover `Uninstall`).
 - **Shortcuts:** Three grouped cards (**Window Tiling**, **Capture**, **Annotator & Clean Mode**) rendered with honest keycap tokens (`LittyKeycapClusterView`).
 - **Safety:** Dead-Man's Switch, Thermal & Battery Cutoffs, Standing Cap vs. Session Override contract, and Boot Recovery.
