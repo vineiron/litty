@@ -157,10 +157,10 @@ static void power_monitor_callback(
         IOAllowPowerChange(monitor->root_port, (intptr_t)message_argument);
         break;
     case kIOMessageSystemWillSleep:
-        IOAllowPowerChange(monitor->root_port, (intptr_t)message_argument);
         if (monitor->callback) {
             monitor->callback(LITTY_POWER_EVENT_WILL_SLEEP, monitor->context);
         }
+        IOAllowPowerChange(monitor->root_port, (intptr_t)message_argument);
         break;
     case kIOMessageSystemHasPoweredOn:
         if (monitor->callback) {

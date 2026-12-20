@@ -74,6 +74,45 @@ public struct BatteryLimitPolicy: Sendable, Equatable {
         return true
     }
 
+    public func scheduledSleepWakeDelaySeconds(
+        battery: BatterySnapshot?,
+        isChargingInhibited: Bool
+    ) -> TimeInterval? {
+        guard isEnabled, limitPercent < 100 else { return nil }
+        guard !isChargingInhibited else { return nil }
+        guard let battery, battery.isExternalConnected else { return nil }
+        guard battery.chargePercent < limitPercent else { return nil }
+
+        let remainingPercent = Double(limitPercent - battery.chargePercent)
+        let capacitymAh = battery.rawMaxCapacitymAh > 0
+            ? battery.rawMaxCapacitymAh
+            : battery.designCapacitymAh
+
+        let liveRatePercentPerMin: Double
+        if battery.currentAmps > 0.1, capacitymAh > 0 {
+            liveRatePercentPerMin = ((battery.currentAmps * 1000.0) / Double(capacitymAh)) * 100.0 / 60.0
+        } else {
+            liveRatePercentPerMin = 0.0
+        }
+
+        let effectiveRatePercentPerMin = max(liveRatePercentPerMin, 1.5)
+        let estimatedSecondsToCap = (remainingPercent / effectiveRatePercentPerMin) * 60.0
+        let leadSeconds = estimatedSecondsToCap * 0.75
+        return min(max(leadSeconds.rounded(), 60.0), 900.0)
+    }
+
+    public static func shouldRescheduleSleepWake(
+        existingWakeDate: Date?,
+        desiredWakeDate: Date,
+        now: Date
+    ) -> Bool {
+        guard let existingWakeDate else { return true }
+        if existingWakeDate <= now.addingTimeInterval(15.0) {
+            return true
+        }
+        return existingWakeDate.timeIntervalSince(desiredWakeDate) >= 30.0
+    }
+
     public func desiredLEDMode(isChargingInhibited: Bool) -> MagSafeLEDMode? {
         guard syncMagSafeLED else { return nil }
         return isChargingInhibited ? .green : .systemAuto

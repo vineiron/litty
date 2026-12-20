@@ -29,6 +29,7 @@ public struct SafetyLimits: Sendable, Equatable {
 
 public enum OverrideHeartbeatVerdict: Sendable, Equatable {
     case alive
+    case revertThermalAndClamshellOverrides(elapsedSeconds: TimeInterval)
     case revertAllOverrides(elapsedSeconds: TimeInterval)
 }
 
@@ -95,7 +96,9 @@ public enum SafetyEvaluator {
             return .alive
         }
         if secondsSinceLastHeartbeat > limits.overrideHeartbeatTimeoutSeconds {
-            return .revertAllOverrides(elapsedSeconds: secondsSinceLastHeartbeat)
+            return isSystemSleepingOrDarkWake
+                ? .revertThermalAndClamshellOverrides(elapsedSeconds: secondsSinceLastHeartbeat)
+                : .revertAllOverrides(elapsedSeconds: secondsSinceLastHeartbeat)
         }
         return .alive
     }

@@ -71,9 +71,16 @@ final class SafetyWatchdog: @unchecked Sendable {
         case LITTY_POWER_EVENT_WILL_SLEEP:
             isSystemSleepingOrDarkWake = true
             sleepController.setPreventIdleSleepForCharging(false)
-            logger.notice("System entering sleep; battery-only heartbeat timeout paused during sleep/Dark Wake")
+            logger.notice("System entering sleep; pausing battery-only heartbeat timeout and syncing charge-cap wake")
+            if batteryPolicy.isEnabled {
+                let snap = telemetryReader.readSnapshot()
+                _ = applyBatteryPolicy(snapshot: snap)
+            } else {
+                sleepController.purgeAllChannelBatteryChargeWakes()
+            }
         case LITTY_POWER_EVENT_HAS_POWERED_ON:
             isSystemSleepingOrDarkWake = false
+            sleepController.purgeAllChannelBatteryChargeWakes()
             lastHeartbeatUptime = ProcessInfo.processInfo.systemUptime
             logger.notice("System completed full wake; resuming heartbeat supervision")
             if batteryPolicy.isEnabled {
@@ -87,6 +94,7 @@ final class SafetyWatchdog: @unchecked Sendable {
 
     func sanitizeStaleStateOnLaunch() {
         queue.sync {
+            sleepController.purgeAllChannelBatteryChargeWakes()
             let snap = telemetryReader.readSnapshot()
 
             if sleepController.hasStaleOwnershipMarker {
@@ -242,6 +250,7 @@ final class SafetyWatchdog: @unchecked Sendable {
             if enabled && smcController.batteryBackend == .readOnlyNativeFallback {
                 batteryPolicy = BatteryLimitPolicy(isEnabled: false)
                 sleepController.setPreventIdleSleepForCharging(false)
+                sleepController.purgeAllChannelBatteryChargeWakes()
                 removeBatteryMarker()
                 updateTimerState()
                 return (
@@ -265,6 +274,7 @@ final class SafetyWatchdog: @unchecked Sendable {
                 lastHeartbeatUptime = ProcessInfo.processInfo.systemUptime
                 writeBatteryMarker()
             } else {
+                sleepController.purgeAllChannelBatteryChargeWakes()
                 removeBatteryMarker()
             }
 
@@ -277,6 +287,7 @@ final class SafetyWatchdog: @unchecked Sendable {
             if enabled && !applyRes.ok {
                 batteryPolicy = BatteryLimitPolicy(isEnabled: false)
                 sleepController.setPreventIdleSleepForCharging(false)
+                sleepController.purgeAllChannelBatteryChargeWakes()
                 removeBatteryMarker()
                 updateTimerState()
                 return (false, applyRes.message)
@@ -295,6 +306,7 @@ final class SafetyWatchdog: @unchecked Sendable {
     private func revertAllOverridesLocked(reason: String) {
         logger.notice("Reverting ALL privileged hardware overrides (\(reason, privacy: .public))")
         sleepController.setPreventIdleSleepForCharging(false)
+        sleepController.purgeAllChannelBatteryChargeWakes()
         if lidAwakeActive || sleepController.hasStaleOwnershipMarker {
             lidAwakeActive = false
             lidAwakeDeadlineUptime = nil
@@ -351,7 +363,23 @@ final class SafetyWatchdog: @unchecked Sendable {
                 isSystemSleepingOrDarkWake: isSystemSleepingOrDarkWake,
                 hasThermalOrClamshellOverride: fanManualActive || lidAwakeActive
             )
-            if case .revertAllOverrides = hbVerdict {
+            switch hbVerdict {
+            case .alive:
+                break
+            case let .revertThermalAndClamshellOverrides(expiredSeconds):
+                logger.warning("SafetyWatchdog Dark Wake heartbeat timeout (\(Int(expiredSeconds))s) — reverting thermal/clamshell overrides while preserving Battery Charge Limit")
+                if fanManualActive {
+                    fanManualActive = false
+                    _ = smcController.restoreAutoFans()
+                    recordSafetyEventLocked(FanRevertReason.heartbeatExpired(elapsedSeconds: expiredSeconds).cutoffEventMessage)
+                }
+                if lidAwakeActive {
+                    lidAwakeActive = false
+                    lidAwakeDeadlineUptime = nil
+                    _ = sleepController.setSleepDisabled(false)
+                    recordSafetyEventLocked("Lid-Closed Awake stopped: Litty became unresponsive during sleep")
+                }
+            case .revertAllOverrides:
                 logger.warning("SafetyWatchdog universal heartbeat timeout (\(Int(elapsed))s) — reverting ALL overrides")
                 revertAllOverridesLocked(reason: "client heartbeat timeout")
                 return
@@ -400,6 +428,7 @@ final class SafetyWatchdog: @unchecked Sendable {
             _ = applyBatteryPolicy(snapshot: snap)
         } else {
             sleepController.setPreventIdleSleepForCharging(false)
+            sleepController.cancelScheduledBatteryChargeWakeIfActive()
         }
 
         updateTimerState()
@@ -412,6 +441,7 @@ final class SafetyWatchdog: @unchecked Sendable {
     ) -> (ok: Bool, message: String) {
         guard let battery = snapshot.battery else {
             sleepController.setPreventIdleSleepForCharging(false)
+            sleepController.cancelScheduledBatteryChargeWakeIfActive()
             return (false, "Battery telemetry unavailable")
         }
 
@@ -449,6 +479,7 @@ final class SafetyWatchdog: @unchecked Sendable {
                 let res = smcController.setChargingInhibited(isChargingInhibited)
                 if !res.ok {
                     sleepController.setPreventIdleSleepForCharging(false)
+                    sleepController.cancelScheduledBatteryChargeWakeIfActive()
                     return res
                 }
             }
@@ -470,6 +501,19 @@ final class SafetyWatchdog: @unchecked Sendable {
             limits: lidSafetyLimits
         )
         sleepController.setPreventIdleSleepForCharging(preventIdle)
+
+        if result.ok,
+           isSystemSleepingOrDarkWake,
+           let wakeDelay = batteryPolicy.scheduledSleepWakeDelaySeconds(
+               battery: battery,
+               isChargingInhibited: isChargingInhibited
+           )
+        {
+            _ = sleepController.scheduleBatteryChargeWake(afterSeconds: wakeDelay)
+        } else {
+            sleepController.cancelScheduledBatteryChargeWakeIfActive()
+        }
+
         return result
     }
 
