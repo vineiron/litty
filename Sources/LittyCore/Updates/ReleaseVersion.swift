@@ -82,7 +82,8 @@ public enum UpdateCheckPolicy {
     ) -> Bool {
         guard autoEnabled else { return false }
         guard let last = lastCheckedTimestamp, last > 0 else { return true }
-        return (nowTimestamp - last) >= intervalSeconds
+        let elapsed = nowTimestamp - last
+        return elapsed < 0 || elapsed >= intervalSeconds
     }
 
     public static func remainingManualCooldownSeconds(
