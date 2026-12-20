@@ -69,7 +69,41 @@ Full privilege boundaries and XPC caller verification are documented in [`SECURI
 
 Requires **macOS 14.0+** (Apple Silicon; Intel untested).
 
-### Prebuilt Release (Workspace Tools)
+### Build & Install Locally (Recommended, Full Features)
+
+Requires **Swift 6.2+** (`xcode-select --install`; full Xcode is not required).
+
+```bash
+git clone https://github.com/vineiron/litty.git
+cd litty
+./scripts/install.sh
+```
+
+`./scripts/install.sh` builds a Release bundle, auto-detects any Keychain Code Signing certificate, cleanly quits any running Litty instance, installs to `/Applications/Litty.app`, and launches it.
+
+**Updating later (preserves all macOS permissions and Hardware Helper when using the same certificate):**
+
+```bash
+git pull && ./scripts/install.sh
+```
+
+<details>
+<summary><strong>Unlock Hardware Controls with a Free Local Code Signing Certificate (30s, No Paid Apple Account)</strong></summary>
+
+<br/>
+
+macOS requires a real Code Signing certificate (not ad-hoc `-`) to run `SMAppService` root daemons (`LittyHelper`). You can create a free local certificate in 30 seconds:
+
+1. Open **Keychain Access** (`⌘Space` -> `Keychain Access`).
+2. In the menu bar, choose **Keychain Access -> Certificate Assistant -> Create a Certificate...**
+3. Enter a name (for example `Litty Local`), keep Identity Type as **Self Signed Root**, set Certificate Type to **Code Signing**, and click **Create**.
+4. Run `./scripts/install.sh`. It automatically detects and signs with your new certificate, unlocking Battery Charge Limit, Fan Speed Control, and Lid-Closed Awake.
+
+</details>
+
+> **Development note:** For isolated local testing alongside your daily-driver `/Applications/Litty.app`, run `./scripts/bundle.sh dev` (`Litty Dev.app`). For Developer ID notarization, see [`scripts/notarize.sh`](scripts/notarize.sh).
+
+### Prebuilt Release (Workspace Tools Only)
 
 Download the latest `.dmg` or `.zip` from [GitHub Releases](https://github.com/vineiron/litty/releases/latest), drag `Litty.app` to `/Applications`, and clear the macOS quarantine attribute once (required for ad-hoc signed builds without Apple notarization):
 
@@ -78,23 +112,7 @@ xattr -cr /Applications/Litty.app
 open /Applications/Litty.app
 ```
 
-> **Note:** Prebuilt GitHub Releases are ad-hoc signed (`-`). All unprivileged Workspace tools (Window Tiling, Screenshot & Annotator, Vision OCR, Clean Mode) work immediately. To enable the opt-in `SMAppService` Hardware Helper (Battery Charge Limit, Fan Speed Control, Lid-Closed Awake), build locally below with a Keychain Code Signing certificate.
-
-### Build from Source (Full Features)
-
-Requires **Swift 6.2+** (Xcode Command Line Tools).
-
-```bash
-git clone https://github.com/vineiron/litty.git
-cd litty
-
-swift test                                       # Run unit tests
-./scripts/bundle.sh prod                         # Build Release bundle -> dist/Litty.app (2.3 MB)
-ditto "dist/Litty.app" "/Applications/Litty.app" # Install to /Applications
-open "/Applications/Litty.app"
-```
-
-> **Signing note:** Unprivileged modules work with ad-hoc signing (`-`). Registering the opt-in `SMAppService` Hardware Helper requires a Keychain Code Signing identity (`Apple Development`, `Developer ID Application`, or a local self-signed Code Signing certificate), which `scripts/bundle.sh` auto-detects. For isolated development alongside your daily driver, use `./scripts/bundle.sh dev`. For Developer ID notarization, see [`scripts/notarize.sh`](scripts/notarize.sh).
+> **Note:** Prebuilt GitHub Releases are ad-hoc signed (`-`). All unprivileged Workspace tools (Window Tiling, Screenshot & Annotator, Vision OCR, Clean Mode) work immediately, while Hardware Controls require building locally above with a Keychain certificate. If you already built Litty locally with a Keychain certificate, upgrade with `git pull && ./scripts/install.sh` rather than overwriting with the ad-hoc DMG (switching signing identities resets macOS Accessibility/Screen Recording permissions and blocks `LittyHelper`).
 
 ---
 

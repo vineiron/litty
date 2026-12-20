@@ -449,7 +449,7 @@ final class DashboardViewController: NSViewController {
                 helperOptInCard.statusAccent = .caution
             case .signingRequired(isRegisteredInLoginItems: false):
                 helperOptInTitle.stringValue = "Hardware Controls Need Signing"
-                helperOptInSub.stringValue = "Ad-hoc releases run Workspace tools only. Build with a Keychain cert to unlock."
+                helperOptInSub.stringValue = "Workspace tools only. Build with a Keychain cert to unlock."
                 helperEnableBtn.titleText = "Guide ↗"
                 helperEnableBtn.isEnabled = true
                 helperOptInCard.statusAccent = nil
@@ -823,7 +823,7 @@ final class DashboardViewController: NSViewController {
         helperOptInTitle.textColor = .labelColor
         helperOptInSub.font = NSFont.systemFont(ofSize: 10.5, weight: .regular)
         helperOptInSub.textColor = .secondaryLabelColor
-        helperOptInSub.preferredMaxLayoutWidth = maxWidth - 94
+        helperOptInSub.preferredMaxLayoutWidth = maxWidth - 122
         helperOptInSub.maximumNumberOfLines = 3
         helperOptInSub.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
