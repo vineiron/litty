@@ -384,7 +384,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                     self.settingsWindowController?.refreshUpdateState()
                 },
                 readUpdateStatus: { [weak self] in
-                    self?.updateChecker.status ?? .idle
+                    self?.updateChecker.displayStatus ?? .idle
                 },
                 currentVersionString: updateChecker.currentVersionString,
                 onCheckForUpdates: { [weak self] in

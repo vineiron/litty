@@ -84,9 +84,23 @@ final class UpdateChecker {
     private let lastCheckKey: String
     private var lastAttemptTimestamp: TimeInterval?
     private var lastCheckFailed: Bool = false
+    private var statusBeforeCooldown: UpdateStatus = .idle
 
     private(set) var status: UpdateStatus = .idle
     var onStatusChanged: (() -> Void)?
+
+    var displayStatus: UpdateStatus {
+        guard status == .checkedRecently else { return status }
+        let cooldown = lastCheckFailed
+            ? UpdateCheckPolicy.failureRetryDebounceSeconds
+            : UpdateCheckPolicy.manualCooldownSeconds
+        let remaining = UpdateCheckPolicy.remainingManualCooldownSeconds(
+            lastAttemptTimestamp: lastAttemptTimestamp,
+            nowTimestamp: Date().timeIntervalSince1970,
+            cooldownSeconds: cooldown
+        )
+        return remaining > 0 ? .checkedRecently : statusBeforeCooldown
+    }
 
     var currentVersionString: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.2"
@@ -124,8 +138,10 @@ final class UpdateChecker {
         )
         if remaining > 0 {
             if case .idle = status {
+                statusBeforeCooldown = .idle
                 status = .checkedRecently
             } else if case .upToDate = status {
+                statusBeforeCooldown = .upToDate
                 status = .checkedRecently
             }
             onStatusChanged?()

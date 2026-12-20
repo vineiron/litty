@@ -150,7 +150,7 @@ final class SettingsWindowController: NSWindowController {
         let dark = LittyTheme.isDark(window?.effectiveAppearance)
         switch readUpdateStatus() {
         case .idle:
-            updateStatusLabel.stringValue = "v\(currentVersionString)"
+            updateStatusLabel.stringValue = ""
             updateStatusLabel.textColor = .tertiaryLabelColor
             updateActionBtn.titleText = "Check Now"
             updateActionBtn.isEnabled = true
@@ -206,6 +206,10 @@ final class SettingsWindowController: NSWindowController {
 
         tabContainer.translatesAutoresizingMaskIntoConstraints = false
 
+        let versionText = NSTextField(labelWithString: "v\(currentVersionString)")
+        versionText.font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .regular)
+        versionText.textColor = .tertiaryLabelColor
+
         let footerText = NSTextField(labelWithString: "Open Source (MIT)")
         footerText.font = NSFont.systemFont(ofSize: 11.5)
         footerText.textColor = .tertiaryLabelColor
@@ -217,10 +221,10 @@ final class SettingsWindowController: NSWindowController {
         }
         githubBtn.toolTip = "Open Litty source code on GitHub"
 
-        let footerStack = NSStackView(views: [footerText, githubBtn])
+        let footerStack = NSStackView(views: [versionText, footerText, githubBtn])
         footerStack.orientation = .horizontal
         footerStack.alignment = .centerY
-        footerStack.spacing = 6
+        footerStack.spacing = 8
         footerStack.translatesAutoresizingMaskIntoConstraints = false
 
         root.addSubview(tabControl)
