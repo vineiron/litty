@@ -2,6 +2,14 @@
 
 All notable changes to Litty are documented in this file.
 
+## [0.1.3]
+
+### Battery Charge Limit & Settings Fixes
+- **Enforce Battery Cap Across Clamshell Sleep:** Schedule adaptive silent Dark Wakes (`IOPMSchedulePowerEvent` / `kIOPMAutoWake`) when entering sleep plugged in below the Battery Charge Limit, narrowing smoothly down to 60s steps near the cap to latch `CHTE = 1` on time, then purging all channel-scoped wake schedules on cap reached, unplug, full wake, disable, revert, and launch.
+- **Pre-Sleep Wake Commit Ordering:** Invoke the IOKit `WILL_SLEEP` handler before `IOAllowPowerChange` so scheduled charge-cap wakes are guaranteed to register before the kernel suspends the CPU.
+- **Isolate Thermal/Clamshell Timeouts During Dark Wake:** Revert Manual Fans or Lid-Closed Awake on Dark Wake heartbeat expiry without dropping an active Battery Charge Limit, while keeping strict 10s/15s awake dead-man's switches unchanged.
+- **Persistent Settings Version & Cooldown Settlement:** Show the installed version (`vX.Y.Z`) permanently in the Settings footer across all tabs, keep the Updates row focused on live update status, and automatically settle `Checked just now` after the 60s cooldown without background timers.
+
 ## [0.1.2]
 
 ### Battery Charge Limit & Settings Fixes
