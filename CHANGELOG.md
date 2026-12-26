@@ -2,7 +2,7 @@
 
 All notable changes to Litty are documented in this file.
 
-## [Unreleased]
+## [0.1.4]
 
 ### Brand
 - **New Snap Mark:** Replace the gauge arc with a monochrome `L` and snapped tile across the app icon, menu bar, Helper Opt-In sheet, Clean Mode, README, and design docs.
