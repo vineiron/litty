@@ -4,7 +4,6 @@ import LittyCore
 final class MenuBarController: NSObject, NSPopoverDelegate {
     private enum IconVisualState: Equatable {
         case idle
-        case dotCue(dark: Bool)
         case lidAwake
     }
 
@@ -22,8 +21,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private let defaultBrandImage: NSImage
     private let lidAwakeBrandImage: NSImage
-    private let dotCueDarkImage: NSImage
-    private let dotCueLightImage: NSImage
     private var lastIconState: IconVisualState = .idle
 
     private var pollTimer: Timer?
@@ -71,18 +68,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             pointSize: 17,
             color: amber,
             accessibilityDescription: "\(channelName): Lid-Closed Awake Active"
-        )
-        self.dotCueDarkImage = LittyTheme.makeBrandTintedImage(
-            pointSize: 17,
-            color: NSColor.white.withAlphaComponent(0.95),
-            dotColor: amber,
-            accessibilityDescription: "\(channelName): Safety Cutoff Notice"
-        )
-        self.dotCueLightImage = LittyTheme.makeBrandTintedImage(
-            pointSize: 17,
-            color: NSColor.black.withAlphaComponent(0.88),
-            dotColor: NSColor(red: 0.78, green: 0.42, blue: 0.0, alpha: 1.0),
-            accessibilityDescription: "\(channelName): Safety Cutoff Notice"
         )
 
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -276,15 +261,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func updateStatusBarIcon(hardwareControl: HardwareControlState?) {
-        let target: IconVisualState
-        if hardwareControl?.lidAwakeEnabled == true {
-            target = .lidAwake
-        } else if hardwareControl?.hasUnacknowledgedSafetyEvent == true {
-            let dark = LittyTheme.isDark(statusItem.button?.effectiveAppearance)
-            target = .dotCue(dark: dark)
-        } else {
-            target = .idle
-        }
+        let target: IconVisualState = hardwareControl?.lidAwakeEnabled == true ? .lidAwake : .idle
 
         guard target != lastIconState else { return }
         lastIconState = target
@@ -293,8 +270,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             statusItem.button?.image = defaultBrandImage
         case .lidAwake:
             statusItem.button?.image = lidAwakeBrandImage
-        case let .dotCue(dark):
-            statusItem.button?.image = dark ? dotCueDarkImage : dotCueLightImage
         }
     }
 }

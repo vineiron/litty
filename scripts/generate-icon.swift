@@ -76,30 +76,35 @@ func renderAppIconPNG(pixelSize: Int) -> Data? {
     ctx.strokePath()
     ctx.restoreGState()
 
-    let markPad = squircleRect.width * 0.175
+    let markPad = squircleRect.width * 0.2553
     let markRect = squircleRect.insetBy(dx: markPad, dy: markPad)
+    let side = markRect.width
+    let arm = side * 0.3604
+    let gap = side * 0.1667
+    let corner = side * 0.0952
+    let tile = side - arm - gap
 
     ctx.saveGState()
     ctx.translateBy(x: markRect.minX, y: markRect.maxY)
-    ctx.scaleBy(x: markRect.width, y: -markRect.height)
+    ctx.scaleBy(x: 1, y: -1)
 
-    let center = CGPoint(x: 0.50, y: 0.50)
-    let radius: CGFloat = 0.31
-    let strokeW: CGFloat = pixelSize <= 32 ? 0.132 : 0.115
-    let dotD: CGFloat = pixelSize <= 32 ? 0.172 : 0.15
-
-    let arc = CGMutablePath()
-    arc.addArc(center: center, radius: radius, startAngle: 0.14, endAngle: -.pi / 2 - 0.14, clockwise: false)
-    ctx.addPath(arc)
-    ctx.setStrokeColor(pureWhite)
-    ctx.setLineWidth(strokeW)
-    ctx.setLineCap(.butt)
-    ctx.strokePath()
-
-    let dotX = center.x + radius * cos(-.pi / 4) - dotD / 2
-    let dotY = center.y + radius * sin(-.pi / 4) - dotD / 2
+    let mark = CGMutablePath()
+    mark.move(to: CGPoint(x: 0, y: corner))
+    mark.addArc(tangent1End: .zero, tangent2End: CGPoint(x: arm, y: 0), radius: corner)
+    mark.addArc(tangent1End: CGPoint(x: arm, y: 0), tangent2End: CGPoint(x: arm, y: side - arm), radius: corner)
+    mark.addArc(tangent1End: CGPoint(x: arm, y: side - arm), tangent2End: CGPoint(x: side, y: side - arm), radius: corner + gap)
+    mark.addArc(tangent1End: CGPoint(x: side, y: side - arm), tangent2End: CGPoint(x: side, y: side), radius: corner)
+    mark.addArc(tangent1End: CGPoint(x: side, y: side), tangent2End: CGPoint(x: 0, y: side), radius: corner)
+    mark.addArc(tangent1End: CGPoint(x: 0, y: side), tangent2End: .zero, radius: corner)
+    mark.closeSubpath()
+    mark.addRoundedRect(
+        in: CGRect(x: side - tile, y: 0, width: tile, height: tile),
+        cornerWidth: corner,
+        cornerHeight: corner
+    )
+    ctx.addPath(mark)
     ctx.setFillColor(pureWhite)
-    ctx.fillEllipse(in: CGRect(x: dotX, y: dotY, width: dotD, height: dotD))
+    ctx.fillPath()
     ctx.restoreGState()
 
     guard let cgImg = ctx.makeImage() else { return nil }
@@ -155,28 +160,13 @@ let icnsURL = resourcesDir.appendingPathComponent("AppIcon.icns")
 try icnsData.write(to: icnsURL, options: .atomic)
 print("Generated \(icnsURL.path) (\(icnsData.count) bytes)")
 
-let r = 51.6
-let cx = 128.0
-let cy = 128.0
-let a1 = 0.14
-let a2 = -.pi / 2.0 - 0.14
-let x1 = cx + r * cos(a1)
-let y1 = cy + r * sin(a1)
-let x2 = cx + r * cos(a2)
-let y2 = cy + r * sin(a2)
-let dx = cx + r * cos(-.pi / 4.0)
-let dy = cy + r * sin(-.pi / 4.0)
-
-let svg = String(
-    format: """
-    <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
-      <rect x="0.75" y="0.75" width="254.5" height="254.5" rx="57" fill="#0B0B0D" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5"/>
-      <path d="M %.2f %.2f A %.2f %.2f 0 1 1 %.2f %.2f" stroke="#FFFFFF" stroke-width="19.2" stroke-linecap="butt"/>
-      <circle cx="%.2f" cy="%.2f" r="12.5" fill="#FFFFFF"/>
-    </svg>
-    """,
-    x1, y1, r, r, x2, y2, dx, dy
-)
+let svg = """
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <rect x="0.75" y="0.75" width="254.5" height="254.5" rx="57" fill="#0B0B0D" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5"/>
+  <path d="M 77.40 65.50 H 98.65 A 11.90 11.90 0 0 1 110.55 77.40 V 112.71 A 32.74 32.74 0 0 0 143.29 145.45 H 178.60 A 11.90 11.90 0 0 1 190.50 157.35 V 178.60 A 11.90 11.90 0 0 1 178.60 190.50 H 77.40 A 11.90 11.90 0 0 1 65.50 178.60 V 77.40 A 11.90 11.90 0 0 1 77.40 65.50 Z" fill="#FFFFFF"/>
+  <rect x="131.39" y="65.50" width="59.11" height="59.11" rx="11.90" fill="#FFFFFF"/>
+</svg>
+"""
 
 let svgURL = resourcesDir.appendingPathComponent("litty-mark.svg")
 try svg.write(to: svgURL, atomically: true, encoding: .utf8)
