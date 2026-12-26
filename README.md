@@ -129,5 +129,5 @@ open /Applications/Litty.app
 ## License & Branding
 
 - **Code:** [MIT License](LICENSE).
-- **Name & Mark:** The **Litty** name and custom **I-1** mark (`Resources/litty-mark.svg`, `Resources/AppIcon.icns`) are not covered by the MIT grant for third-party redistribution. If you fork and distribute your own build, use a distinct name and icon.
+- **Name & Mark:** The **Litty** name and custom **Snap** mark (`Resources/litty-mark.svg`, `Resources/AppIcon.icns`) are not covered by the MIT grant for third-party redistribution. If you fork and distribute your own build, use a distinct name and icon.
 - **Disclaimer:** Litty and its opt-in hardware controls are provided **"AS IS", without warranty of any kind** under the MIT License. The author and contributors are not responsible for any hardware damage, system crashes, or data loss.

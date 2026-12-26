@@ -42,7 +42,7 @@ final class CleanOverlayWindow: NSWindow {
 }
 
 private final class CleanModeHUDView: NSView {
-    private let ringView = BrandUnlockGaugeView()
+    private let ringView = BrandUnlockProgressView()
     private let titleLabel = NSTextField(labelWithString: "Clean Mode")
     private let statusLabel = NSTextField(labelWithString: "Keyboard & trackpad locked")
     private let instructionLabel = NSTextField(labelWithString: "Hold Esc for 2.5s to unlock")
@@ -108,7 +108,7 @@ private final class CleanModeHUDView: NSView {
     }
 }
 
-private final class BrandUnlockGaugeView: NSView {
+private final class BrandUnlockProgressView: NSView {
     var progress: Double = 0 {
         didSet {
             if abs(progress - oldValue) > 0.002 {
@@ -143,7 +143,7 @@ private final class BrandUnlockGaugeView: NSView {
             ctx.restoreGState()
         }
 
-        let box = bounds.insetBy(dx: 12, dy: 12)
+        let box = bounds.insetBy(dx: 16, dy: 16)
         LittyTheme.drawBrandMark(
             in: ctx,
             rect: box,

@@ -83,7 +83,7 @@ litty/
 ├── docs/design-system.md               # Design System v3.1 specification
 ├── scripts/
 │   ├── bundle.sh                       # swift build -> Litty.app / Litty Dev.app + inside-out codesign
-│   ├── generate-icon.swift             # Programmatic I-1 vector SVG + AppIcon.icns generator
+│   ├── generate-icon.swift             # Programmatic Snap mark vector SVG + AppIcon.icns generator
 │   └── notarize.sh                     # Developer ID sign, Apple notarytool, staple, DMG packaging
 ├── Resources/
 │   ├── AppIcon.icns
@@ -197,7 +197,7 @@ litty/
 ### 3.4 Physical Clean Mode (`CleanModeModule`)
 - Covers every connected display with a borderless `#000000` `CleanOverlayWindow` at `.screenSaver` level and hides the cursor.
 - Swallows keyboard, media/brightness (`CGEventType(14)`), and trackpad/mouse events.
-- Unlocks by holding `Esc` alone for `2.5s` with a smooth progress ring, backed by a silent 5-minute safety failsafe on the tap thread.
+- Unlocks by holding `Esc` alone for `2.5s` with the Snap mark filling from bottom to top, backed by a silent 5-minute safety failsafe on the tap thread.
 
 ### 3.5 Screenshot, Vision OCR & Fast Annotator (`ScreenshotModule`)
 - **Capture (`ScreenCaptureService`):** Uses `SCScreenshotManager` at native Retina scale; Area capture freezes all connected displays first so menus and hover states stay crisp.

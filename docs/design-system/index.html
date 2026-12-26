@@ -142,11 +142,8 @@
       display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 99px;
       background: var(--elev); border: 1px solid var(--hair); font-size: 11px; color: var(--ink-2);
     }
-    .menubar-pill .mb-arc { stroke: var(--ink-1); transition: stroke var(--dur-state) var(--ease-out); }
-    .menubar-pill .mb-dot { fill: var(--ink-1); transition: fill var(--dur-state) var(--ease-out); }
-    .menubar-pill.awake .mb-arc { stroke: var(--caution); }
-    .menubar-pill.awake .mb-dot { fill: var(--caution); }
-    .menubar-pill.cutoff .mb-dot { fill: var(--caution); }
+    .menubar-pill .mb-mark { fill: var(--ink-1); transition: fill var(--dur-state) var(--ease-out); }
+    .menubar-pill.awake .mb-mark { fill: var(--caution); }
 
     .litty-pop {
       width: 348px; padding: 16px 18px 13px; border-radius: 18px;
@@ -329,7 +326,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="#">
-      <svg width="20" height="20" viewBox="0 0 100 100" fill="none"><path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="currentColor" stroke-width="16.5"/><circle cx="76.5" cy="23.5" r="10.75" fill="currentColor"/></svg>
+      <svg width="20" height="20" viewBox="0 0 100 100" fill="none"><path d="M16 8 H30.27 A8 8 0 0 1 38.27 16 V39.73 A22 22 0 0 0 60.27 61.73 H84 A8 8 0 0 1 92 69.73 V84 A8 8 0 0 1 84 92 H16 A8 8 0 0 1 8 84 V16 A8 8 0 0 1 16 8 Z M60.27 8 H84 A8 8 0 0 1 92 16 V39.73 A8 8 0 0 1 84 47.73 H60.27 A8 8 0 0 1 52.27 39.73 V16 A8 8 0 0 1 60.27 8 Z" fill="currentColor"/></svg>
       <span>Litty Design System</span>
       <span class="chip">v3.1</span>
     </a>
@@ -359,12 +356,11 @@
       </div>
       <div class="icon-stage">
         <div class="app-icon">
-          <svg width="56" height="56" viewBox="0 0 100 100" fill="none"><path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="#FFFFFF" stroke-width="16.5"/><circle cx="76.5" cy="23.5" r="10.75" fill="#FFFFFF"/></svg>
+          <svg width="56" height="56" viewBox="0 0 100 100" fill="none"><path d="M16 8 H30.27 A8 8 0 0 1 38.27 16 V39.73 A22 22 0 0 0 60.27 61.73 H84 A8 8 0 0 1 92 69.73 V84 A8 8 0 0 1 84 92 H16 A8 8 0 0 1 8 84 V16 A8 8 0 0 1 16 8 Z M60.27 8 H84 A8 8 0 0 1 92 16 V39.73 A8 8 0 0 1 84 47.73 H60.27 A8 8 0 0 1 52.27 39.73 V16 A8 8 0 0 1 60.27 8 Z" fill="#FFFFFF"/></svg>
         </div>
         <div style="font-size:12px;color:var(--ink-2);display:flex;flex-direction:column;gap:4px;">
-          <strong style="color:var(--ink-1);">Mark I-1 ("Sharp Classic")</strong>
+          <strong style="color:var(--ink-1);">Snap mark</strong>
           <span>Template monochrome (Idle)</span>
-          <span>Amber orbit dot (Safety cutoff)</span>
           <span>Full amber <code>#FF9F0A</code> (Awake ON)</span>
         </div>
       </div>
@@ -379,8 +375,7 @@
         <div class="stage-box">
           <div class="menubar-pill awake" id="mbPill">
             <svg width="16" height="16" viewBox="0 0 100 100" fill="none">
-              <path class="mb-arc" d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke-width="16.5"/>
-              <circle class="mb-dot" cx="76.5" cy="23.5" r="10.75"/>
+              <path class="mb-mark" d="M16 8 H30.27 A8 8 0 0 1 38.27 16 V39.73 A22 22 0 0 0 60.27 61.73 H84 A8 8 0 0 1 92 69.73 V84 A8 8 0 0 1 84 92 H16 A8 8 0 0 1 8 84 V16 A8 8 0 0 1 16 8 Z M60.27 8 H84 A8 8 0 0 1 92 16 V39.73 A8 8 0 0 1 84 47.73 H60.27 A8 8 0 0 1 52.27 39.73 V16 A8 8 0 0 1 60.27 8 Z"/>
             </svg>
             <span id="mbTxt">Icon-Only: Full Amber (Awake)</span>
           </div>
@@ -630,9 +625,9 @@
         <div class="clean-stage" id="cleanStage">
           <div class="clean-bloom" id="cleanBloom"></div>
           <svg width="72" height="72" viewBox="0 0 100 100" fill="none" style="position:relative;">
-            <path d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="rgba(255,255,255,0.22)" stroke-width="16.5"/>
-            <path id="cleanArc" d="M 87.1 55.2 A 37.5 37.5 0 1 1 44.8 12.9" stroke="#FFFFFF" stroke-width="16.5" stroke-dasharray="180" stroke-dashoffset="180"/>
-            <circle id="cleanDot" cx="76.5" cy="23.5" r="10.75" fill="rgba(255,255,255,0.45)"/>
+            <clipPath id="cleanClip"><rect id="cleanFill" x="0" y="92" width="100" height="0"/></clipPath>
+            <path d="M16 8 H30.27 A8 8 0 0 1 38.27 16 V39.73 A22 22 0 0 0 60.27 61.73 H84 A8 8 0 0 1 92 69.73 V84 A8 8 0 0 1 84 92 H16 A8 8 0 0 1 8 84 V16 A8 8 0 0 1 16 8 Z M60.27 8 H84 A8 8 0 0 1 92 16 V39.73 A8 8 0 0 1 84 47.73 H60.27 A8 8 0 0 1 52.27 39.73 V16 A8 8 0 0 1 60.27 8 Z" fill="rgba(255,255,255,0.22)"/>
+            <path d="M16 8 H30.27 A8 8 0 0 1 38.27 16 V39.73 A22 22 0 0 0 60.27 61.73 H84 A8 8 0 0 1 92 69.73 V84 A8 8 0 0 1 84 92 H16 A8 8 0 0 1 8 84 V16 A8 8 0 0 1 16 8 Z M60.27 8 H84 A8 8 0 0 1 92 16 V39.73 A8 8 0 0 1 84 47.73 H60.27 A8 8 0 0 1 52.27 39.73 V16 A8 8 0 0 1 60.27 8 Z" fill="#FFFFFF" clip-path="url(#cleanClip)"/>
           </svg>
           <div style="position:relative;margin-top:16px;font-size:16px;font-weight:600;color:rgba(255,255,255,0.70);">Clean Mode</div>
           <div style="position:relative;margin-top:3px;font-size:12px;color:rgba(255,255,255,0.36);">Keyboard &amp; trackpad locked</div>
@@ -745,10 +740,9 @@
 
       g('safetyBanner').style.display = safetyShown ? 'flex' : 'none';
       g('mbPill').classList.toggle('awake', awakeOn);
-      g('mbPill').classList.toggle('cutoff', !awakeOn && safetyShown);
       g('mbTxt').textContent = awakeOn
         ? 'Icon-Only: Full Amber (Awake)'
-        : (safetyShown ? 'Icon-Only: Amber Orbit Dot (Safety Notice)' : 'Icon-Only: Monochrome');
+        : 'Icon-Only: Monochrome';
 
       g('capSw').classList.toggle('on', capOn);
       document.querySelectorAll('.cap-tile').forEach((el) => { el.disabled = !capOn; });
@@ -845,16 +839,19 @@
     });
 
     let hs = 0, raf = 0;
+    const setCleanFill = (p) => {
+      g('cleanFill').setAttribute('y', String(92 - 84 * p));
+      g('cleanFill').setAttribute('height', String(84 * p));
+    };
     const tick = (now) => {
       const p = Math.min((now - hs) / 2500, 1);
-      g('cleanArc').setAttribute('stroke-dashoffset', String(180 * (1 - p)));
-      g('cleanDot').setAttribute('fill', `rgba(255,255,255,${0.45 + 0.55 * p})`);
+      setCleanFill(p);
       g('cleanBloom').style.opacity = String(p);
       if (p >= 1) { g('cleanLbl').textContent = 'Unlocked!'; setTimeout(stop, 600); return; }
       raf = requestAnimationFrame(tick);
     };
     const start = () => { if (raf) return; hs = performance.now(); g('cleanLbl').textContent = 'Unlocking…'; raf = requestAnimationFrame(tick); };
-    const stop = () => { cancelAnimationFrame(raf); raf = 0; g('cleanArc').setAttribute('stroke-dashoffset', '180'); g('cleanDot').setAttribute('fill', 'rgba(255,255,255,0.45)'); g('cleanBloom').style.opacity = '0'; g('cleanLbl').textContent = 'Hold Esc for 2.5s to unlock'; };
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; setCleanFill(0); g('cleanBloom').style.opacity = '0'; g('cleanLbl').textContent = 'Hold Esc for 2.5s to unlock'; };
     g('cleanStage').onpointerdown = start;
     window.addEventListener('pointerup', stop);
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat) start(); });

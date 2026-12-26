@@ -2,6 +2,13 @@
 
 All notable changes to Litty are documented in this file.
 
+## [Unreleased]
+
+### Brand
+- **New Snap Mark:** Replace the gauge arc with a monochrome `L` and snapped tile across the app icon, menu bar, Helper Opt-In sheet, Clean Mode, README, and design docs.
+- **Clean Mode Unlock:** The mark now fills from bottom to top while holding `Esc`.
+- **Simpler Menu Bar States:** The icon is plain monochrome, or fully amber while Lid-Closed Awake is active. The amber safety dot is removed; safety cutoff notices still appear in the popover.
+
 ## [0.1.3]
 
 ### Battery Charge Limit & Settings Fixes

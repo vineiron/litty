@@ -1,9 +1,9 @@
 # Litty Design System (v3.1: Machined Monochrome Instrument)
 
-> **Interactive Showcase:** Open [`docs/design-system/index.html`](design-system/index.html) in any browser to inspect live Dark/Light tokens, drag the Battery Cap and Fan sliders, test custom monochrome switches, preview the full-amber Lid-Closed Awake menu bar state, inspect Settings & Annotator layouts, and try the 2.5s Clean Mode unlock ring.
+> **Interactive Showcase:** Open [`docs/design-system/index.html`](design-system/index.html) in any browser to inspect live Dark/Light tokens, drag the Battery Cap and Fan sliders, test custom monochrome switches, preview the full-amber Lid-Closed Awake menu bar state, inspect Settings & Annotator layouts, and try the 2.5s Clean Mode unlock fill.
 
 > **North Star:** *Frameless precision instrument: zero nested box clutter, zero color clash, zero idle CPU.*  
-> Litty sits in the macOS menu bar as a pure **Icon-Only** `17 pt` **I-1** mark (flipping full amber `#FF9F0A` while Lid-Closed Awake is active) and opens into a calm `348 pt` frameless canvas backed by 100% Pure AppKit + Force Touch haptics.
+> Litty sits in the macOS menu bar as a pure **Icon-Only** `17 pt` **Snap** mark (turning full amber `#FF9F0A` while Lid-Closed Awake is active) and opens into a calm `348 pt` frameless canvas backed by 100% Pure AppKit + Force Touch haptics.
 
 ---
 
@@ -13,7 +13,7 @@
    - Eliminate stacked gray boxes inside a gray box. Top hardware telemetry sits directly on frosted macOS vibrancy with bold optical typography (`26 pt` light tabular figures with `-0.7 pt` tracking for Battery `%` and exact integer Fan `RPM`, never abbreviated `k`), separated cleanly from Workspace controls below by a single hairline.
 2. **Monochrome Controls, Restraint on Semantic Color**
    - Stock blue `NSSwitch` controls and electric-blue sliders create visual clash next to amber awake states and thermal warnings.
-   - Litty v3.1 uses custom **`30 × 17 pt` elastic monochrome switches (`LittySwitch`)**, razor-clean **hairline sliders (`LittyHairlineSlider`)**, and a gliding frosted **`Auto | Max` segmented control (`LittyModeSegmentControl`)**, reserving semantic color strictly for active Lid-Closed Awake state, the amber menu bar icon/cutoff dot, thermal warnings (`≥80°C` / `≥90°C`), update pills, destructive hover (`Quit`, `Uninstall`), and Settings permission status dots.
+   - Litty v3.1 uses custom **`30 × 17 pt` elastic monochrome switches (`LittySwitch`)**, razor-clean **hairline sliders (`LittyHairlineSlider`)**, and a gliding frosted **`Auto | Max` segmented control (`LittyModeSegmentControl`)**, reserving semantic color strictly for active Lid-Closed Awake state, the amber menu bar icon, thermal warnings (`≥80°C` / `≥90°C`), update pills, destructive hover (`Quit`, `Uninstall`), and Settings permission status dots.
 3. **Physical Tactile Craft & Optical Alignment**
    - Every primary section aligns flush on the exact **`18 pt` left rail**, while full-row hover highlights (`Clean Mode`, footer links) bleed `6 pt` outward into the margin so text stays dead-flush.
    - Battery and Fans metric rows share a locked `31 pt` height so both sliders sit on the exact same horizontal axis.
@@ -30,11 +30,11 @@
 
 ## 2. Brand Mark & Menu Bar States
 
-- **Canonical Mark:** **I-1 ("Sharp Classic" Gauge Arc)**, a 270° flat-cap arc + circular orbit dot at 1:30 (`-45°`).
+- **Canonical Mark:** **Snap**, a rounded `L` with one tile snapped into its open corner. The inner corner of the `L` is concentric with the tile, so the gap stays even all the way around. Proportions of the mark side: arm `36.04%`, gap `16.67%`, corner radius `9.52%`.
   - Vector source: [`Resources/litty-mark.svg`](../Resources/litty-mark.svg)
   - App Icon: [`Resources/AppIcon.icns`](../Resources/AppIcon.icns) (824×824 obsidian `#0B0B0D` squircle on 1024×1024 HIG grid, pure `#FFFFFF` mark).
   - **Default Menu Bar State:** `17 × 17 pt` template glyph (`isTemplate = true`), pure Icon-Only.
-  - **Unacknowledged Safety Event State:** `17 × 17 pt` monochrome arc with amber `#FF9F0A` orbit dot (clears once popover opens).
+  - **Safety Cutoff Notices:** shown as a banner inside the popover. The menu bar glyph stays monochrome.
   - **Lid-Closed Awake Active State:** `17 × 17 pt` full amber `#FF9F0A` glyph (`isTemplate = false`), automatically resetting when a timed session or safety cutoff ends.
 
 ---
@@ -55,7 +55,7 @@
 | `hairline` | `rgba(255, 255, 255, 0.085)` | `rgba(0, 0, 0, 0.08)` | `1 px` dividers & card borders (boosted `+0.09` with Increase Contrast) |
 | `hairlineStrong` | `rgba(255, 255, 255, 0.18)` | `rgba(0, 0, 0, 0.15)` | Hovered border & keycap outline |
 | `nominal` | `#30D158` | `#248A3D` | Settings permission granted dot, toast checkmarks |
-| `caution` | `#FF9F0A` | `#B85E00` | Active Lid-Closed Awake, menu bar icon/dot, warm thermal (`≥ 80°C`), update badge |
+| `caution` | `#FF9F0A` | `#B85E00` | Active Lid-Closed Awake, menu bar icon, warm thermal (`≥ 80°C`), update badge |
 | `control` | `#0A84FF` | `#007AFF` | Keyboard-only focus ring (`LittySwitch`) |
 | `danger` | `#FF453A` | `#D70015` | Critical thermal ceiling (`≥ 90°C`), destructive hover (`Quit`, `Uninstall`) |
 
@@ -114,4 +114,4 @@
 - Standard macOS transparent titlebar (`Litty`) above a dedicated `42 pt` HUD toolbar (`12 pt` margins: left `[V L A R D B T C] | [Undo Redo Delete]`, right `[W × H] [Save ⌘S] [Copy ↵]`) over an obsidian `#101115` `16 pt` studio dot-grid canvas with a crisp `1 px` specular capture frame, zoom (`⌘+`/`⌘-`/`⌘0`/pinch), and a **floating frosted contextual bottom property capsule** (Colors + `S M L XL` for stroke/text, `Blur | Solid` + blur strength for redaction, auto-hidden for Crop and empty Select). `↵` copies & closes with floating HUD toast; `Esc` safely discards without touching the clipboard.
 
 ### D. Physical Clean Mode Overlay (`CleanOverlayWindow.swift`)
-- Pure `#000000` full-screen overlay with centered **I-1** progress ring that emits a smooth center-to-edge radial white bloom (`startRadius: 0`) while holding `Esc` (`2.5s`) and fires a `.generic` haptic pulse on unlock, backed by a silent 5-minute tap-thread safety failsafe.
+- Pure `#000000` full-screen overlay with centered **Snap** mark that fills from bottom to top and emits a smooth center-to-edge radial white bloom (`startRadius: 0`) while holding `Esc` (`2.5s`) and fires a `.generic` haptic pulse on unlock, backed by a silent 5-minute tap-thread safety failsafe.

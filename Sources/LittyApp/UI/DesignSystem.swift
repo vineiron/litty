@@ -150,71 +150,84 @@ enum LittyTheme {
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
 
+    static func brandMarkPath(in rect: CGRect) -> CGPath {
+        let side = min(rect.width, rect.height)
+        let origin = CGPoint(x: rect.midX - side / 2.0, y: rect.midY - side / 2.0)
+        var arm = side * 0.3604
+        var gap = side * 0.1667
+        if side < 32 {
+            arm = (arm * 2.0).rounded() / 2.0
+            gap = (gap * 2.0).rounded() / 2.0
+        }
+        let corner = side * 0.0952
+        let tile = side - arm - gap
+        let left = origin.x
+        let top = origin.y
+        let right = left + side
+        let bottom = top + side
+        let armEdge = left + arm
+        let footEdge = bottom - arm
+
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: left, y: top + corner))
+        path.addArc(tangent1End: CGPoint(x: left, y: top), tangent2End: CGPoint(x: armEdge, y: top), radius: corner)
+        path.addArc(tangent1End: CGPoint(x: armEdge, y: top), tangent2End: CGPoint(x: armEdge, y: footEdge), radius: corner)
+        path.addArc(tangent1End: CGPoint(x: armEdge, y: footEdge), tangent2End: CGPoint(x: right, y: footEdge), radius: corner + gap)
+        path.addArc(tangent1End: CGPoint(x: right, y: footEdge), tangent2End: CGPoint(x: right, y: bottom), radius: corner)
+        path.addArc(tangent1End: CGPoint(x: right, y: bottom), tangent2End: CGPoint(x: left, y: bottom), radius: corner)
+        path.addArc(tangent1End: CGPoint(x: left, y: bottom), tangent2End: CGPoint(x: left, y: top), radius: corner)
+        path.closeSubpath()
+        path.addRoundedRect(
+            in: CGRect(x: right - tile, y: top, width: tile, height: tile),
+            cornerWidth: corner,
+            cornerHeight: corner
+        )
+        return path
+    }
+
     static func drawBrandMark(
         in ctx: CGContext,
         rect: CGRect,
         color: CGColor,
-        dotColor: CGColor? = nil,
         progress: Double? = nil
     ) {
         ctx.saveGState()
         ctx.setAllowsAntialiasing(true)
         ctx.setShouldAntialias(true)
 
-        let center = CGPoint(x: rect.midX, y: rect.midY)
-        let dim = min(rect.width, rect.height)
-        let radius = dim * 0.375
-        let strokeW = dim * 0.165
-
-        let startA: CGFloat = 0.14
-        let endA: CGFloat = -.pi / 2.0 - 0.14
-
+        let mark = brandMarkPath(in: rect)
         if let progress {
-            let track = CGMutablePath()
-            track.addArc(center: center, radius: radius, startAngle: startA, endAngle: endA, clockwise: false)
-            ctx.addPath(track)
-            ctx.setStrokeColor(color.copy(alpha: 0.22) ?? color)
-            ctx.setLineWidth(strokeW)
-            ctx.setLineCap(.butt)
-            ctx.strokePath()
+            ctx.addPath(mark)
+            ctx.setFillColor(color.copy(alpha: 0.22) ?? color)
+            ctx.fillPath()
 
             let clamped = min(max(progress, 0), 1)
             if clamped > 0.002 {
-                let totalSpan = (2.0 * .pi) - (startA - endA)
-                let sweepEnd = startA + CGFloat(clamped) * totalSpan
-                let active = CGMutablePath()
-                active.addArc(center: center, radius: radius, startAngle: startA, endAngle: sweepEnd, clockwise: false)
-                ctx.addPath(active)
-                ctx.setStrokeColor(color)
-                ctx.setLineWidth(strokeW)
-                ctx.setLineCap(.butt)
-                ctx.strokePath()
+                let bounds = mark.boundingBoxOfPath
+                let height = bounds.height * CGFloat(clamped)
+                ctx.clip(to: CGRect(x: bounds.minX, y: bounds.maxY - height, width: bounds.width, height: height))
+                ctx.addPath(mark)
+                ctx.setFillColor(color)
+                ctx.fillPath()
             }
         } else {
-            let arc = CGMutablePath()
-            arc.addArc(center: center, radius: radius, startAngle: startA, endAngle: endA, clockwise: false)
-            ctx.addPath(arc)
-            ctx.setStrokeColor(color)
-            ctx.setLineWidth(strokeW)
-            ctx.setLineCap(.butt)
-            ctx.strokePath()
+            ctx.addPath(mark)
+            ctx.setFillColor(color)
+            ctx.fillPath()
         }
-
-        let dotD = dim * 0.215
-        let dotX = center.x + radius * cos(-.pi / 4.0) - dotD / 2.0
-        let dotY = center.y + radius * sin(-.pi / 4.0) - dotD / 2.0
-        let resolvedDot = dotColor ?? color
-        let dotAlpha: CGFloat = progress.map { $0 > 0.002 ? 0.96 : 0.45 } ?? 1.0
-        ctx.setFillColor(resolvedDot.copy(alpha: dotAlpha) ?? resolvedDot)
-        ctx.fillEllipse(in: CGRect(x: dotX, y: dotY, width: dotD, height: dotD))
         ctx.restoreGState()
+    }
+
+    private static func brandMarkInset(pointSize: CGFloat) -> CGFloat {
+        (pointSize * 0.088 * 2.0).rounded() / 2.0
     }
 
     static func makeBrandTemplateImage(pointSize: CGFloat, accessibilityDescription: String) -> NSImage {
         let size = NSSize(width: pointSize, height: pointSize)
         let image = NSImage(size: size, flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let box = rect.insetBy(dx: pointSize * 0.07, dy: pointSize * 0.07)
+            let inset = brandMarkInset(pointSize: pointSize)
+            let box = rect.insetBy(dx: inset, dy: inset)
             drawBrandMark(in: ctx, rect: box, color: NSColor.labelColor.cgColor)
             return true
         }
@@ -226,19 +239,14 @@ enum LittyTheme {
     static func makeBrandTintedImage(
         pointSize: CGFloat,
         color: NSColor,
-        dotColor: NSColor? = nil,
         accessibilityDescription: String
     ) -> NSImage {
         let size = NSSize(width: pointSize, height: pointSize)
         let image = NSImage(size: size, flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let box = rect.insetBy(dx: pointSize * 0.07, dy: pointSize * 0.07)
-            drawBrandMark(
-                in: ctx,
-                rect: box,
-                color: color.cgColor,
-                dotColor: (dotColor ?? color).cgColor
-            )
+            let inset = brandMarkInset(pointSize: pointSize)
+            let box = rect.insetBy(dx: inset, dy: inset)
+            drawBrandMark(in: ctx, rect: box, color: color.cgColor)
             return true
         }
         image.isTemplate = false
