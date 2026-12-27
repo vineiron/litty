@@ -33,9 +33,10 @@
 - **Canonical Mark:** **Snap**, a rounded `L` with one tile snapped into its open corner. The inner corner of the `L` is concentric with the tile, so the gap stays even all the way around. Proportions of the mark side: arm `36.04%`, gap `16.67%`, corner radius `9.52%`.
   - Vector source: [`Resources/litty-mark.svg`](../Resources/litty-mark.svg)
   - App Icon: [`Resources/AppIcon.icns`](../Resources/AppIcon.icns) (824×824 obsidian `#0B0B0D` squircle on 1024×1024 HIG grid, pure `#FFFFFF` mark).
-  - **Default Menu Bar State:** `17 × 17 pt` template glyph (`isTemplate = true`), pure Icon-Only.
+  - **Default Menu Bar State:** `17 × 17 pt` template glyph (`isTemplate = true`), pure Icon-Only. Every menu bar state shares one centered `23 × 19 pt` canvas, so the mark never moves.
   - **Safety Cutoff Notices:** shown as a banner inside the popover. The menu bar glyph stays monochrome.
   - **Lid-Closed Awake Active State:** `17 × 17 pt` full amber `#FF9F0A` glyph (`isTemplate = false`), automatically resetting when a timed session or safety cutoff ends.
+  - **Unseen Update Dot:** a still `3.5 pt` dot outside the top right corner of the mark (box origin `x 16`, `y -0.5` in `17 pt` glyph coordinates), in the same color as the glyph: template monochrome, or amber during Lid-Closed Awake. No number, text, or motion. It shows only while `Check Updates Daily` is on and a newer version has not been seen. Opening the popover clears it for that version; the footer update pill stays until the update is installed.
 
 ---
 

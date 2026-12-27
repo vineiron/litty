@@ -8,11 +8,11 @@ enum UpdateStatus: Equatable {
     case checking
     case upToDate
     case checkedRecently
-    case available(version: String, url: URL)
+    case available(version: String)
     case failed(String)
 
     var availableVersion: String? {
-        if case let .available(version, _) = self {
+        if case let .available(version) = self {
             return version
         }
         return nil
@@ -34,7 +34,7 @@ private final class RedirectCaptureDelegate: NSObject, URLSessionTaskDelegate, @
 private nonisolated enum LatestReleaseFetcher {
     static let latestURL = URL(string: "https://github.com/vineiron/litty/releases/latest")!
 
-    static func fetchLatestRelease() async throws -> (version: ReleaseVersion, url: URL)? {
+    static func fetchLatestRelease() async throws -> ReleaseVersion? {
         let config = URLSessionConfiguration.ephemeral
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 8
@@ -64,14 +64,14 @@ private nonisolated enum LatestReleaseFetcher {
             else {
                 return nil
             }
-            return (parsed.version, redirectURL)
+            return parsed.version
         }
 
         if let finalURL = http.url,
            finalURL.host?.lowercased() == "github.com",
            let parsed = ReleaseVersion.parseFromGitHubReleaseURL(finalURL)
         {
-            return (parsed.version, finalURL)
+            return parsed.version
         }
 
         return nil
@@ -82,12 +82,18 @@ final class UpdateChecker {
     private let logger = Logger(subsystem: "dev.litty.app", category: "updates")
     private let defaults: UserDefaults
     private let lastCheckKey: String
+    private let availableVersionKey: String
+    private let seenVersionKey: String
+    private let wakeCheckDelaySeconds: TimeInterval = 10
+    private var notice: UpdateNotice
+    private var pendingWakeCheck: DispatchWorkItem?
     private var lastAttemptTimestamp: TimeInterval?
     private var lastCheckFailed: Bool = false
     private var statusBeforeCooldown: UpdateStatus = .idle
 
     private(set) var status: UpdateStatus = .idle
     var onStatusChanged: (() -> Void)?
+    var isPopoverOpen: () -> Bool = { false }
 
     var displayStatus: UpdateStatus {
         guard status == .checkedRecently else { return status }
@@ -102,13 +108,49 @@ final class UpdateChecker {
         return remaining > 0 ? .checkedRecently : statusBeforeCooldown
     }
 
-    var currentVersionString: String {
+    var currentVersionString: String { Self.bundleVersionString }
+
+    private static var bundleVersionString: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.4"
     }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.lastCheckKey = LittyChannel.currentMainBundle.configPrefix + "lastUpdateCheckTimestamp"
+        let prefix = LittyChannel.currentMainBundle.configPrefix
+        self.lastCheckKey = prefix + "lastUpdateCheckTimestamp"
+        self.availableVersionKey = prefix + "availableUpdateVersion"
+        self.seenVersionKey = prefix + "seenUpdateVersion"
+        self.notice = UpdateNotice(
+            runningVersion: ReleaseVersion(parsing: Self.bundleVersionString)
+                ?? ReleaseVersion(major: 0, minor: 1, patch: 4),
+            savedAvailableVersion: defaults.string(forKey: availableVersionKey),
+            savedSeenVersion: defaults.string(forKey: seenVersionKey)
+        )
+        if let version = notice.availableVersion {
+            self.status = .available(version: version.description)
+        }
+    }
+
+    func showsUpdateDot(autoEnabled: Bool) -> Bool {
+        notice.showsDot(autoCheckEnabled: autoEnabled)
+    }
+
+    func markUpdateSeen() {
+        let previous = notice
+        notice.markSeen()
+        guard notice != previous else { return }
+        saveNotice()
+        onStatusChanged?()
+    }
+
+    func checkAfterWake(isAutoEnabled: @escaping () -> Bool) {
+        pendingWakeCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            self?.pendingWakeCheck = nil
+            self?.checkIfDue(autoEnabled: isAutoEnabled())
+        }
+        pendingWakeCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + wakeCheckDelaySeconds, execute: check)
     }
 
     func checkIfDue(autoEnabled: Bool) {
@@ -151,25 +193,21 @@ final class UpdateChecker {
     }
 
     func openReleasePage() {
-        let target: URL
-        if case let .available(_, url) = status {
-            target = url
-        } else {
-            target = LatestReleaseFetcher.latestURL
-        }
-        NSWorkspace.shared.open(target)
+        NSWorkspace.shared.open(LatestReleaseFetcher.latestURL)
+    }
+
+    private func saveNotice() {
+        defaults.set(notice.availableVersion?.description, forKey: availableVersionKey)
+        defaults.set(notice.seenVersion?.description, forKey: seenVersionKey)
     }
 
     private func performCheck(isManual: Bool) {
         let now = Date().timeIntervalSince1970
         lastAttemptTimestamp = now
-        let previousStatus = status
         if isManual {
             status = .checking
             onStatusChanged?()
         }
-
-        let currentVersion = ReleaseVersion(parsing: currentVersionString) ?? ReleaseVersion(major: 0, minor: 1, patch: 4)
 
         Task { [weak self] in
             do {
@@ -180,8 +218,10 @@ final class UpdateChecker {
                     self.defaults.set(completedAt, forKey: self.lastCheckKey)
                     self.lastAttemptTimestamp = completedAt
                     self.lastCheckFailed = false
-                    if let latest, latest.version > currentVersion {
-                        self.status = .available(version: latest.version.description, url: latest.url)
+                    self.notice.recordLatest(latest, isVisibleToUser: isManual || self.isPopoverOpen())
+                    self.saveNotice()
+                    if let version = self.notice.availableVersion {
+                        self.status = .available(version: version.description)
                     } else {
                         self.status = .upToDate
                     }
@@ -195,8 +235,6 @@ final class UpdateChecker {
                     self.lastCheckFailed = true
                     if isManual {
                         self.status = .failed("Check failed")
-                    } else {
-                        self.status = previousStatus
                     }
                     self.onStatusChanged?()
                 }

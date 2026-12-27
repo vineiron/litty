@@ -2,9 +2,9 @@ import AppKit
 import LittyCore
 
 final class MenuBarController: NSObject, NSPopoverDelegate {
-    private enum IconVisualState: Equatable {
-        case idle
-        case lidAwake
+    private struct IconVisualState: Equatable {
+        var lidAwake = false
+        var updateDot = false
     }
 
     private let statusItem: NSStatusItem
@@ -16,12 +16,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let readScreenshotEnabled: () -> Bool
     private let readHardwareControlState: () -> HardwareControlState?
     private let readAvailableUpdateVersion: () -> String?
+    private let readShowsUpdateDot: () -> Bool
     private let onSyncHardwareState: () -> Void
     private let onPopoverOpened: () -> Void
 
-    private let defaultBrandImage: NSImage
-    private let lidAwakeBrandImage: NSImage
-    private var lastIconState: IconVisualState = .idle
+    private var lastIconState = IconVisualState()
 
     private var pollTimer: Timer?
     private var outsideClickMonitor: Any?
@@ -33,6 +32,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         readScreenshotEnabled: @escaping () -> Bool,
         readHardwareControlState: @escaping () -> HardwareControlState?,
         readAvailableUpdateVersion: @escaping () -> String?,
+        readShowsUpdateDot: @escaping () -> Bool,
         onSyncHardwareState: @escaping () -> Void,
         onToggleWindowTiling: @escaping (Bool) -> Void,
         onToggleCapture: @escaping (Bool) -> Void,
@@ -55,20 +55,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.readScreenshotEnabled = readScreenshotEnabled
         self.readHardwareControlState = readHardwareControlState
         self.readAvailableUpdateVersion = readAvailableUpdateVersion
+        self.readShowsUpdateDot = readShowsUpdateDot
         self.onSyncHardwareState = onSyncHardwareState
         self.onPopoverOpened = onPopoverOpened
-
-        let channelName = LittyChannel.currentMainBundle.displayName
-        let amber = NSColor(red: 1.0, green: 0.624, blue: 0.039, alpha: 1.0)
-        self.defaultBrandImage = LittyTheme.makeBrandTemplateImage(
-            pointSize: 17,
-            accessibilityDescription: channelName
-        )
-        self.lidAwakeBrandImage = LittyTheme.makeBrandTintedImage(
-            pointSize: 17,
-            color: amber,
-            accessibilityDescription: "\(channelName): Lid-Closed Awake Active"
-        )
 
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         self.popover = NSPopover()
@@ -95,6 +84,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         configurePopover()
         refreshNow()
     }
+
+    var isPopoverOpen: Bool { popover.isShown }
 
     @discardableResult
     func openPopover() -> Bool {
@@ -154,7 +145,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         statusItem.autosaveName = "\(LittyChannel.currentMainBundle.appBundleIdentifier).statusItem"
         statusItem.isVisible = true
         guard let button = statusItem.button else { return }
-        button.image = defaultBrandImage
+        button.image = makeIcon(for: lastIconState)
         button.imagePosition = .imageOnly
         button.target = self
         button.action = #selector(togglePopover(_:))
@@ -261,15 +252,27 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func updateStatusBarIcon(hardwareControl: HardwareControlState?) {
-        let target: IconVisualState = hardwareControl?.lidAwakeEnabled == true ? .lidAwake : .idle
-
+        let target = IconVisualState(
+            lidAwake: hardwareControl?.lidAwakeEnabled == true,
+            updateDot: readShowsUpdateDot()
+        )
         guard target != lastIconState else { return }
         lastIconState = target
-        switch target {
-        case .idle:
-            statusItem.button?.image = defaultBrandImage
-        case .lidAwake:
-            statusItem.button?.image = lidAwakeBrandImage
-        }
+        statusItem.button?.image = makeIcon(for: target)
+    }
+
+    private func makeIcon(for state: IconVisualState) -> NSImage {
+        let details = [
+            state.lidAwake ? "Lid-Closed Awake Active" : nil,
+            state.updateDot ? "Update Available" : nil,
+        ].compactMap { $0 }
+        let channelName = LittyChannel.currentMainBundle.displayName
+        return LittyTheme.makeMenuBarImage(
+            tint: state.lidAwake ? NSColor(red: 1.0, green: 0.624, blue: 0.039, alpha: 1.0) : nil,
+            showsUpdateDot: state.updateDot,
+            accessibilityDescription: details.isEmpty
+                ? channelName
+                : "\(channelName): \(details.joined(separator: ", "))"
+        )
     }
 }
