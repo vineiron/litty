@@ -111,7 +111,7 @@ final class UpdateChecker {
     var currentVersionString: String { Self.bundleVersionString }
 
     private static var bundleVersionString: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.4"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.5"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -122,7 +122,7 @@ final class UpdateChecker {
         self.seenVersionKey = prefix + "seenUpdateVersion"
         self.notice = UpdateNotice(
             runningVersion: ReleaseVersion(parsing: Self.bundleVersionString)
-                ?? ReleaseVersion(major: 0, minor: 1, patch: 4),
+                ?? ReleaseVersion(major: 0, minor: 1, patch: 5),
             savedAvailableVersion: defaults.string(forKey: availableVersionKey),
             savedSeenVersion: defaults.string(forKey: seenVersionKey)
         )
