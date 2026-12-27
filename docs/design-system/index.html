@@ -144,6 +144,9 @@
     }
     .menubar-pill .mb-mark { fill: var(--ink-1); transition: fill var(--dur-state) var(--ease-out); }
     .menubar-pill.awake .mb-mark { fill: var(--caution); }
+    .menubar-pill svg { overflow: visible; }
+    .menubar-pill .mb-dot { display: none; }
+    .menubar-pill.update .mb-dot { display: block; }
 
     .litty-pop {
       width: 348px; padding: 16px 18px 13px; border-radius: 18px;
@@ -362,6 +365,7 @@
           <strong style="color:var(--ink-1);">Snap mark</strong>
           <span>Template monochrome (Idle)</span>
           <span>Full amber <code>#FF9F0A</code> (Awake ON)</span>
+          <span>Still corner dot in the icon color (Unseen update)</span>
         </div>
       </div>
     </section>
@@ -376,6 +380,7 @@
           <div class="menubar-pill awake" id="mbPill">
             <svg width="16" height="16" viewBox="0 0 100 100" fill="none">
               <path class="mb-mark" d="M16 8 H30.27 A8 8 0 0 1 38.27 16 V39.73 A22 22 0 0 0 60.27 61.73 H84 A8 8 0 0 1 92 69.73 V84 A8 8 0 0 1 84 92 H16 A8 8 0 0 1 8 84 V16 A8 8 0 0 1 16 8 Z M60.27 8 H84 A8 8 0 0 1 92 16 V39.73 A8 8 0 0 1 84 47.73 H60.27 A8 8 0 0 1 52.27 39.73 V16 A8 8 0 0 1 60.27 8 Z"/>
+              <circle class="mb-mark mb-dot" cx="105.5" cy="6.5" r="10.5"/>
             </svg>
             <span id="mbTxt">Icon-Only: Full Amber (Awake)</span>
           </div>
@@ -517,6 +522,7 @@
           <div class="sim-checks">
             <button class="btn" id="simSafetyBtn">Trigger Safety Notice</button>
             <button class="btn" id="simUpdateBtn">Toggle Update Pill</button>
+            <button class="btn" id="simDotBtn">Toggle Update Dot</button>
           </div>
           <div class="log" id="simLog">Drag Battery Cap (60-90%) or Fan slider (0% snaps to Auto).</div>
         </div>
@@ -701,7 +707,7 @@
     };
 
     let batPct = 93, batCap = 80, batOn = true, temp = 68, fanManual = true, fanPct = 100;
-    let awakeOn = true, durIdx = 0, capOn = true, tileOn = true, safetyShown = false, updateShown = false;
+    let awakeOn = true, durIdx = 0, capOn = true, tileOn = true, safetyShown = false, updateShown = false, dotShown = false;
     const durs = ['1h', '2h', '4h', '∞'];
     const log = (m) => { g('simLog').textContent = m; };
 
@@ -740,6 +746,7 @@
 
       g('safetyBanner').style.display = safetyShown ? 'flex' : 'none';
       g('mbPill').classList.toggle('awake', awakeOn);
+      g('mbPill').classList.toggle('update', dotShown);
       g('mbTxt').textContent = awakeOn
         ? 'Icon-Only: Full Amber (Awake)'
         : 'Icon-Only: Monochrome';
@@ -762,6 +769,7 @@
     g('simSafetyBtn').onclick = () => { safetyShown = !safetyShown; render(); };
     g('dismissSafety').onclick = () => { safetyShown = false; render(); };
     g('simUpdateBtn').onclick = () => { updateShown = !updateShown; render(); };
+    g('simDotBtn').onclick = () => { dotShown = !dotShown; render(); log(dotShown ? 'Unseen update dot ON (cleared by opening the popover)' : 'Unseen update dot OFF'); };
 
     let db = false;
     const setB = (e) => {

@@ -169,7 +169,7 @@ final class SettingsWindowController: NSWindowController {
             updateStatusLabel.textColor = .secondaryLabelColor
             updateActionBtn.titleText = "Check Now"
             updateActionBtn.isEnabled = true
-        case let .available(version, _):
+        case let .available(version):
             updateStatusLabel.stringValue = "v\(version) available"
             updateStatusLabel.textColor = LittyAccent.caution.color(dark: dark)
             updateActionBtn.titleText = "Download ↗"

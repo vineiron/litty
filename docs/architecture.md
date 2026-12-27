@@ -120,7 +120,8 @@ litty/
 │   │   │   ├── WindowGeometry.swift
 │   │   │   └── WindowRestoreState.swift
 │   │   ├── Updates/
-│   │   │   └── ReleaseVersion.swift
+│   │   │   ├── ReleaseVersion.swift
+│   │   │   └── UpdateNotice.swift
 │   │   └── XPC/
 │   │       └── LittyHelperProtocol.swift
 │   ├── LittyHelper/                    # Headless root executable (Contents/Resources/LittyHelper)
@@ -172,6 +173,7 @@ litty/
         ├── ReleaseVersionTests.swift
         ├── SMCKeySchemaTests.swift
         ├── SafetyPolicyTests.swift
+        ├── UpdateNoticeTests.swift
         └── WindowGeometryTests.swift
 ```
 
@@ -181,6 +183,7 @@ litty/
 
 ### 3.1 Lazy Lifecycle & 0% Idle CPU
 - **Icon-Only Menu Bar:** No background text polling. When the popover is closed and no hardware override is active, Litty runs zero timers and uses 0% idle CPU.
+- **Update Checks (`UpdateChecker`, `UpdateNotice`):** With `Check Updates Daily` on, Litty checks GitHub at most once per 24 hours after a successful check, and only on launch, popover open, turning the switch on, or system wake. Wake schedules a single delayed check (`10s`, so the network can reconnect); there is no repeating timer or polling. The available and seen versions are saved, so an unseen update keeps its menu bar dot across restarts and a seen one stays quiet.
 - **Popover Telemetry Polling:** Polls hardware telemetry at `1.5s` cadence **only while `NSPopover` is open**; stops immediately on `popoverDidClose`.
 - **Active-Space Discipline:** Settings, Hardware Helper opt-in, and Annotator windows use `[.moveToActiveSpace, .fullScreenAuxiliary]` and center on the active screen without forcing Desktop Space switches.
 - **Deterministic Memory Cleanup:** Closing the Annotator releases all `CGImage`/`CIImage` buffers and calls `CIContext.clearCaches()`.

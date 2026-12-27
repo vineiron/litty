@@ -236,20 +236,27 @@ enum LittyTheme {
         return image
     }
 
-    static func makeBrandTintedImage(
-        pointSize: CGFloat,
-        color: NSColor,
+    static func makeMenuBarImage(
+        tint: NSColor?,
+        showsUpdateDot: Bool,
         accessibilityDescription: String
     ) -> NSImage {
-        let size = NSSize(width: pointSize, height: pointSize)
+        let glyphSize: CGFloat = 17
+        let padding = NSSize(width: 3, height: 1)
+        let size = NSSize(width: glyphSize + padding.width * 2, height: glyphSize + padding.height * 2)
         let image = NSImage(size: size, flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let inset = brandMarkInset(pointSize: pointSize)
-            let box = rect.insetBy(dx: inset, dy: inset)
-            drawBrandMark(in: ctx, rect: box, color: color.cgColor)
+            let glyph = rect.insetBy(dx: padding.width, dy: padding.height)
+            let inset = brandMarkInset(pointSize: glyphSize)
+            let color = (tint ?? .labelColor).cgColor
+            drawBrandMark(in: ctx, rect: glyph.insetBy(dx: inset, dy: inset), color: color)
+            if showsUpdateDot {
+                ctx.setFillColor(color)
+                ctx.fillEllipse(in: CGRect(x: glyph.minX + 16, y: glyph.minY - 0.5, width: 3.5, height: 3.5))
+            }
             return true
         }
-        image.isTemplate = false
+        image.isTemplate = tint == nil
         image.accessibilityDescription = accessibilityDescription
         return image
     }

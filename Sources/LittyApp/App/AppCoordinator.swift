@@ -82,12 +82,18 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             {
                 _ = self.windowTilingModule?.setEnabled(true, promptIfNeeded: false)
             }
+            self.updateChecker.checkAfterWake { [weak self] in
+                self?.config.autoCheckUpdates == true
+            }
             self.menuBarController?.refreshNow()
         }
 
         updateChecker.onStatusChanged = { [weak self] in
             self?.menuBarController?.refreshNow()
             self?.settingsWindowController?.refreshUpdateState()
+        }
+        updateChecker.isPopoverOpen = { [weak self] in
+            self?.menuBarController?.isPopoverOpen == true
         }
         updateChecker.checkIfDue(autoEnabled: config.autoCheckUpdates)
 
@@ -113,6 +119,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             },
             readAvailableUpdateVersion: { [weak self] in
                 self?.updateChecker.status.availableVersion
+            },
+            readShowsUpdateDot: { [weak self] in
+                guard let self else { return false }
+                return self.updateChecker.showsUpdateDot(autoEnabled: self.config.autoCheckUpdates)
             },
             onSyncHardwareState: { [weak self] in
                 self?.hardwareControlModule?.syncFromHelper()
@@ -173,6 +183,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 self.hardwareControlModule?.acknowledgeSafetyEventBadge()
                 self.hardwareControlModule?.fetchLastSafetyEvent(markUnacknowledged: false)
+                self.updateChecker.markUpdateSeen()
                 self.updateChecker.checkIfDue(autoEnabled: self.config.autoCheckUpdates)
             },
             onQuit: {
@@ -381,6 +392,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                     if enabled {
                         self.updateChecker.checkIfDue(autoEnabled: true)
                     }
+                    self.menuBarController?.refreshNow()
                     self.settingsWindowController?.refreshUpdateState()
                 },
                 readUpdateStatus: { [weak self] in
