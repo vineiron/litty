@@ -45,7 +45,7 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, LittyHelperProtocol {
     }
 
     func ping(reply: @escaping @Sendable (Bool, String) -> Void) {
-        reply(true, "LittyHelper 0.1.4 ready")
+        reply(true, "LittyHelper 0.1.5 ready")
     }
 
     func heartbeat(reply: @escaping @Sendable (Bool) -> Void) {

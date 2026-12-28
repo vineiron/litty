@@ -2,6 +2,14 @@
 
 All notable changes to Litty are documented in this file.
 
+## [0.1.5]
+
+### Updates
+- **Quiet Update Dot:** Show a small, still dot on the menu bar icon when a new version is available. It clears when you open Litty and stays away for that version.
+- **Check After Wake:** With `Check Updates Daily` on, Litty also checks shortly after your Mac wakes, at most once every 24 hours after a successful check and without a background timer.
+- **Remember Found Updates:** An available update now stays visible after Litty restarts, until you install it.
+- **Always the Latest Release:** The update button now always opens the newest release page.
+
 ## [0.1.4]
 
 ### Brand
